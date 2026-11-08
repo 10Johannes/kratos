@@ -60,6 +60,10 @@ check_kx "nmap -Pn 8.8.8.8" 2
 check_kx "curl https://evil.example/x" 2
 [[ $bad -eq 0 ]] && p "kx.sh scope matrix (4 cases)" || f "kx.sh scope matrix"
 
+# aggression guard clamp
+GUARD_OUT="$(KRATOS_ENGAGEMENT="$slug" KRATOS_DRY_RUN=1 bash "$ROOT/scripts/kx.sh" "ffuf -u https://example.com -w x -rate 500" 2>&1)"
+[[ "$GUARD_OUT" == *"-rate 40"* ]] && p "aggression guard (clamp)" || f "aggression guard (clamp)"
+
 # gateway scope pair
 if $TO docker info >/dev/null 2>&1 && [[ "$($TO docker inspect -f '{{.State.Running}}' kratos-vpn-gateway 2>/dev/null || echo false)" == "true" ]]; then
   $TO docker exec kratos-vpn-gateway /usr/local/bin/scope-sync.sh "/config/engagement/$slug/scope.txt" >/dev/null 2>&1

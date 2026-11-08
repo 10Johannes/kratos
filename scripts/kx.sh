@@ -100,6 +100,55 @@ if [[ "$SCOPE_ENFORCEMENT" == "strict" && -s "$SCOPE_FILE" ]]; then
   [[ $blocked -eq 1 ]] && exit 2
 fi
 
+# aggression guard: inject/clamp rate + concurrency flags per intensity
+INTENSITY="${KRATOS_INTENSITY:-balanced}"
+case "$INTENSITY" in
+  stealth)    MAX_RATE=10;  MASS_MAX=500;   THREAD_MAX=10;  HYDRA_MAX=4 ;;
+  aggressive) MAX_RATE=100; MASS_MAX=10000; THREAD_MAX=200; HYDRA_MAX=64 ;;
+  *)          MAX_RATE=40;  MASS_MAX=2000;  THREAD_MAX=50;  HYDRA_MAX=16 ;;
+esac
+if command -v jq >/dev/null 2>&1 && [[ -f "$ROOT/pentest.json" ]]; then
+  G_ENABLED="$(jq -r '.aggression_guard.enabled // true' "$ROOT/pentest.json")"
+  G_MAX="$(jq -r '.aggression_guard.max_rate // empty' "$ROOT/pentest.json")"
+  [[ "$G_ENABLED" == "false" ]] && MAX_RATE=0
+  [[ -n "$G_MAX" ]] && MAX_RATE="$G_MAX"
+fi
+if [[ "$MAX_RATE" -gt 0 ]]; then
+  case "$CMD" in
+    ffuf\ *|proxychains4\ -q\ ffuf\ *)
+      if grep -qE -- '-rate[[:space:]]+[0-9]+' <<< "$CMD"; then
+        cur=$(grep -oE -- '-rate[[:space:]]+[0-9]+' <<< "$CMD" | grep -oE '[0-9]+' | head -1)
+        [[ "$cur" -gt "$MAX_RATE" ]] && CMD=$(sed -E "s/(-rate[[:space:]]+)[0-9]+/\1$MAX_RATE/" <<< "$CMD")
+      else CMD="$CMD -rate $MAX_RATE"; fi
+      if grep -qE -- '(^|[[:space:]])-t[[:space:]]+[0-9]+' <<< "$CMD"; then
+        cur=$(grep -oE -- '-t[[:space:]]+[0-9]+' <<< "$CMD" | grep -oE '[0-9]+' | head -1)
+        [[ "$cur" -gt "$THREAD_MAX" ]] && CMD=$(sed -E "s/(-t[[:space:]]+)[0-9]+/\1$THREAD_MAX/" <<< "$CMD")
+      else CMD="$CMD -t $THREAD_MAX"; fi
+      ;;
+    feroxbuster\ *|proxychains4\ -q\ feroxbuster\ *)
+      grep -qE -- '--rate-limit[[:space:]]+[0-9]+' <<< "$CMD" || CMD="$CMD --rate-limit $MAX_RATE"
+      ;;
+    nuclei\ *|proxychains4\ -q\ nuclei\ *)
+      if grep -qE -- '-rl[[:space:]]+[0-9]+' <<< "$CMD"; then
+        cur=$(grep -oE -- '-rl[[:space:]]+[0-9]+' <<< "$CMD" | grep -oE '[0-9]+' | head -1)
+        [[ "$cur" -gt "$MAX_RATE" ]] && CMD=$(sed -E "s/(-rl[[:space:]]+)[0-9]+/\1$MAX_RATE/" <<< "$CMD")
+      else CMD="$CMD -rl $MAX_RATE"; fi
+      ;;
+    masscan\ *)
+      if grep -qE -- '--rate[[:space:]]+[0-9]+' <<< "$CMD"; then
+        cur=$(grep -oE -- '--rate[[:space:]]+[0-9]+' <<< "$CMD" | grep -oE '[0-9]+' | head -1)
+        [[ "$cur" -gt "$MASS_MAX" ]] && CMD=$(sed -E "s/(--rate[[:space:]]+)[0-9]+/\1$MASS_MAX/" <<< "$CMD")
+      else CMD="$CMD --rate $MASS_MAX"; fi
+      ;;
+    hydra\ *)
+      if grep -qE -- '(^|[[:space:]])-t[[:space:]]+[0-9]+' <<< "$CMD"; then
+        cur=$(grep -oE -- '-t[[:space:]]+[0-9]+' <<< "$CMD" | grep -oE '[0-9]+' | head -1)
+        [[ "$cur" -gt "$HYDRA_MAX" ]] && CMD=$(sed -E "s/(-t[[:space:]]+)[0-9]+/\1$HYDRA_MAX/" <<< "$CMD")
+      else CMD="$CMD -t $HYDRA_MAX"; fi
+      ;;
+  esac
+fi
+
 if [[ "${KRATOS_DRY_RUN:-0}" == "1" ]]; then
   echo "DRY RUN - would run inside kratos-tools: cd /workspace && $CMD"
   exit 0

@@ -156,6 +156,65 @@ function Assert-Scope {
     return $violations
 }
 
+# Aggression guard: inject or clamp rate/concurrency flags per intensity, so a
+# single command cannot exceed the engagement's agreed traffic profile.
+function Add-RateGuard {
+    param([string]$Command, $Config)
+    $guard = $Config.aggression_guard
+    if ($guard -and $guard.enabled -eq $false) { return $Command }
+
+    $intensity = [string]$Config.intensity
+    if (-not $intensity) { $intensity = "balanced" }
+    $maxRate   = switch ($intensity) { "stealth" { 10 } "aggressive" { 100 } default { 40 } }
+    $massMax   = switch ($intensity) { "stealth" { 500 } "aggressive" { 10000 } default { 2000 } }
+    $threadMax = switch ($intensity) { "stealth" { 10 } "aggressive" { 200 } default { 50 } }
+    $hydraMax  = switch ($intensity) { "stealth" { 4 } "aggressive" { 64 } default { 16 } }
+    if ($guard -and $null -ne $guard.max_rate) { $maxRate = [int]$guard.max_rate }
+
+    $rx = '^\s*(?<prefix>proxychains4\s+-q\s+)?(?<tool>ffuf|feroxbuster|nuclei|masscan|hydra)\b(?<args>.*)$'
+    $m = [regex]::Match($Command, $rx, [System.Text.RegularExpressions.RegexOptions]::Singleline)
+    if (-not $m.Success) { return $Command }
+
+    $prefix = $m.Groups['prefix'].Value
+    $tool = $m.Groups['tool'].Value
+    $a = $m.Groups['args'].Value
+
+    switch ($tool) {
+        'ffuf' {
+            if ($a -match '-rate\s+(\d+)') {
+                if ([int]$Matches[1] -gt $maxRate) { $a = $a -replace '(-rate\s+)\d+', ('${1}' + $maxRate) }
+            } else { $a += " -rate $maxRate" }
+            if ($a -match '\s-t\s+(\d+)') {
+                if ([int]$Matches[1] -gt $threadMax) { $a = $a -replace '(\s-t\s+)\d+', ('${1}' + $threadMax) }
+            } else { $a += " -t $threadMax" }
+        }
+        'feroxbuster' {
+            if ($a -match '--rate-limit\s+(\d+)') {
+                if ([int]$Matches[1] -gt $maxRate) { $a = $a -replace '(--rate-limit\s+)\d+', ('${1}' + $maxRate) }
+            } else { $a += " --rate-limit $maxRate" }
+            if ($a -match '\s-t\s+(\d+)') {
+                if ([int]$Matches[1] -gt $threadMax) { $a = $a -replace '(\s-t\s+)\d+', ('${1}' + $threadMax) }
+            }
+        }
+        'nuclei' {
+            if ($a -match '-rl\s+(\d+)') {
+                if ([int]$Matches[1] -gt $maxRate) { $a = $a -replace '(-rl\s+)\d+', ('${1}' + $maxRate) }
+            } else { $a += " -rl $maxRate" }
+        }
+        'masscan' {
+            if ($a -match '--rate\s+(\d+)') {
+                if ([int]$Matches[1] -gt $massMax) { $a = $a -replace '(--rate\s+)\d+', ('${1}' + $massMax) }
+            } else { $a += " --rate $massMax" }
+        }
+        'hydra' {
+            if ($a -match '\s-t\s+(\d+)') {
+                if ([int]$Matches[1] -gt $hydraMax) { $a = $a -replace '(\s-t\s+)\d+', ('${1}' + $hydraMax) }
+            } else { $a += " -t $hydraMax" }
+        }
+    }
+    return "$prefix$tool$a"
+}
+
 $config = Get-KratosConfig
 $slug = Get-Engagement
 if (-not $slug) { throw "No engagement found - run engagement-start first (creates .pentest\engagement\<slug>)." }
@@ -185,6 +244,8 @@ if ([string]$config.scope_enforcement -eq 'strict') {
         Write-Warning "strict scope enforcement but scope.txt is empty/missing - network allowlist still applies"
     }
 }
+
+$cmd = Add-RateGuard -Command $cmd -Config $config
 
 if ($DryRun -or $env:KRATOS_DRY_RUN -eq '1') {
     Write-Host "DRY RUN - would run inside kratos-tools:"

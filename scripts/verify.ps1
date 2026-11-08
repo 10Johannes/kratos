@@ -164,6 +164,19 @@ try {
     }
     if ($bad.Count -eq 0) { Pass "kx.ps1 scope matrix (4 cases)" } else { Fail "kx.ps1 scope matrix: $($bad -join '; ')" }
 
+    # aggression guard: injection + clamping
+    $guardCases = @(
+        @{ cmd = "ffuf -u https://example.com -w x"; must = "-rate 40" },
+        @{ cmd = "ffuf -u https://example.com -w x -rate 500"; must = "-rate 40" },
+        @{ cmd = "nuclei -u https://example.com -rl 300"; must = "-rl 40" }
+    )
+    $guardBad = @()
+    foreach ($g in $guardCases) {
+        $out = (& powershell -NoProfile -ExecutionPolicy Bypass -File $kx $g.cmd 2>&1 | Out-String)
+        if ($out -notmatch [regex]::Escape($g.must)) { $guardBad += $g.cmd }
+    }
+    if ($guardBad.Count -eq 0) { Pass "aggression guard (3 cases)" } else { Fail "aggression guard: $($guardBad -join '; ')" }
+
     if ($bash) {
         $bad = @()
         foreach ($c in $cases) {
