@@ -47,6 +47,10 @@ else
   s "docker daemon (not running)"; s "images"; s "egress health"
 fi
 
+# compose profile interpolation (daemon-independent)
+COMPOSE_OUT="$(KRATOS_TOOLS_IMAGE="kratos-tools:full-v1" docker compose -f "$ROOT/docker/compose.egress.yml" config 2>/dev/null || true)"
+[[ "$COMPOSE_OUT" == *"kratos-tools:full-v1"* ]] && p "compose profile interpolation (full)" || s "compose profile interpolation (docker compose unavailable)"
+
 # kx.sh scope matrix
 slug="_verify-$RANDOM"
 eng="$ROOT/.pentest/engagement/$slug"

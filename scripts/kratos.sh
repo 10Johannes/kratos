@@ -6,9 +6,14 @@ set -uo pipefail
 
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 COMPOSE="$ROOT/docker/compose.egress.yml"
-PROFILE="${PROFILE:-core}"
 CMD="${1:-up}"
 ARG="${2:-}"
+PROFILE="${PROFILE:-}"
+if [[ -z "$PROFILE" ]] && [[ -f "$ROOT/pentest.json" ]] && command -v jq >/dev/null 2>&1; then
+  PROFILE="$(jq -r '.image_profile // "core"' "$ROOT/pentest.json" 2>/dev/null || echo core)"
+fi
+PROFILE="${PROFILE:-core}"
+export KRATOS_TOOLS_IMAGE="kratos-tools:${PROFILE}-v1"
 
 ok()   { echo "  ok    $1"; }
 info() { echo "  ..    $1"; }
@@ -66,9 +71,32 @@ do_up() {
   fi
 }
 
+set_profile() {
+  local p="$1"
+  [[ -f "$ROOT/pentest.json" ]] || cp "$ROOT/pentest.example.json" "$ROOT/pentest.json"
+  if command -v jq >/dev/null 2>&1; then
+    local tmp; tmp=$(mktemp)
+    jq --arg p "$p" '.image_profile = $p' "$ROOT/pentest.json" > "$tmp" && mv "$tmp" "$ROOT/pentest.json"
+  else
+    sed -i -E "s/(\"image_profile\"[[:space:]]*:[[:space:]]*)\"[a-z]+\"/\1\"$p\"/" "$ROOT/pentest.json" 2>/dev/null || true
+  fi
+}
+
+do_profile() {
+  local p="$1"
+  echo; echo "Kratos $p profile"
+  PROFILE="$p"
+  export KRATOS_TOOLS_IMAGE="kratos-tools:${p}-v1"
+  do_up || return $?
+  set_profile "$p"
+  ok "image_profile saved as '$p'"
+  info "switch back anytime: ./kratos.sh core"
+}
+
 do_status() {
   echo; echo "Kratos status"
   test_docker && ok "docker daemon running" || bad "docker daemon not running"
+  info "profile: $PROFILE (expected image: kratos-tools:${PROFILE}-v1)"
   if test_image "kratos-tools:${PROFILE}-v1"; then ok "image kratos-tools:${PROFILE}-v1"
   elif test_image "kratos-tools:core-v1"; then ok "image kratos-tools:core-v1"
   elif test_image "kratos-tools:full-v1"; then ok "image kratos-tools:full-v1"
@@ -118,6 +146,8 @@ do_engagement() {
 
 case "$(echo "$CMD" | tr '[:upper:]' '[:lower:]')" in
   up)         do_up ;;
+  full)       do_profile full ;;
+  core)       do_profile core ;;
   down)       echo; echo "Kratos down"; docker compose -f "$COMPOSE" down && ok "stack stopped" ;;
   status)     do_status ;;
   doctor)     "$ROOT/scripts/doctor.sh" ;;
@@ -132,6 +162,8 @@ Kratos CLI
 
   ./kratos.sh                     setup + build (first run) + start + health check
   ./kratos.sh up                  start everything (idempotent)
+  ./kratos.sh full                build (if needed) + switch to full profile (C2/phishing tools)
+  ./kratos.sh core                switch back to the core profile
   ./kratos.sh down                stop the stack
   ./kratos.sh status              compact status
   ./kratos.sh doctor              full environment check

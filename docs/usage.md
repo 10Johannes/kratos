@@ -21,6 +21,8 @@ fail-closed WireGuard gateway.
 | Command | Purpose |
 |---|---|
 | `.\kratos.ps1` / `up` | start the stack (builds if missing) and verify |
+| `.\kratos.ps1 full` | build (if needed) + switch to the **full profile** (Sliver, Metasploit, SET, evilginx3, gophish) |
+| `.\kratos.ps1 core` | switch back to the core profile |
 | `.\kratos.ps1 down` | stop the stack |
 | `.\kratos.ps1 status` | docker · images · containers · egress conf · playbooks · plugin · engagements |
 | `.\kratos.ps1 doctor` | full environment check |

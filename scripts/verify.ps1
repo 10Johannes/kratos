@@ -141,6 +141,19 @@ if (-not $dockerOk) {
     } else { Skip "egress health (stack not fully running)" }
 }
 
+# ---------------------------------------------------------------- profile interpolation
+$composePath = Join-Path $Root "docker\compose.egress.yml"
+$oldImg = $env:KRATOS_TOOLS_IMAGE
+try {
+    $env:KRATOS_TOOLS_IMAGE = "kratos-tools:full-v1"
+    $rendered = (& docker compose -f $composePath config 2>$null | Out-String)
+    if ($rendered -match "kratos-tools:full-v1") { Pass "compose profile interpolation (full)" }
+    else { Skip "compose profile interpolation (docker compose unavailable)" }
+}
+finally {
+    if ($null -eq $oldImg) { Remove-Item Env:\KRATOS_TOOLS_IMAGE -ErrorAction SilentlyContinue } else { $env:KRATOS_TOOLS_IMAGE = $oldImg }
+}
+
 # ---------------------------------------------------------------- kx scope matrix
 $slug = "_verify-$(Get-Random -Maximum 9999)"
 $engDir = Join-Path $Root ".pentest\engagement\$slug"

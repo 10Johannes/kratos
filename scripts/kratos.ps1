@@ -88,9 +88,32 @@ function Wait-Container([string]$name, [int]$timeoutSec) {
     return $false
 }
 
-function Invoke-Up {
+function Get-ConfiguredProfile {
+    $cfgPath = Join-Path $Root "pentest.json"
+    if (Test-Path $cfgPath) {
+        try {
+            $c = Get-Content $cfgPath -Raw | ConvertFrom-Json
+            if ($c.image_profile -in @("core", "full")) { return [string]$c.image_profile }
+        } catch { }
+    }
+    return "core"
+}
+
+function Set-ConfiguredProfile([string]$p) {
+    $cfgPath = Join-Path $Root "pentest.json"
+    if (-not (Test-Path $cfgPath)) { Copy-Item (Join-Path $Root "pentest.example.json") $cfgPath }
+    try { $c = Get-Content $cfgPath -Raw | ConvertFrom-Json } catch { $c = [pscustomobject]@{} }
+    $c | Add-Member -NotePropertyName image_profile -NotePropertyValue $p -Force
+    [IO.File]::WriteAllText($cfgPath, ($c | ConvertTo-Json -Depth 20), (New-Object System.Text.UTF8Encoding($false)))
+}
+
+function Invoke-Up([string]$UseProfile) {
+    if (-not $UseProfile) { $UseProfile = Get-ConfiguredProfile }
+    $toolsImage = "kratos-tools:$UseProfile-v1"
+    $env:KRATOS_TOOLS_IMAGE = $toolsImage
+
     Write-Host ""
-    Write-Host "Kratos up" -ForegroundColor White
+    Write-Host "Kratos up ($UseProfile profile)" -ForegroundColor White
     if (-not (Ensure-Docker)) { return 1 }
 
     $cfg = Join-Path $Root "pentest.json"
@@ -105,16 +128,16 @@ function Invoke-Up {
         if ($wlCode -ne 0) { Warn "wordlists incomplete - some playbooks need /opt/wordlists/common.txt" }
     } else { OK "wordlists present" }
 
-    $needBuild = (-not (Test-Image "kratos-tools:$Profile-v1")) -or (-not (Test-Image "kratos-vpn-gateway:v1"))
+    $needBuild = (-not (Test-Image $toolsImage)) -or (-not (Test-Image "kratos-vpn-gateway:v1"))
     if ($needBuild) {
         if ($SkipBuild) {
-            Fail "images missing - run: .\kratos.ps1 build"
+            Fail "image missing: $toolsImage - run without -SkipBuild to build it: .\kratos.ps1 $UseProfile"
             return 1
         }
-        Warn "images missing - building now (first run: 30-60+ min, multi-GB download)"
-        $buildCode = Run-Script "build-image.ps1" @("-Profile", $Profile)
+        Warn "images missing - building now ($UseProfile profile; first run can take 30-60+ min)"
+        $buildCode = Run-Script "build-image.ps1" @("-Profile", $UseProfile)
         if ($buildCode -ne 0) { Fail "image build failed"; return 1 }
-    } else { OK "images present" }
+    } else { OK "images present ($toolsImage)" }
 
     if (-not (Test-Path (Join-Path $Root "docker\secrets\wg0.conf"))) {
         Warn "no WireGuard config - the gateway will fail CLOSED (no egress)"
@@ -154,6 +177,17 @@ function Invoke-Up {
     return 0
 }
 
+function Invoke-Profile([string]$p) {
+    Write-Host ""
+    Write-Host "Kratos $p profile" -ForegroundColor White
+    $code = Invoke-Up -UseProfile $p
+    if ($code -ne 0) { return $code }
+    Set-ConfiguredProfile $p
+    OK "image_profile saved as '$p'"
+    Info "switch back anytime: .\kratos.ps1 core"
+    return 0
+}
+
 function Invoke-Down {
     Write-Host ""
     Write-Host "Kratos down" -ForegroundColor White
@@ -166,6 +200,8 @@ function Invoke-Status {
     Write-Host ""
     Write-Host "Kratos status" -ForegroundColor White
     if (Test-Docker) { OK "docker daemon running" } else { Fail "docker daemon not running" }
+    $prof = Get-ConfiguredProfile
+    Info "profile: $prof (expected image: kratos-tools:$prof-v1)"
 
     $toolImage = $null
     foreach ($cand in @("kratos-tools:core-v1", "kratos-tools:full-v1")) {
@@ -244,6 +280,8 @@ function Invoke-Engagement([string]$target) {
 
 switch ($Command.ToLower()) {
     "up"         { exit (Invoke-Up) }
+    "full"       { exit (Invoke-Profile "full") }
+    "core"       { exit (Invoke-Profile "core") }
     "down"       { exit (Invoke-Down) }
     "status"     { exit (Invoke-Status) }
     "doctor"     { exit (Run-Script "doctor.ps1") }
@@ -261,6 +299,8 @@ Kratos CLI
 
   .\kratos.ps1                     setup + build (first run) + start + health check
   .\kratos.ps1 up                  start everything (idempotent)
+  .\kratos.ps1 full                build (if needed) + switch to full profile (C2/phishing tools)
+  .\kratos.ps1 core                switch back to the core profile
   .\kratos.ps1 down                stop the stack
   .\kratos.ps1 status              compact status
   .\kratos.ps1 doctor              full environment check

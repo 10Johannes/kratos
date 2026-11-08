@@ -48,7 +48,7 @@ services:
           create_host_path: true
 
   kratos-tools:
-    image: kratos-tools:core-v1
+    image: ${KRATOS_TOOLS_IMAGE:-kratos-tools:core-v1}
     container_name: kratos-tools
     restart: "no"
     network_mode: "service:vpn-gateway"

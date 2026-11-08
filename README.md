@@ -71,6 +71,8 @@ First run: starts Docker Desktop if needed, builds the Kali sandbox + gateway im
 ```powershell
 .\kratos.ps1 status                      # docker · images · stack · egress · plugin
 .\kratos.ps1 engagement target.example   # scaffold an engagement
+.\kratos.ps1 full                        # on demand: build + switch to C2/phishing tooling (full profile)
+.\kratos.ps1 core                        # switch back to the core profile
 .\kratos.ps1 down                        # stop the stack
 ```
 
