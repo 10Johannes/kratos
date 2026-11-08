@@ -1,0 +1,163 @@
+---
+name: vuln-idor
+description: "Test for Insecure Direct Object References: inventory the object references (IDs, UUIDs, filenames) that requests carry, swap them between two controlled test accounts, diff responses for authorization failures, and check vertical admin-object access read-only. PoC-first: read-only retrieval of a second controlled account's object; mass enumeration and writes are gated. Triggers: 'idor', 'insecure direct object reference', 'broken access control', 'bola', 'horizontal privilege escalation', 'authorization bypass', 'object reference', 'response diffing'."
+wstg: [WSTG-ATHZ-04]
+risk: high
+intensity: [stealth, balanced, aggressive]
+---
+
+# Insecure Direct Object References — Authorization Testing
+
+Covers object-level authorization failures: **horizontal** (one user reading
+another same-role user's objects) and **vertical** (a low-priv user reading
+admin-role objects) — tested read-only with controlled accounts. Guessable
+ID spaces are assessed for impact, but mass enumeration and any
+write/modification are gated (see Escalation gate).
+
+Not covered here: function-level authorization logic beyond read checks,
+forced-browsing content discovery (`recon-web` owns directory fuzzing).
+
+## Preconditions
+
+- Engagement initialized (`engagement-start`); target in `scope.txt`
+- `engagement-conventions` read — for this class the PoC marker is the controlled-account retrieval itself
+- Requires the `kratos-tools` container (M2 — until then: plan and document, do not execute)
+- **Controlled test accounts**: ideally two operator-provided accounts (A and B, same role) — record both in the engagement metadata. If only one account exists, test own-object session binding instead (Phase 2)
+- Authenticated access noted: capture both accounts' session tokens/cookies and which objects each owns
+
+## Phases
+
+### Phase 1 — Object-reference inventory
+
+Purpose: list every object reference the app exposes in requests, and its
+pattern.
+
+Sources: `recon-web` output plus manual browsing — capture requests as each
+account walks the app's object pages. Reference shapes to log: numeric IDs
+(`/api/orders/1042`), UUIDs, filenames (`/files/invoice_2026-q1.pdf`),
+usernames in paths, composite keys, tokens in URLs.
+
+```bash
+# host level: ONE PowerShell-safe line; outer quotes always single
+docker exec kratos-tools bash -lc 'mkdir -p /workspace/logs/vuln-idor'
+docker exec kratos-tools bash -lc 'curl -s -b "SESSION=ACCOUNT-A" "https://TARGET/api/orders" | jq -r ".[].id" | tee /workspace/logs/vuln-idor/refs-orders.txt'
+```
+
+Record in `logs/vuln-idor/inventory.md`: endpoint · reference shape · owner
+account · pattern (sequential / random UUID / opaque).
+
+### Phase 2 — Horizontal testing (controlled accounts)
+
+Purpose: does the server check object ownership, not just session validity?
+
+With two accounts (A and B, same role):
+
+1. As B, create or note one object, then fetch it as B — proves it exists and records the legit view
+2. As A, request B's object — **read-only (GET) only**
+
+```bash
+docker exec kratos-tools bash -lc 'curl -s -D /workspace/logs/vuln-idor/b-own.headers -o /workspace/logs/vuln-idor/b-own.json -w "%{http_code}" -b "SESSION=ACCOUNT-B" "https://TARGET/api/orders/1043" | tee /workspace/logs/vuln-idor/b-own.status'
+docker exec kratos-tools bash -lc 'curl -s -D /workspace/logs/vuln-idor/a-reads-b.headers -o /workspace/logs/vuln-idor/a-reads-b.json -w "%{http_code}" -b "SESSION=ACCOUNT-A" "https://TARGET/api/orders/1043" | tee /workspace/logs/vuln-idor/a-reads-b.status'
+```
+
+A returning 200 with B's object content = broken object-level authorization.
+
+With one account only: test own-object session binding — fetch your own
+object unauthenticated and from a logged-out second session; unauthenticated
+retrieval of a private object is itself an authz failure.
+
+### Phase 3 — Response diffing
+
+Purpose: make the A-vs-B comparison mechanical and save it as evidence.
+
+```bash
+docker exec kratos-tools bash -lc 'wc -c /workspace/logs/vuln-idor/b-own.json /workspace/logs/vuln-idor/a-reads-b.json | tee /workspace/logs/vuln-idor/diff-sizes.txt'
+docker exec kratos-tools bash -lc 'jq -r "[.owner,.email]|@csv" /workspace/logs/vuln-idor/b-own.json /workspace/logs/vuln-idor/a-reads-b.json | tee /workspace/logs/vuln-idor/diff-owner.txt'
+```
+
+Diff across three axes: **status** (200 vs 403/404), **size** (near-identical
+to B's legit view suggests the full object was returned), **privacy fields**
+(owner/email/address — B's values present in A's copy is the smoking gun;
+adjust field names to the object shape).
+
+### Phase 4 — Vertical testing (check-only)
+
+As the low-priv account, single GETs against admin-role objects/endpoints —
+check-only, no method tampering (writes are gated):
+
+```bash
+docker exec kratos-tools bash -lc 'curl -s -o /dev/null -w "%{http_code}" -b "SESSION=ACCOUNT-A" "https://TARGET/api/admin/users" | tee /workspace/logs/vuln-idor/vertical-admin-users.txt'
+```
+
+Record the status matrix per admin endpoint (200 = finding; 403 = enforced;
+404 = masked — note which). If a 200 lands, capture one response as evidence
+and STOP — reading further admin data is gated.
+
+### Phase 5 — Enumeration feasibility note
+
+Assess (without executing) whether the ID space is guessable: sequential
+integers → trivially enumerable; UUIDv4 → effectively not; mixed patterns →
+partial. This multiplies impact in the findings entry — a single
+controlled-account PoC plus a guessable ID space describes the full risk in
+the report without enumerating real users' objects. **Mass enumeration is
+gated.**
+
+Intensity:
+
+| Setting | stealth | balanced | aggressive |
+|---|---|---|---|
+| endpoints tested | key object endpoints, manual | every reference seen while browsing | full inventory + vertical endpoint matrix |
+| requests per endpoint | A→B swap | A→B and B→A | both directions + unauthenticated variant |
+
+## Expected output
+
+- The evidence pair: B's legit fetch (baseline) and A's 200 retrieval of B's object
+- Diff showing matching size and B's privacy fields inside A's response
+- Vertical matrix: one status per admin endpoint probed
+- Failure modes: 403/404 on the swap → object-level authz enforced there (record, move on); a 404 that differs from B's 200 → verify the object ID is correct before concluding
+- Single-account mode: unauthenticated fetch of own private object returns 200 → finding
+
+## Evidence
+
+`evidence/vuln-idor-<endpoint>/` under `.pentest/engagement/<target-slug>/`:
+
+- `b-own.*` + `a-reads-b.*` — both sides of the pair (headers, bodies, statuses)
+- `diff-*.txt` — the mechanical comparison
+- `README.md` — accounts used (A/B identifiers), object IDs, endpoint, enumeration-feasibility note
+
+`findings.md` entry per conventions — CVSS typically High (AV:N/AC:L/PR:L,
+C:H). Note in the entry that the PoC is the controlled-account retrieval
+itself.
+
+## PoC
+
+**Read-only retrieval of a second controlled account's object — nothing beyond:**
+
+- Default PoC: A's GET returns B's object (200 + B's fields), captured as the evidence pair
+- The retrieval IS the marker for this class — note it explicitly in the `findings.md` entry
+- Demonstrate, document, stop. No writes, no enumeration, no objects beyond the two controlled accounts'.
+
+## Escalation gate
+
+| Capability reached | Route | Requires |
+|---|---|---|
+| Mass enumeration of object IDs | gated (report-only) | explicit operator instruction in chat |
+| Writes / modification / deletion of other users' objects | gated | explicit operator instruction |
+| Other users' PII beyond the controlled accounts | gated | explicit operator instruction |
+| Vertical escalation (acting with admin capability) | `post-exploit` (M5) | explicit operator instruction |
+
+Never chain past the controlled-account retrieval automatically.
+
+## Next phase
+
+- → `vuln-auth-session` when object access ties to token/session handling
+- → `report-generation` when testing wraps
+- → gated routes above only on operator instruction
+
+## References
+
+- OWASP — Broken Access Control (Top 10 A01): https://owasp.org/Top10/A01_2021-Broken_Access_Control/
+- PortSwigger — Access control vulnerabilities: https://portswigger.net/web-security/access-control
+- OWASP WSTG (Authorization testing): https://owasp.org/www-project-web-security-testing-guide/
+- jq — documentation: https://jqlang.github.io/jq/
+- red-book Web Pentesting (further reading, not copied): https://red.infiltr8.io/redbook/web-pentesting/

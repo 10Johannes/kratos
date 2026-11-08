@@ -1,0 +1,24 @@
+# ── Engagement artifacts ──────────────────────────────────
+# Client evidence, findings, and reports must NEVER be committed.
+.pentest/
+
+# ── Egress / VPN credentials ──────────────────────────────
+# WireGuard configs contain private keys.
+*.conf
+!*.example.conf
+keys/
+*.key
+*.pem
+
+# ── Node (plugin development, M3) ─────────────────────────
+node_modules/
+dist/
+*.log
+
+# ── OS / editor noise ─────────────────────────────────────
+.DS_Store
+Thumbs.db
+desktop.ini
+*.swp
+.idea/
+.vscode/

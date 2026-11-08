@@ -1,0 +1,125 @@
+---
+name: engagement-start
+description: "Initialize a new pentest engagement: collect the in-scope target list, create the engagement workspace, record engagement metadata and intensity profile, and route to the first recon playbook. Run this BEFORE any other playbook in an engagement. Triggers: 'start engagement', 'new engagement', 'begin pentest', 'new target', 'scope declaration', 'initialize engagement'."
+risk: low
+intensity: [stealth, balanced, aggressive]
+---
+
+# Engagement Start
+
+Every engagement begins here. This playbook creates the workspace, records scope
+and settings, and hands off to recon. It touches no targets — it is pure setup.
+
+## Preconditions
+
+- The operator has named what they want tested
+- No engagement workspace exists yet for this target (check `.pentest/engagement/`)
+
+## Phases
+
+### Phase 1 — Collect the engagement declaration
+
+Ask the operator explicitly and record the answers verbatim:
+
+1. **In-scope targets** — domains, hostnames, IPs, CIDR ranges
+2. **Explicit exclusions** — anything inside those ranges that must NOT be touched
+3. **Testing window** — dates/times the client expects traffic (affects scheduling)
+4. **Intensity profile** — `stealth` | `balanced` | `aggressive` (default `balanced`)
+5. **Known context** — technologies, credentials/test accounts available, client contacts
+
+If the operator gives vague scope ("the whole company"), narrow it down before
+proceeding. Everything later keys off this list.
+
+### Phase 2 — Create the workspace
+
+Create the engagement directory using your file tools (not shell — host shells
+differ between PowerShell and bash):
+
+```
+.pentest/engagement/<target-slug>/
+├── metadata.json
+├── scope.txt
+├── findings.md
+├── evidence/
+├── logs/
+└── report/
+```
+
+`<target-slug>`: lowercase primary domain or IP with dots replaced by `-`
+(e.g. `example-com`). If two engagements target the same host, suffix `-2`.
+
+### Phase 3 — Record metadata
+
+Write `metadata.json`:
+
+```json
+{
+  "engagement_id": "ENG-<YYYYMMDD>-<4 random alphanumerics>",
+  "target": "<display name from operator>",
+  "slug": "<target-slug>",
+  "intensity": "balanced",
+  "scope": [
+    { "type": "host", "value": "example.com", "notes": "primary web app" },
+    { "type": "cidr", "value": "203.0.113.0/24", "notes": "app subnet" }
+  ],
+  "exclusions": [],
+  "egress": { "profile": "pending", "verified_ip": null },
+  "created": "<ISO timestamp>"
+}
+```
+
+The `engagement_id` is the marker seed: every PoC payload in this engagement
+uses `pwned-<engagement_id>` (see engagement-conventions).
+
+Write `scope.txt` — machine-readable, one entry per line:
+
+```
+# in-scope (type:value)
+host:example.com
+cidr:203.0.113.0/24
+# exclusions
+!host:mail.example.com
+```
+
+Write an empty `findings.md` with just a header line: `# Findings — <target>`.
+
+### Phase 4 — Egress verification (PENDING M2)
+
+The egress layer (vpn-gateway, kill-switch, scope allowlist) arrives with
+milestone M2. Until then, record the placeholder above and do not execute
+target-touching commands at all. When M2 lands this phase becomes:
+
+```bash
+# future (M2): verify egress IP and DNS inside the container, stamp into metadata.json
+docker exec kratos-tools bash -lc 'curl -s https://ifconfig.me && echo && curl -s https://dnsleaktest.com'
+```
+
+### Phase 5 — Route to recon
+
+Summarize the engagement back to the operator (scope, exclusions, intensity,
+engagement_id), then suggest the first playbooks in order:
+
+1. `recon-domain` (external enumeration)
+2. `recon-web` (fingerprinting — most targets sit behind a WAF/CDN)
+3. `recon-network` (if IP ranges are in scope)
+
+## Expected output
+
+- `.pentest/engagement/<slug>/` exists with all files above
+- `metadata.json` parses and contains the full scope and intensity
+- The operator has confirmed the scope summary in chat
+
+## Evidence
+
+This playbook's artifacts ARE its evidence: `metadata.json` and `scope.txt`
+are the engagement's source of truth. Later phases compare every command's
+target against `scope.txt`.
+
+## Next phase
+
+- → `recon-domain` / `recon-web` / `recon-network` (first recon phase)
+- → `engagement-conventions` (read before executing any phase playbook)
+
+## References
+
+- Internal: `playbooks/_meta/engagement-conventions/SKILL.md` — artifact layout, PoC-first policy, intensity profiles
