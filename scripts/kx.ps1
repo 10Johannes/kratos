@@ -228,5 +228,10 @@ if ($egressEnforce -and ($profile -eq 'wireguard' -or $profile -eq 'protonvpn') 
 
 try { docker exec kratos-vpn-gateway /usr/local/bin/scope-sync.sh "/config/engagement/$slug/scope.txt" 2>$null | Out-Null } catch { }
 try { docker exec kratos-tools ln -sfn "/engagements/$slug" /engagements/current 2>$null | Out-Null } catch { }
-docker exec kratos-tools bash -lc "cd /workspace && $cmd"
+# Transport the command via base64: PowerShell 5.1 mangles embedded double quotes
+# when forwarding an interpolated string to a native command, which truncates
+# scripts containing quotes. Base64 makes the exec argument quote-proof.
+$wrapped = "cd /workspace && $cmd"
+$b64 = [Convert]::ToBase64String([System.Text.Encoding]::UTF8.GetBytes($wrapped))
+docker exec kratos-tools bash -lc "echo $b64 | base64 -d | bash"
 exit $LASTEXITCODE
