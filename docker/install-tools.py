@@ -171,6 +171,19 @@ def main():
         if r.returncode != 0:
             print(f"[install] WARN check failed: {t['name']} ({check})", flush=True)
 
+    # ── cleanup IN THIS LAYER ─────────────────────────────────────────
+    # Layers are additive: cleaning in a later RUN does not reclaim space.
+    # Removing caches here keeps the install layer small.
+    print("[install] cleaning package/module caches", flush=True)
+    for cmd in (
+        "apt-get clean",
+        "rm -rf /var/lib/apt/lists/* /root/.cache /root/go /tmp/* /var/tmp/* /var/cache/apt/archives/*.deb",
+        "pip3 cache purge",
+    ):
+        r = run(cmd)
+        if r.returncode != 0:
+            print(f"[install] WARN cleanup step failed: {cmd}", flush=True)
+
     print("[install] done", flush=True)
 
 
