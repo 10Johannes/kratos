@@ -71,6 +71,19 @@ family selection off this file.
 
 ### Phase 4 — Baseline content discovery
 
+Before discovery, calibrate the not-found behavior — catch-all responses make
+wordlist output meaningless:
+
+```bash
+# host level: unknown path — note status AND size
+docker exec kratos-tools bash -lc 'curl -s -o /dev/null -w "status=%{http_code} size=%{size_download}\n" https://TARGET/nonexistent-kratos-probe'
+```
+
+If unknown paths return 200/301/403 with a stable size (cPanel default vhosts,
+SPA fallbacks, WAF block pages), add `-fs <size>` (feroxbuster) or `-fc <status>`
+(ffuf) — otherwise every word "matches" and the result is noise. Prefer ffuf's
+`-mc 200,301,302,401` with `-fc 403` when 403 is the catch-all.
+
 ```bash
 docker exec kratos-tools bash -lc 'for p in robots.txt sitemap.xml .well-known/security.txt; do echo "== $p"; curl -s -o /dev/null -w "%{http_code} %{url_effective}\n" "https://TARGET/$p"; done | tee /workspace/logs/recon-web/wellknown.txt'
 docker exec kratos-tools bash -lc 'feroxbuster -u https://TARGET -w /opt/wordlists/common.txt --depth 1 -t 10 --quiet -o /workspace/logs/recon-web/content-baseline.txt'
