@@ -1,0 +1,74 @@
+#requires -Version 5.1
+<#
+Kratos doctor --- pre-flight environment and repo checks.
+Usage: .\scripts\doctor.ps1
+Exit code: 0 = all pass (warnings allowed), 1 = at least one failure.
+#>
+param()
+
+$ErrorActionPreference = "Continue"
+$Root = Split-Path -Parent $PSScriptRoot
+$failures = 0
+$warnings = 0
+
+function Pass($msg) { Write-Host "PASS  $msg" -ForegroundColor Green }
+function Warn($msg) { Write-Host "WARN  $msg" -ForegroundColor Yellow; $script:warnings++ }
+function Fail($msg) { Write-Host "FAIL  $msg" -ForegroundColor Red; $script:failures++ }
+
+Write-Host "Kratos doctor - $Root`n"
+
+# ------ docker ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------
+if (Get-Command docker -ErrorAction SilentlyContinue) {
+    $server = & docker info --format "{{.ServerVersion}}" 2>$null
+    if ($LASTEXITCODE -eq 0 -and $server) { Pass "docker daemon running ($server)" }
+    else { Fail "docker CLI present but daemon not running --- start Docker Desktop" }
+} else { Fail "docker CLI not found --- install Docker Desktop (Windows) or Docker (Linux)" }
+
+foreach ($img in @("kratos-tools:core-v1", "kratos-vpn-gateway:v1")) {
+    if (Get-Command docker -ErrorAction SilentlyContinue) {
+        $id = & docker image inspect $img --format "{{.Id}}" 2>$null
+        if ($LASTEXITCODE -eq 0 -and $id) { Pass "image present: $img" }
+        else { Fail "image missing: $img --- run scripts\build-image.ps1" }
+    }
+}
+
+# ------ egress config ------------------------------------------------------------------------------------------------------------------------------------------------------------------------
+$conf = Join-Path $Root "docker\secrets\wg0.conf"
+if (Test-Path $conf) {
+    if ((Get-Item $conf).Length -gt 0) { Pass "WireGuard config present: docker\secrets\wg0.conf" }
+    else { Fail "WireGuard config is empty: docker\secrets\wg0.conf" }
+} else {
+    Warn "no WireGuard config (docker\secrets\wg0.conf) --- gateway will fail closed; see .example"
+}
+
+# ------ repo integrity ---------------------------------------------------------------------------------------------------------------------------------------------------------------------
+$pbs = @(Get-ChildItem (Join-Path $Root "playbooks") -Recurse -Filter SKILL.md -ErrorAction SilentlyContinue)
+if ($pbs.Count -gt 0) { Pass "playbooks found: $($pbs.Count)" } else { Fail "no playbooks found under playbooks\" }
+
+$lint = Join-Path $Root "scripts\lint-playbooks.py"
+if (Test-Path $lint) {
+    if (Get-Command python -ErrorAction SilentlyContinue) {
+        & python $lint | Out-Null
+        if ($LASTEXITCODE -eq 0) { Pass "playbook lint clean" } else { Fail "playbook lint reported errors --- run scripts\lint-playbooks.py" }
+    } else { Warn "python not found --- cannot run playbook lint" }
+} else { Fail "scripts\lint-playbooks.py missing" }
+
+foreach ($f in @("scripts\kx.ps1", "docker\compose.egress.yml", "docker\tools.yml", "docker\Dockerfile")) {
+    if (Test-Path (Join-Path $Root $f)) { Pass "file present: $f" } else { Fail "file missing: $f" }
+}
+
+# ------ harness detection ------------------------------------------------------------------------------------------------------------------------------------------------------------
+if (Get-Command opencode -ErrorAction SilentlyContinue) { Pass "OpenCode CLI found" }
+elseif (Test-Path (Join-Path $env:USERPROFILE ".config\opencode")) { Pass "OpenCode config dir found (~\.config\opencode)" }
+else { Warn "OpenCode not detected (adapter install comes in M3)" }
+
+if ((Test-Path (Join-Path $Root ".cline")) -or (Test-Path (Join-Path $Root ".clinerules"))) { Pass "Cline workspace config found" }
+else { Warn "Cline workspace config not present (adapter install comes in M4)" }
+
+if (Get-Command freebuff -ErrorAction SilentlyContinue) { Pass "Freebuff CLI found" }
+else { Warn "Freebuff not detected (adapter install comes in M4)" }
+
+Write-Host "`n$($failures) failure(s), $($warnings) warning(s)"
+if ($failures -gt 0) { Write-Host "NOT READY"; exit 1 }
+Write-Host "READY"
+exit 0

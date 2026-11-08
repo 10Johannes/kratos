@@ -1,0 +1,60 @@
+# Kratos egress stack — fail-closed WireGuard gateway + tool sandbox
+#
+#   docker compose -f docker/compose.egress.yml up -d --build
+#
+# The tools container shares the gateway's network namespace, so every packet
+# (including raw-socket scans) is subject to the gateway's nftables policy:
+#   - egress denied by default
+#   - only the WireGuard endpoint is reachable before the tunnel exists
+#   - after the tunnel: DNS via wg0 + the engagement scope allowlist
+#
+# If docker/secrets/wg0.conf is missing, the gateway applies the kill-switch
+# and stays up with NO egress (fail-closed). Drop the config in and restart.
+name: kratos
+
+services:
+  vpn-gateway:
+    build: ./gateway
+    image: kratos-vpn-gateway:v1
+    container_name: kratos-vpn-gateway
+    restart: "no"
+    cap_add:
+      - NET_ADMIN
+    devices:
+      - /dev/net/tun:/dev/net/tun
+    sysctls:
+      net.ipv4.conf.all.src_valid_mark: "1"
+    volumes:
+      - type: bind
+        source: ./secrets/wg0.conf
+        target: /etc/wireguard/wg0.conf
+        read_only: true
+        bind:
+          create_host_path: true
+      - type: bind
+        source: ../.pentest/engagement
+        target: /config/engagement
+        read_only: true
+        bind:
+          create_host_path: true
+
+  kratos-tools:
+    image: kratos-tools:core-v1
+    container_name: kratos-tools
+    restart: "no"
+    network_mode: "service:vpn-gateway"
+    depends_on:
+      vpn-gateway:
+        condition: service_started
+    dns:
+      - 1.1.1.1
+      - 9.9.9.9
+    cap_add:
+      - NET_RAW
+    volumes:
+      - type: bind
+        source: ../.pentest/engagement
+        target: /engagements
+        bind:
+          create_host_path: true
+    command: ["sleep", "infinity"]

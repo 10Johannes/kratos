@@ -1,0 +1,198 @@
+#requires -Version 5.1
+<#
+Kratos host wrapper (kx) - the sanctioned entry point for target-touching commands.
+
+  - validates command targets against the engagement scope (strict mode)
+  - adapts flags under proxychains egress (SOCKS cannot carry raw sockets)
+  - syncs the gateway scope allowlist for this engagement (best effort)
+  - points /workspace at the current engagement and runs the command in the sandbox
+
+Usage:
+  .\scripts\kx.ps1 'nmap -Pn -sV in-scope-host'
+  .\scripts\kx.ps1 -DryRun 'nmap -Pn -sV in-scope-host'
+
+Env:
+  KRATOS_ENGAGEMENT  engagement slug override (when several exist)
+  KRATOS_DRY_RUN=1   validate only, do not execute
+#>
+param(
+    [switch]$DryRun,
+    [Parameter(ValueFromRemainingArguments = $true)]
+    [string[]]$Command
+)
+
+$ErrorActionPreference = "Stop"
+$Root = Split-Path -Parent $PSScriptRoot
+
+$ServiceAllowlist = @(
+    'crt.sh', 'github.com', 'raw.githubusercontent.com', 'api.github.com',
+    'objects.githubusercontent.com', 'ifconfig.me', 'ipinfo.io', 'ip-api.com'
+)
+
+function Get-KratosConfig {
+    $p = Join-Path $Root "pentest.json"
+    if (Test-Path $p) {
+        try { return (Get-Content $p -Raw | ConvertFrom-Json) }
+        catch { throw "pentest.json is not valid JSON: $($_.Exception.Message)" }
+    }
+    return [pscustomobject]@{
+        scope_enforcement = "strict"
+        intensity         = "balanced"
+        aggression_guard  = [pscustomobject]@{ enabled = $true; max_rate = $null; backoff = $true }
+        egress            = [pscustomobject]@{ enforce = $true; profile = "wireguard"; conf = "docker/secrets/wg0.conf" }
+    }
+}
+
+function Get-Engagement {
+    if ($env:KRATOS_ENGAGEMENT) { return $env:KRATOS_ENGAGEMENT }
+    $dir = Join-Path $Root ".pentest\engagement"
+    if (Test-Path $dir) {
+        $dirs = @(Get-ChildItem $dir -Directory)
+        if ($dirs.Count -eq 1) { return $dirs[0].Name }
+        if ($dirs.Count -gt 1) { throw "Multiple engagements found - set KRATOS_ENGAGEMENT to one of: $($dirs.Name -join ', ')" }
+    }
+    return $null
+}
+
+function Get-Scope {
+    param([string]$Slug)
+    $entries = @()
+    if (-not $Slug) { return $entries }
+    $f = Join-Path $Root ".pentest\engagement\$Slug\scope.txt"
+    if (-not (Test-Path $f)) { return $entries }
+    foreach ($raw in Get-Content $f) {
+        $line = ($raw -replace '#.*$', '').Trim()
+        if (-not $line -or $line.StartsWith('!')) { continue }
+        $t, $v = $line.Split(':', 2)
+        if ($t -and $v) { $entries += [pscustomobject]@{ Type = $t.Trim().ToLower(); Value = $v.Trim() } }
+    }
+    return $entries
+}
+
+function Test-Cidr {
+    param([string]$Ip, [string]$Cidr)
+    if ($Cidr -notmatch '/') { return ($Ip -eq $Cidr) }
+    $parts = $Cidr.Split('/', 2)
+    $net = $parts[0]; $bits = [int]$parts[1]
+    try {
+        $ipb  = [System.Net.IPAddress]::Parse($Ip).GetAddressBytes()
+        $netb = [System.Net.IPAddress]::Parse($net).GetAddressBytes()
+    } catch { return $false }
+    if ($ipb.Length -ne $netb.Length) { return $false }
+    for ($i = 0; $i -lt $ipb.Length; $i++) {
+        $b = [Math]::Min(8, [Math]::Max(0, $bits - $i * 8))
+        $m = if ($b -eq 8) { 255 } elseif ($b -eq 0) { 0 } else { 256 - [int][Math]::Pow(2, 8 - $b) }
+        if (($ipb[$i] -band $m) -ne ($netb[$i] -band $m)) { return $false }
+    }
+    return $true
+}
+
+function Test-InScope {
+    param([string]$HostName, $Scope)
+    foreach ($e in $Scope) {
+        switch ($e.Type) {
+            'host' { if ($HostName -ieq $e.Value -or $HostName.ToLower().EndsWith('.' + $e.Value.ToLower())) { return $true } }
+            'ip'   { if ($HostName -eq $e.Value) { return $true } }
+            'cidr' { if (Test-Cidr -Ip $HostName -Cidr $e.Value) { return $true } }
+        }
+    }
+    return $false
+}
+
+function Test-AllowedService {
+    param([string]$HostName)
+    foreach ($s in $ServiceAllowlist) {
+        if ($HostName -ieq $s -or $HostName.ToLower().EndsWith('.' + $s)) { return $true }
+    }
+    return $false
+}
+
+function Get-Targets {
+    param([string]$Text)
+    $urlHosts = @(); $ips = @(); $domains = @()
+    foreach ($m in [regex]::Matches($Text, 'https?://([^/\s"''<>]+)')) {
+        $h = ($m.Groups[1].Value -replace ':\d+$', '')
+        if ($h -match '[<>]') { continue }
+        $urlHosts += $h
+    }
+    foreach ($m in [regex]::Matches($Text, '\b(\d{1,3}(?:\.\d{1,3}){3})\b')) { $ips += $m.Groups[1].Value }
+    foreach ($m in [regex]::Matches($Text, '\b([A-Za-z0-9][A-Za-z0-9\-]{0,62}(?:\.[A-Za-z0-9][A-Za-z0-9\-]{0,62})+)\b')) {
+        $d = $m.Groups[1].Value
+        if ($d -match '\.(txt|conf|json|log|js|php|html?|xml|yml|yaml|md|py|sh|ps1|go|exe|dll|so|bin|zip|tar|gz|jpg|png|svg|css|sql|bak)$') { continue }
+        $domains += $d
+    }
+    return [pscustomobject]@{
+        UrlHosts = @($urlHosts | Sort-Object -Unique)
+        Ips      = @($ips | Sort-Object -Unique)
+        Domains  = @($domains | Sort-Object -Unique)
+    }
+}
+
+function Assert-Scope {
+    param([string]$Text, $Scope)
+    $t = Get-Targets -Text $Text
+    $violations = @()
+    foreach ($h in $t.UrlHosts) {
+        if ($h -match '^\d{1,3}(\.\d{1,3}){3}$') {
+            if (-not (Test-InScope -HostName $h -Scope $Scope)) { $violations += "URL host '$h' (IP) is out of scope" }
+            continue
+        }
+        if (Test-InScope -HostName $h -Scope $Scope) { continue }
+        if (Test-AllowedService -HostName $h) { continue }
+        if ($h -in @('localhost', '127.0.0.1')) { continue }
+        $violations += "URL host '$h' is not in scope (add it to scope.txt or the service allowlist)"
+    }
+    foreach ($ip in $t.Ips) {
+        if ($ip -match '^(127\.|10\.|192\.168\.|172\.(1[6-9]|2\d|3[01])\.|169\.254\.|0\.)') { continue }
+        if (Test-InScope -HostName $ip -Scope $Scope) { continue }
+        $violations += "IP '$ip' is out of scope"
+    }
+    foreach ($d in $t.Domains) {
+        if ($d -match '^\d{1,3}(\.\d{1,3}){3}$') { continue }
+        if (Test-InScope -HostName $d -Scope $Scope) { continue }
+        if (Test-AllowedService -HostName $d) { continue }
+        Write-Warning "bare host token '$d' not in scope - treating as payload/content (network allowlist is the backstop)"
+    }
+    return $violations
+}
+
+$config = Get-KratosConfig
+$slug = Get-Engagement
+if (-not $slug) { throw "No engagement found - run engagement-start first (creates .pentest\engagement\<slug>)." }
+
+$cmd = ($Command -join ' ').Trim()
+if (-not $cmd) { throw 'usage: kx "<command to run inside kratos-tools>"' }
+
+$profile = [string]$config.egress.profile
+if ($profile -eq 'proxychains') {
+    if ($cmd -match '(^|[;&|]\s*)masscan\b') {
+        throw "masscan cannot traverse SOCKS (raw sockets) - use nmap -sT or wireguard egress."
+    }
+    $cmd = $cmd -replace '\s-sS\b', ' -sT -Pn'
+    $cmd = "proxychains4 -q $cmd"
+}
+
+if ([string]$config.scope_enforcement -eq 'strict') {
+    $scope = Get-Scope -Slug $slug
+    if ($scope.Count -gt 0) {
+        $violations = Assert-Scope -Text $cmd -Scope $scope
+        if ($violations.Count -gt 0) {
+            Write-Host "BLOCKED by scope enforcement (engagement: $slug):"
+            $violations | ForEach-Object { Write-Host "  - $_" }
+            exit 2
+        }
+    } else {
+        Write-Warning "strict scope enforcement but scope.txt is empty/missing - network allowlist still applies"
+    }
+}
+
+if ($DryRun -or $env:KRATOS_DRY_RUN -eq '1') {
+    Write-Host "DRY RUN - would run inside kratos-tools:"
+    Write-Host "  cd /workspace && $cmd"
+    exit 0
+}
+
+try { docker exec kratos-vpn-gateway /usr/local/bin/scope-sync.sh "/config/engagement/$slug/scope.txt" 2>$null | Out-Null } catch { }
+docker exec kratos-tools ln -sfn "/engagements/$slug" /engagements/current | Out-Null
+docker exec kratos-tools bash -lc "cd /workspace && $cmd"
+exit $LASTEXITCODE

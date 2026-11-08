@@ -1,0 +1,340 @@
+# Kratos sandbox tool manifest
+# Strategies: apt | pip | go-install | github-release | custom
+# Profiles:  base (always) | core | full
+# optional: true  -> installer warns and continues on failure
+# license: SPDX identifier (commercial tools must be verified before bundling)
+
+tools:
+  # ── base system ────────────────────────────────────────────────────────
+  - name: base-system
+    profile: base
+    strategy: apt
+    packages:
+      - ca-certificates
+      - curl
+      - wget
+      - git
+      - unzip
+      - jq
+      - python3
+      - python3-pip
+      - python3-yaml
+      - pipx
+      - golang
+      - dnsutils
+      - whois
+      - iproute2
+      - procps
+      - file
+      - openssl
+    license: mixed (Debian/Kali)
+
+  # ── core: apt tools ────────────────────────────────────────────────────
+  - name: nmap
+    profile: core
+    strategy: apt
+    packages: [nmap]
+    license: GPL-2.0
+    check: nmap --version
+  - name: masscan
+    profile: core
+    strategy: apt
+    packages: [masscan]
+    license: AGPL-3.0
+    check: masscan --version
+  - name: ffuf
+    profile: core
+    strategy: apt
+    packages: [ffuf]
+    license: Apache-2.0
+    check: ffuf -V
+  - name: feroxbuster
+    profile: core
+    strategy: apt
+    packages: [feroxbuster]
+    license: MIT
+    check: feroxbuster --version
+  - name: gobuster
+    profile: core
+    strategy: apt
+    packages: [gobuster]
+    license: Apache-2.0
+    check: gobuster version
+  - name: nikto
+    profile: core
+    strategy: apt
+    packages: [nikto]
+    license: GPL-2.0
+    check: nikto -Version
+  - name: sqlmap
+    profile: core
+    strategy: apt
+    packages: [sqlmap]
+    license: GPL-2.0
+    check: sqlmap --version
+  - name: whatweb
+    profile: core
+    strategy: apt
+    packages: [whatweb]
+    license: GPL-2.0
+    check: whatweb --version
+  - name: hydra
+    profile: core
+    strategy: apt
+    packages: [hydra]
+    license: AGPL-3.0
+    check: hydra -h
+  - name: john
+    profile: core
+    strategy: apt
+    packages: [john]
+    license: GPL-2.0
+    check: john --list=build-info
+  - name: hashcat
+    profile: core
+    strategy: apt
+    packages: [hashcat]
+    license: MIT
+    check: hashcat --version
+  - name: testssl
+    profile: core
+    strategy: apt
+    packages: [testssl.sh]
+    license: GPL-2.0
+  - name: netexec
+    profile: core
+    strategy: apt
+    packages: [netexec]
+    license: BSD-2-Clause
+    check: nxc --version
+  - name: impacket
+    profile: core
+    strategy: apt
+    packages: [python3-impacket]
+    license: Apache-2.0
+  - name: evil-winrm
+    profile: core
+    strategy: apt
+    packages: [evil-winrm]
+    license: MIT
+    check: evil-winrm --version
+  - name: responder
+    profile: core
+    strategy: apt
+    packages: [responder]
+    license: GPL-3.0
+    optional: true
+  - name: onesixtyone
+    profile: core
+    strategy: apt
+    packages: [onesixtyone]
+    license: GPL-2.0
+  - name: dnsrecon
+    profile: core
+    strategy: apt
+    packages: [dnsrecon]
+    license: GPL-2.0
+    check: dnsrecon --version
+  - name: amass
+    profile: core
+    strategy: apt
+    packages: [amass]
+    license: Apache-2.0
+    check: amass -version
+  - name: proxychains-ng
+    profile: core
+    strategy: apt
+    packages: [proxychains4]
+    license: GPL-2.0
+  - name: wireguard-tools
+    profile: core
+    strategy: apt
+    packages: [wireguard-tools]
+    license: GPL-2.0
+    optional: true
+  - name: enum4linux-ng
+    profile: core
+    strategy: apt
+    packages: [enum4linux-ng]
+    license: GPL-3.0
+    optional: true
+    check: enum4linux-ng --help
+  - name: gitleaks
+    profile: core
+    strategy: apt
+    packages: [gitleaks]
+    license: MIT
+    optional: true
+    check: gitleaks version
+
+  # ── core: Go tools (ProjectDiscovery & friends) ────────────────────────
+  - name: subfinder
+    profile: core
+    strategy: go-install
+    module: github.com/projectdiscovery/subfinder/v2/cmd/subfinder@latest
+    license: MIT
+    check: subfinder -version
+  - name: httpx
+    profile: core
+    strategy: go-install
+    module: github.com/projectdiscovery/httpx/cmd/httpx@latest
+    license: MIT
+    check: httpx -version
+  - name: nuclei
+    profile: core
+    strategy: go-install
+    module: github.com/projectdiscovery/nuclei/v3/cmd/nuclei@latest
+    license: MIT
+    check: nuclei -version
+  - name: katana
+    profile: core
+    strategy: go-install
+    module: github.com/projectdiscovery/katana/cmd/katana@latest
+    license: MIT
+    check: katana -version
+  - name: dalfox
+    profile: core
+    strategy: go-install
+    module: github.com/hahwul/dalfox/v2@latest
+    license: MIT
+    check: dalfox version
+  - name: cdncheck
+    profile: core
+    strategy: go-install
+    module: github.com/projectdiscovery/cdncheck/cmd/cdncheck@latest
+    license: MIT
+    optional: true
+  - name: alterx
+    profile: core
+    strategy: go-install
+    module: github.com/projectdiscovery/alterx/cmd/alterx@latest
+    license: MIT
+    optional: true
+  - name: puredns
+    profile: core
+    strategy: go-install
+    module: github.com/d3mondev/puredns/v2@latest
+    license: MIT
+    optional: true
+  - name: kerbrute
+    profile: core
+    strategy: go-install
+    module: github.com/ropnop/kerbrute@latest
+    license: Apache-2.0
+    optional: true
+
+  # ── core: pip tools ────────────────────────────────────────────────────
+  - name: arjun
+    profile: core
+    strategy: pip
+    package: arjun
+    license: GPL-3.0
+    check: arjun --help
+  - name: wafw00f
+    profile: core
+    strategy: pip
+    package: wafw00f
+    license: BSD-3-Clause
+    check: wafw00f -h
+  - name: mitm6
+    profile: core
+    strategy: pip
+    package: mitm6
+    license: GPL-3.0
+    optional: true
+  - name: certipy
+    profile: core
+    strategy: pip
+    package: certipy-ad
+    license: MIT
+    optional: true
+    check: certipy --help
+  - name: requests
+    profile: core
+    strategy: pip
+    package: requests
+    license: Apache-2.0
+
+  # ── core: github releases ──────────────────────────────────────────────
+  - name: kiterunner
+    profile: core
+    strategy: github-release
+    repo: assetnote/kiterunner
+    asset: "kr.*linux.*amd64"
+    binary: kr
+    license: Apache-2.0
+    optional: true
+  - name: cloud_enum
+    profile: core
+    strategy: custom
+    command: >-
+      git clone --depth 1 https://github.com/initstring/cloud_enum /opt/cloud_enum &&
+      ln -sf /opt/cloud_enum/cloud_enum.py /usr/local/bin/cloud_enum &&
+      chmod +x /opt/cloud_enum/cloud_enum.py
+    license: GPL-3.0
+    optional: true
+
+  # ── core: wordlists (curated SecLists subset) ──────────────────────────
+  - name: wordlists
+    profile: core
+    strategy: custom
+    command: >-
+      mkdir -p /opt/wordlists && cd /opt/wordlists &&
+      curl -fsSL -o common.txt https://raw.githubusercontent.com/danielmiessler/SecLists/master/Discovery/Web-Content/common.txt &&
+      curl -fsSL -o raft-medium-directories.txt https://raw.githubusercontent.com/danielmiessler/SecLists/master/Discovery/Web-Content/raft-medium-directories.txt &&
+      curl -fsSL -o directory-list-2.3-medium.txt https://raw.githubusercontent.com/danielmiessler/SecLists/master/Discovery/Web-Content/directory-list-2.3-medium.txt &&
+      curl -fsSL -o subdomains-5000.txt https://raw.githubusercontent.com/danielmiessler/SecLists/master/Discovery/DNS/subdomains-top1million-5000.txt &&
+      curl -fsSL -o usernames-shortlist.txt https://raw.githubusercontent.com/danielmiessler/SecLists/master/Usernames/top-usernames-shortlist.txt &&
+      curl -fsSL -o passwords-500.txt https://raw.githubusercontent.com/danielmiessler/SecLists/master/Passwords/500-worst-passwords.txt &&
+      curl -fsSL -o xss-payloads.txt https://raw.githubusercontent.com/danielmiessler/SecLists/master/Fuzzing/XSS/XSS-Jhaddix.txt &&
+      ls -la
+    license: MIT (SecLists)
+    optional: true
+
+  # ── core: browser automation (Playwright) ──────────────────────────────
+  - name: playwright
+    profile: core
+    strategy: custom
+    command: >-
+      pip3 install --break-system-packages playwright &&
+      PLAYWRIGHT_BROWSERS_PATH=/opt/playwright playwright install --with-deps chromium
+    license: Apache-2.0
+    optional: true
+
+  # ── full profile: red-team tooling (M6 domain) ─────────────────────────
+  - name: metasploit
+    profile: full
+    strategy: apt
+    packages: [metasploit-framework]
+    license: BSD-3-Clause
+    optional: true
+  - name: set
+    profile: full
+    strategy: apt
+    packages: [set]
+    license: GPL-2.0
+    optional: true
+  - name: sliver
+    profile: full
+    strategy: github-release
+    repo: BishopFox/sliver
+    asset: "sliver-server_linux-amd64"
+    binary: sliver-server
+    license: GPL-3.0
+    optional: true
+  - name: gophish
+    profile: full
+    strategy: github-release
+    repo: getgophish/gophish
+    asset: "gophish-.*linux-64bit.zip"
+    binary: gophish
+    license: MIT
+    optional: true
+  - name: evilginx3
+    profile: full
+    strategy: github-release
+    repo: s3rgi0/evilginx3
+    asset: "linux.*amd64"
+    binary: evilginx
+    license: GPL-3.0 (VERIFY at build time — Pro variants may be commercial)
+    optional: true

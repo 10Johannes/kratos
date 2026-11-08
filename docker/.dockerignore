@@ -1,0 +1,4 @@
+# keep wireguard private keys and anything secret out of the build context
+secrets/
+*.conf
+gateway/

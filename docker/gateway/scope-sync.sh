@@ -1,0 +1,52 @@
+#!/bin/bash
+# Sync the engagement scope allowlist into the gateway's nftables sets.
+# Usage (from host via kx):
+#   docker exec kratos-vpn-gateway scope-sync /config/engagement/<slug>/scope.txt
+set -uo pipefail
+
+SCOPE=${1:-/config/scope.txt}
+log() { printf '[scope] %s\n' "$*"; }
+
+if ! nft list set inet kratos allowed4 >/dev/null 2>&1; then
+  log "kill-switch table not ready — nothing to sync"
+  exit 0
+fi
+
+nft flush set inet kratos allowed4 2>/dev/null || true
+nft flush set inet kratos allowed6 2>/dev/null || true
+
+add4() { nft add element inet kratos allowed4 "{ $1 }" 2>/dev/null || true; }
+add6() { nft add element inet kratos allowed6 "{ $1 }" 2>/dev/null || true; }
+
+if [[ ! -s "$SCOPE" ]]; then
+  log "no scope file at $SCOPE — allowlist empty (deny all)"
+  exit 0
+fi
+
+count=0
+while IFS= read -r raw; do
+  line="${raw%%#*}"
+  line="$(echo "$line" | xargs)"
+  [[ -z "$line" ]] && continue
+  case "$line" in
+    "!"*) continue ;;
+    host:*)
+      h="${line#host:}"
+      for ip in $(dig +short "$h" A 2>/dev/null | grep -E '^[0-9.]+$'); do
+        add4 "$ip"; count=$((count + 1))
+      done
+      for ip in $(dig +short "$h" AAAA 2>/dev/null | grep -E '^[0-9a-fA-F:]+$'); do
+        add6 "$ip"
+      done
+      ;;
+    ip:*)   add4 "${line#ip:}";  count=$((count + 1)) ;;
+    cidr:*)
+      c="${line#cidr:}"
+      if [[ "$c" == *:* ]]; then add6 "$c"; else add4 "$c"; fi
+      count=$((count + 1))
+      ;;
+    *) log "ignoring unrecognized scope line: $line" ;;
+  esac
+done < "$SCOPE"
+
+log "allowlist synced: $count entr(y/ies) from $SCOPE"
