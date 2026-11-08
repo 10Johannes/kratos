@@ -50,8 +50,12 @@ if (-not $sections.ContainsKey('interface')) {
         else { Warn "Interface.PrivateKey length $($i['privatekey'].Length) - expected 44" }
     } else { Fail "missing Interface.PrivateKey" }
 
-    if ($i['address'] -match '^\d{1,3}(\.\d{1,3}){3}/\d{1,2}$') { Pass "Interface.Address set (CIDR)" }
-    else { Fail "missing/invalid Interface.Address (expected e.g. 10.2.0.2/32)" }
+    $addr = [string]$i['address']
+    if ($addr -match '\d{1,3}(\.\d{1,3}){3}/\d{1,2}' -or $addr -match '[0-9a-fA-F:]+/\d{1,3}') {
+        Pass "Interface.Address set (IPv4/IPv6 CIDR list)"
+    } else {
+        Fail "missing/invalid Interface.Address (expected CIDR, e.g. 10.2.0.2/32)"
+    }
 
     if ($i['dns']) { Warn "Interface.DNS present - the gateway strips it and uses tunneled DNS (harmless)" }
 }

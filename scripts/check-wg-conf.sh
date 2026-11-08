@@ -30,7 +30,11 @@ PUB="$(val publickey "$PEER")"; EP="$(val endpoint "$PEER")"; AIPS="$(val allowe
 [[ -n "$IFACE" ]] || bad "missing [Interface] section"
 [[ -n "$PEER"  ]] || bad "missing [Peer] section"
 [[ -n "$PK"   ]] && { [[ ${#PK} -eq 44 ]] && pass "Interface.PrivateKey present (44 chars)" || warn "Interface.PrivateKey length ${#PK} - expected 44"; } || bad "missing Interface.PrivateKey"
-[[ "$ADDR" =~ ^[0-9]{1,3}(\.[0-9]{1,3}){3}/[0-9]{1,2}$ ]] && pass "Interface.Address set (CIDR)" || bad "missing/invalid Interface.Address"
+if [[ "$ADDR" =~ [0-9]{1,3}(\.[0-9]{1,3}){3}/[0-9]{1,2} ]] || [[ "$ADDR" =~ [0-9a-fA-F:]+/[0-9]{1,3} ]]; then
+  pass "Interface.Address set (IPv4/IPv6 CIDR list)"
+else
+  bad "missing/invalid Interface.Address"
+fi
 [[ -n "$DNS" ]] && warn "Interface.DNS present - the gateway strips it (harmless)"
 [[ -n "$PUB" ]] && { [[ ${#PUB} -eq 44 ]] && pass "Peer.PublicKey present (44 chars)" || warn "Peer.PublicKey length ${#PUB}"; } || bad "missing Peer.PublicKey"
 [[ "$EP" =~ ^[^:[:space:]]+:[0-9]{1,5}$ ]] && pass "Peer.Endpoint set (host:port)" || bad "missing/invalid Peer.Endpoint"
