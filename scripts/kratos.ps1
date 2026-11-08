@@ -40,7 +40,7 @@ function Fail($m) { Write-Host "  fail  $m" -ForegroundColor Red }
 function Run-Script([string]$name, [string[]]$scriptArgs = @()) {
     $script = Join-Path $PSScriptRoot $name
     $cmd = @("-NoProfile", "-ExecutionPolicy", "Bypass", "-File", $script) + $scriptArgs
-    & powershell @cmd
+    & powershell @cmd | Out-Host
     return $LASTEXITCODE
 }
 
@@ -179,7 +179,7 @@ function Invoke-Status {
     OK "playbooks: $($pbs.Count)"
 
     $registered = $false
-    foreach ($p in @((Join-Path $env:USERPROFILE ".config\opencode\opencode.json"), (Join-Path $Root "opencode.json"), (Join-Path $Root ".opencode\opencode.json"))) {
+    foreach ($p in @((Join-Path $env:USERPROFILE ".config\opencode\opencode.json"), (Join-Path $env:USERPROFILE ".config\opencode\opencode.jsonc"), (Join-Path $Root "opencode.json"), (Join-Path $Root ".opencode\opencode.json"))) {
         if (Test-Path $p) {
             try { if ((Get-Content $p -Raw) -match [regex]::Escape("adapters/opencode")) { $registered = $true } } catch { }
         }

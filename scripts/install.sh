@@ -19,6 +19,7 @@ done
 echo "PASS  agents -> $TARGET/agent"
 
 CFG="$TARGET/opencode.json"
+if [[ -f "$TARGET/opencode.jsonc" ]]; then CFG="$TARGET/opencode.jsonc"; fi
 PLUGIN="${ROOT}/adapters/opencode"
 
 if [[ -f "$CFG" ]]; then
@@ -29,12 +30,16 @@ if [[ -f "$CFG" ]]; then
     echo "        \"plugins\": [\"$PLUGIN\"]"
     exit 1
   fi
-  if ! jq . "$CFG" >/dev/null 2>&1; then
-    echo "FAIL  $CFG is not plain JSON (JSONC comments?) - add manually:"
+  TMP="$(mktemp)"
+  sed -e 's://.*$::' -e '/\/\*/d' -e '/\*\//d' "$CFG" > "$TMP" 2>/dev/null || true
+  if ! jq . "$TMP" >/dev/null 2>&1; then
+    rm -f "$TMP"
+    echo "FAIL  $CFG is not parseable - add manually:"
     echo "        \"plugins\": [\"$PLUGIN\"]"
     exit 1
   fi
-  jq --arg p "$PLUGIN" '.plugins = ((.plugins // []) + [$p] | unique)' "$CFG" > "$CFG.tmp" && mv "$CFG.tmp" "$CFG"
+  jq --arg p "$PLUGIN" '.plugins = ((.plugins // []) + [$p] | unique)' "$TMP" > "$CFG.tmp" && mv "$CFG.tmp" "$CFG"
+  rm -f "$TMP"
 else
   if command -v jq >/dev/null 2>&1; then
     jq -n --arg p "$PLUGIN" '{plugins: [$p]}' > "$CFG"

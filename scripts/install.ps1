@@ -32,18 +32,28 @@ Get-ChildItem (Join-Path $Root "adapters\opencode\agent\*.md") | ForEach-Object 
 }
 Write-Host "PASS  agents -> $agentTarget"
 
-# config registration
-$cfgPath = Join-Path $target "opencode.json"
+# config registration - prefer an existing opencode.jsonc over creating a second file
+$jsonPath = Join-Path $target "opencode.json"
+$jsoncPath = Join-Path $target "opencode.jsonc"
+if (Test-Path $jsoncPath) { $cfgPath = $jsoncPath }
+elseif (Test-Path $jsonPath) { $cfgPath = $jsonPath }
+else { $cfgPath = $jsonPath }
 $pluginPath = (Join-Path $Root "adapters\opencode") -replace '\\', '/'
 
 if (Test-Path $cfgPath) {
     $backup = "$cfgPath.bak.$(Get-Date -Format yyyyMMddHHmmss)"
     Copy-Item $cfgPath $backup
     Write-Host "PASS  backup -> $backup"
+    $raw = Get-Content $cfgPath -Raw
+    $stripped = ($raw -replace '(?m)^\s*//.*$', '') -replace '/\*[\s\S]*?\*/', ''
+    if ($stripped.Trim() -ne $raw.Trim()) {
+        Write-Host "WARN  $cfgPath contains comments - they are not preserved on rewrite (backup kept)" -ForegroundColor Yellow
+    }
     try {
-        $cfg = Get-Content $cfgPath -Raw | ConvertFrom-Json
+        $cfg = $stripped | ConvertFrom-Json
+        if ($null -eq $cfg) { $cfg = [pscustomobject]@{} }
     } catch {
-        Write-Host "FAIL  existing $cfgPath is not plain JSON (JSONC comments?) - add this manually:" -ForegroundColor Red
+        Write-Host "FAIL  existing $cfgPath is not parseable - add this manually:" -ForegroundColor Red
         Write-Host "        \"plugins\": [\"$pluginPath\"]" -ForegroundColor Yellow
         exit 1
     }
