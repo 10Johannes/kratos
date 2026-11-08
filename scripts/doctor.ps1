@@ -41,6 +41,21 @@ if (Test-Path $conf) {
     Warn "no WireGuard config (docker\secrets\wg0.conf) --- gateway will fail closed; see .example"
 }
 
+# --- egress runtime health (only when the stack is up) -------------------
+if (Get-Command docker -ErrorAction SilentlyContinue) {
+    $gwRunning = (& docker inspect -f "{{.State.Running}}" kratos-vpn-gateway 2>$null)
+    if ("$gwRunning".Trim() -eq "true") {
+        $ec = Join-Path $Root "scripts\egress-check.ps1"
+        if (Test-Path $ec) {
+            & powershell -ExecutionPolicy Bypass -File $ec | Out-Null
+            if ($LASTEXITCODE -eq 0) { Pass "egress tunnel healthy" }
+            else { Warn "egress tunnel unhealthy - run scripts\egress-check.ps1 (subscription expired? config changed?)" }
+        }
+    } else {
+        Warn "egress stack not running - start with: docker compose -f docker/compose.egress.yml up -d"
+    }
+}
+
 # ------ repo integrity ---------------------------------------------------------------------------------------------------------------------------------------------------------------------
 $pbs = @(Get-ChildItem (Join-Path $Root "playbooks") -Recurse -Filter SKILL.md -ErrorAction SilentlyContinue)
 if ($pbs.Count -gt 0) { Pass "playbooks found: $($pbs.Count)" } else { Fail "no playbooks found under playbooks\" }

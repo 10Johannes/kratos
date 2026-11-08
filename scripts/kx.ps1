@@ -173,9 +173,9 @@ if ($profile -eq 'proxychains') {
 }
 
 if ([string]$config.scope_enforcement -eq 'strict') {
-    $scope = Get-Scope -Slug $slug
+    $scope = @(Get-Scope -Slug $slug)
     if ($scope.Count -gt 0) {
-        $violations = Assert-Scope -Text $cmd -Scope $scope
+        $violations = @(Assert-Scope -Text $cmd -Scope $scope)
         if ($violations.Count -gt 0) {
             Write-Host "BLOCKED by scope enforcement (engagement: $slug):"
             $violations | ForEach-Object { Write-Host "  - $_" }
@@ -192,7 +192,41 @@ if ($DryRun -or $env:KRATOS_DRY_RUN -eq '1') {
     exit 0
 }
 
+# ------ egress health gate (fail closed) ---------------------------------------------------------------------------------------------------------------
+# Runs before every command: a dead tunnel must never fall back to the bare IP.
+$egressEnforce = $true
+if ($config.egress -and $null -ne $config.egress.enforce) { $egressEnforce = [bool]$config.egress.enforce }
+if ($egressEnforce -and ($profile -eq 'wireguard' -or $profile -eq 'protonvpn') -and $env:KRATOS_EGRESS_OFFLINE -ne '1') {
+    $gateRunning = $null
+    try { $gateRunning = (& docker inspect -f "{{.State.Running}}" kratos-vpn-gateway 2>$null) } catch { $gateRunning = $null }
+    if ($LASTEXITCODE -ne 0 -or "$gateRunning".Trim() -ne 'true') {
+        Write-Host "EGRESS DOWN: kratos-vpn-gateway is not running."
+        Write-Host "  start:  docker compose -f docker/compose.egress.yml up -d"
+        Write-Host "  check:  .\scripts\egress-check.ps1"
+        exit 3
+    }
+    try { $hs = (& docker exec kratos-vpn-gateway wg show wg0 latest-handshakes 2>$null) } catch { $hs = $null }
+    $epoch = 0L
+    if ($LASTEXITCODE -eq 0) {
+        foreach ($l in (@($hs) -split "`r?`n")) {
+            $p = @($l -split '\s+')
+            if ($p.Count -ge 2) {
+                $e = 0L
+                if ([int64]::TryParse($p[-1], [ref]$e) -and $e -gt $epoch) { $epoch = $e }
+            }
+        }
+    }
+    $nowTs = [DateTimeOffset]::UtcNow.ToUnixTimeSeconds()
+    if ($epoch -eq 0 -or ($nowTs - $epoch) -gt 300) {
+        Write-Host "EGRESS UNHEALTHY: no recent WireGuard handshake."
+        Write-Host "  likely causes: subscription expired, key revoked, account changed, endpoint blocked."
+        Write-Host "  diagnose: .\scripts\egress-check.ps1"
+        Write-Host "  lab override (NOT for client work): KRATOS_EGRESS_OFFLINE=1"
+        exit 3
+    }
+}
+
 try { docker exec kratos-vpn-gateway /usr/local/bin/scope-sync.sh "/config/engagement/$slug/scope.txt" 2>$null | Out-Null } catch { }
-docker exec kratos-tools ln -sfn "/engagements/$slug" /engagements/current | Out-Null
+try { docker exec kratos-tools ln -sfn "/engagements/$slug" /engagements/current 2>$null | Out-Null } catch { }
 docker exec kratos-tools bash -lc "cd /workspace && $cmd"
 exit $LASTEXITCODE

@@ -102,8 +102,32 @@ if [[ "$SCOPE_ENFORCEMENT" == "strict" && -s "$SCOPE_FILE" ]]; then
 fi
 
 if [[ "${KRATOS_DRY_RUN:-0}" == "1" ]]; then
-  echo "DRY RUN — would run inside kratos-tools: cd /workspace && $CMD"
+  echo "DRY RUN - would run inside kratos-tools: cd /workspace && $CMD"
   exit 0
+fi
+
+# egress health gate (fail closed): a dead tunnel must never fall back to the bare IP
+EGRESS_ENFORCE="true"
+if [[ -f "$ROOT/pentest.json" ]] && command -v jq >/dev/null 2>&1; then
+  EGRESS_ENFORCE="$(jq -r '.egress.enforce // true' "$ROOT/pentest.json")"
+fi
+if [[ "$EGRESS_ENFORCE" != "false" && ( "$EGRESS_PROFILE" == "wireguard" || "$EGRESS_PROFILE" == "protonvpn" ) && "${KRATOS_EGRESS_OFFLINE:-0}" != "1" ]]; then
+  running="$(docker inspect -f '{{.State.Running}}' kratos-vpn-gateway 2>/dev/null || echo false)"
+  if [[ "$running" != "true" ]]; then
+    echo "EGRESS DOWN: kratos-vpn-gateway is not running." >&2
+    echo "  start: docker compose -f docker/compose.egress.yml up -d" >&2
+    echo "  check: ./scripts/egress-check.sh" >&2
+    exit 3
+  fi
+  hs="$(docker exec kratos-vpn-gateway wg show wg0 latest-handshakes 2>/dev/null | awk '{print $2}' | sort -n | tail -1)"
+  now="$(date +%s)"
+  if [[ -z "${hs:-}" || "$hs" -eq 0 || $((now - hs)) -gt 300 ]]; then
+    echo "EGRESS UNHEALTHY: no recent WireGuard handshake." >&2
+    echo "  likely causes: subscription expired, key revoked, account changed, endpoint blocked." >&2
+    echo "  diagnose: ./scripts/egress-check.sh" >&2
+    echo "  lab override (NOT for client work): KRATOS_EGRESS_OFFLINE=1" >&2
+    exit 3
+  fi
 fi
 
 docker exec kratos-vpn-gateway /usr/local/bin/scope-sync.sh "/config/engagement/$SLUG/scope.txt" >/dev/null 2>&1 || true
