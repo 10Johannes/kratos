@@ -14,7 +14,7 @@
  */
 import { Plugin, Skill } from "@opencode/plugin"
 import { spawn } from "node:child_process"
-import { createWriteStream, existsSync, readdirSync } from "node:fs"
+import { closeSync, existsSync, openSync, readdirSync } from "node:fs"
 import { mkdir, readFile, readdir, writeFile } from "node:fs/promises"
 import path from "node:path"
 
@@ -316,17 +316,17 @@ export default Plugin.define({
           await mkdir(jobsDir, { recursive: true })
           const stamp = new Date().toISOString().replace(/[:.]/g, "-")
           const logPath = path.join(jobsDir, `job-${stamp}.log`)
-          const stream = createWriteStream(logPath, { flags: "a" })
+          const fd = openSync(logPath, "a")
           const { bin, args } = kxArgs(String(input.command))
           const child = spawn(bin, args, {
             cwd: TK_ROOT,
             env: { ...process.env, KRATOS_ENGAGEMENT: slug },
             detached: true,
             windowsHide: true,
-            stdio: ["ignore", stream, stream],
+            stdio: ["ignore", fd, fd],
           })
           child.on("exit", () => {
-            try { stream.end() } catch {}
+            try { closeSync(fd) } catch {}
           })
           child.unref()
           return text(`job started: ${path.basename(logPath)}\nlog: ${logPath}\npoll: pentest_job { action: "tail", log: "${path.basename(logPath)}" }`)
