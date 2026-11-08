@@ -37,6 +37,12 @@ services:
         read_only: true
         bind:
           create_host_path: true
+      - type: bind
+        source: ./services.txt
+        target: /config/services.txt
+        read_only: true
+        bind:
+          create_host_path: true
 
   kratos-tools:
     image: kratos-tools:core-v1

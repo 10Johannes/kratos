@@ -1,0 +1,14 @@
+# Third-party services Kratos may reach through the tunnel, even though they
+# are not engagement targets. Resolved by the gateway at start and on every
+# scope sync (kx calls it before each command), so DNS changes are picked up.
+#
+# Keep this list tight: only OSINT sources and egress-verification services.
+# Anything not listed here is unreachable unless it is in the engagement scope.
+crt.sh
+github.com
+raw.githubusercontent.com
+api.github.com
+objects.githubusercontent.com
+ifconfig.me
+ipinfo.io
+ip-api.com

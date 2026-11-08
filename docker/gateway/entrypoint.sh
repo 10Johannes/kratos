@@ -15,6 +15,7 @@ apply_killswitch() {
 table inet kratos {
   set allowed4 { type ipv4_addr; flags interval; }
   set allowed6 { type ipv6_addr; flags interval; }
+  set services4 { type ipv4_addr; flags interval; }
   chain out {
     type filter hook output priority 0; policy drop;
     oifname "lo" accept
@@ -25,6 +26,7 @@ table inet kratos {
     oifname "wg0" tcp dport 53 accept
     oifname "wg0" ip daddr @allowed4 accept
     oifname "wg0" ip6 daddr @allowed6 accept
+    oifname "wg0" ip daddr @services4 tcp dport { 80, 443 } accept
   }
 }
 RULES
@@ -70,5 +72,7 @@ log "tunnel up"
 for f in /config/engagement/*/scope.txt; do
   [[ -f "$f" ]] && /usr/local/bin/scope-sync.sh "$f" || true
 done
+# no scope file yet: still build the service allowlist so OSINT + egress checks work
+[[ -f /config/engagement/*/scope.txt ]] || /usr/local/bin/scope-sync.sh /config/scope.txt || true
 log "ready --- egress is tunnel-only, deny-by-default, scope allowlist enforced"
 exec sleep infinity

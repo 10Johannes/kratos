@@ -5,6 +5,7 @@
 set -uo pipefail
 
 SCOPE=${1:-/config/scope.txt}
+SERVICES=${2:-/config/services.txt}
 log() { printf '[scope] %s\n' "$*"; }
 
 if ! nft list set inet kratos allowed4 >/dev/null 2>&1; then
@@ -14,9 +15,25 @@ fi
 
 nft flush set inet kratos allowed4 2>/dev/null || true
 nft flush set inet kratos allowed6 2>/dev/null || true
+nft flush set inet kratos services4 2>/dev/null || true
 
 add4() { nft add element inet kratos allowed4 "{ $1 }" 2>/dev/null || true; }
 add6() { nft add element inet kratos allowed6 "{ $1 }" 2>/dev/null || true; }
+addsvc() { nft add element inet kratos services4 "{ $1 }" 2>/dev/null || true; }
+
+# service allowlist: OSINT + egress-verification services (never targets)
+if [[ -s "$SERVICES" ]]; then
+  svc=0
+  while IFS= read -r raw; do
+    h="${raw%%#*}"
+    h="$(echo "$h" | xargs)"
+    [[ -z "$h" ]] && continue
+    for ip in $(dig +short "$h" A 2>/dev/null | grep -E '^[0-9.]+$'); do
+      addsvc "$ip"; svc=$((svc + 1))
+    done
+  done < "$SERVICES"
+  log "service allowlist refreshed: $svc address(es) from $SERVICES"
+fi
 
 if [[ ! -s "$SCOPE" ]]; then
   log "no scope file at $SCOPE --- allowlist empty (deny all)"
