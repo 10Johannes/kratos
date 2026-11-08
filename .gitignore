@@ -2,6 +2,10 @@
 # Client evidence, findings, and reports must NEVER be committed.
 .pentest/
 
+# ── Local configuration ───────────────────────────────────
+# User-level settings; the tracked template is pentest.example.json
+pentest.json
+
 # ── Egress / VPN credentials ──────────────────────────────
 # WireGuard configs contain private keys.
 *.conf

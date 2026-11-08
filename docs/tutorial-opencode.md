@@ -17,6 +17,16 @@ PoC-first test, and generate the report. Reference documentation lives in
 
 ## 2. Install
 
+Fast path — from the toolkit root:
+
+```powershell
+.\kratos.ps1
+```
+
+That single command does everything in this section and the next (Docker startup, image build on first run, config, stack, plugin install, health check). The steps below are documented for transparency and manual control.
+
+### Manual install
+
 ```powershell
 .\scripts\install.ps1            # global (~\.config\opencode)
 .\scripts\install.ps1 -Project   # project (<toolkit>\.opencode)

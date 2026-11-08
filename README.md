@@ -59,11 +59,25 @@ kratos/
 └── docs/             # tutorials per harness                     (M3/M4)
 ```
 
-## Quick start (current state: M1)
+## Quick start (one command)
 
-The playbook library is usable **now** as agent skills — copy or sync `playbooks/` into your harness skills directory (OpenCode: `.opencode/skill/`, Cline: `.cline/skills/`, Freebuff: `.agents/skills/`), then ask the agent naturally (e.g. *"run recon-web against the target in scope"*).
+```powershell
+.\kratos.ps1
+```
 
-> Tool execution requires the `kratos-tools` container, which lands in **M2**. Until then the playbooks are a knowledge layer: the agent plans and documents, but does not execute target-touching commands.
+First run: starts Docker Desktop if needed, builds the Kali sandbox + gateway images (multi-GB, 30-60+ min), creates `pentest.json`, starts the fail-closed stack, installs the OpenCode plugin, and runs the egress health check. Later runs are idempotent and take seconds.
+
+```powershell
+.\kratos.ps1 status                      # docker · images · stack · egress · plugin
+.\kratos.ps1 engagement target.example   # scaffold an engagement
+.\kratos.ps1 down                        # stop the stack
+```
+
+Then open OpenCode in any project and run `/pentest-scan` — or scaffold an engagement first and tell the agent to continue it.
+
+Testing prerequisite: `docker/secrets/wg0.conf` (WireGuard). Without it the stack still starts, but the gateway fails **closed** — no egress, and `kx` blocks execution with exit 3.
+
+Linux/macOS: `./kratos` — same commands.
 
 Config (`pentest.json`, honored from M2):
 

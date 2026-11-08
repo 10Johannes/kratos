@@ -1,0 +1,263 @@
+#requires -Version 5.1
+<#
+Kratos control CLI - one command to go from zero to a working sandbox.
+
+  .\kratos.ps1                 same as "up": setup + build (first run) + start + health check
+  .\kratos.ps1 up              start everything (idempotent)
+  .\kratos.ps1 down            stop the sandbox stack
+  .\kratos.ps1 status          compact status: docker, images, stack, egress, plugin, playbooks
+  .\kratos.ps1 doctor          full environment check
+  .\kratos.ps1 build [-Profile full]   build images (core by default)
+  .\kratos.ps1 install         register the OpenCode plugin + agents
+  .\kratos.ps1 engagement <host-or-cidr>   scaffold an engagement
+  .\kratos.ps1 shell           interactive shell inside kratos-tools
+  .\kratos.ps1 logs [gateway|tools]
+  .\kratos.ps1 help
+
+Flags: -SkipBuild (never build on up), -NoInstall (skip plugin registration),
+       -RequireEgress (fail if the tunnel is not healthy).
+#>
+param(
+    [Parameter(Position = 0)][string]$Command = "up",
+    [Parameter(Position = 1)][string]$Argument,
+    [ValidateSet("core", "full")][string]$Profile = "core",
+    [switch]$SkipBuild,
+    [switch]$NoInstall,
+    [switch]$RequireEgress
+)
+
+$ErrorActionPreference = "Stop"
+$Root = Split-Path -Parent $PSScriptRoot
+$Compose = Join-Path $Root "docker\compose.egress.yml"
+
+function OK($m) { Write-Host "  ok    $m" -ForegroundColor Green }
+function Info($m) { Write-Host "  ..    $m" -ForegroundColor Cyan }
+function Warn($m) { Write-Host "  warn  $m" -ForegroundColor Yellow }
+function Fail($m) { Write-Host "  fail  $m" -ForegroundColor Red }
+
+function Test-Docker {
+    try { docker info --format "{{.ServerVersion}}" *> $null; return ($LASTEXITCODE -eq 0) } catch { return $false }
+}
+
+function Test-Image([string]$img) {
+    try {
+        $id = (& docker image inspect $img --format "{{.Id}}" 2>$null)
+        return ($LASTEXITCODE -eq 0 -and $id)
+    } catch { return $false }
+}
+
+function Test-Container([string]$name) {
+    try {
+        $r = (& docker inspect -f "{{.State.Running}}" $name 2>$null)
+        return ("$r".Trim() -eq "true")
+    } catch { return $false }
+}
+
+function Ensure-Docker {
+    if (Test-Docker) { OK "docker daemon running"; return $true }
+    $dd = "C:\Program Files\Docker\Docker\Docker Desktop.exe"
+    if (Test-Path $dd) {
+        Info "starting Docker Desktop..."
+        Start-Process $dd
+        $deadline = (Get-Date).AddMinutes(3)
+        while ((Get-Date) -lt $deadline) {
+            if (Test-Docker) { OK "docker daemon ready"; return $true }
+            Start-Sleep -Seconds 5
+        }
+    }
+    Fail "docker daemon not available - start Docker Desktop and retry"
+    return $false
+}
+
+function Wait-Container([string]$name, [int]$timeoutSec) {
+    $deadline = (Get-Date).AddSeconds($timeoutSec)
+    while ((Get-Date) -lt $deadline) {
+        if (Test-Container $name) { OK "$name running"; return $true }
+        Start-Sleep -Seconds 2
+    }
+    Warn "$name not running after ${timeoutSec}s - check: docker logs $name"
+    return $false
+}
+
+function Invoke-Up {
+    Write-Host ""
+    Write-Host "Kratos up" -ForegroundColor White
+    if (-not (Ensure-Docker)) { return 1 }
+
+    $cfg = Join-Path $Root "pentest.json"
+    if (-not (Test-Path $cfg)) {
+        Copy-Item (Join-Path $Root "pentest.example.json") $cfg
+        OK "pentest.json created from example"
+    } else { OK "pentest.json present" }
+
+    $needBuild = (-not (Test-Image "kratos-tools:$Profile-v1")) -or (-not (Test-Image "kratos-vpn-gateway:v1"))
+    if ($needBuild) {
+        if ($SkipBuild) {
+            Fail "images missing - run: .\kratos.ps1 build"
+            return 1
+        }
+        Warn "images missing - building now (first run: 30-60+ min, multi-GB download)"
+        & (Join-Path $PSScriptRoot "build-image.ps1") -Profile $Profile
+        if ($LASTEXITCODE -ne 0) { Fail "image build failed"; return 1 }
+    } else { OK "images present" }
+
+    if (-not (Test-Path (Join-Path $Root "docker\secrets\wg0.conf"))) {
+        Warn "no WireGuard config - the gateway will fail CLOSED (no egress)"
+        Warn "add docker\secrets\wg0.conf (see the .example) before testing"
+    } else { OK "WireGuard config present" }
+
+    Info "starting the sandbox stack..."
+    docker compose -f $Compose up -d
+    if ($LASTEXITCODE -ne 0) { Fail "docker compose failed"; return 1 }
+    [void](Wait-Container "kratos-vpn-gateway" 60)
+    [void](Wait-Container "kratos-tools" 60)
+
+    if (-not $NoInstall) {
+        Info "installing the OpenCode plugin..."
+        & (Join-Path $PSScriptRoot "install.ps1")
+        if ($LASTEXITCODE -ne 0) { Warn "plugin install needs a manual step (see above)" }
+    }
+
+    Write-Host ""
+    Write-Host "Health check" -ForegroundColor White
+    & (Join-Path $PSScriptRoot "egress-check.ps1")
+    $egressOk = ($LASTEXITCODE -eq 0)
+    if (-not $egressOk) {
+        if ($RequireEgress) { Fail "egress unhealthy (required) - fix before testing"; return 1 }
+        Warn "egress not healthy - testing is blocked by kx until the tunnel is up"
+    }
+
+    Write-Host ""
+    if ($egressOk) {
+        Write-Host "READY. Open OpenCode in any project and run /pentest-scan" -ForegroundColor Green
+        Write-Host "       or scaffold directly:  .\kratos.ps1 engagement <target>" -ForegroundColor DarkGray
+    } else {
+        Write-Host "STARTED (fail-closed). Add docker\secrets\wg0.conf, then:" -ForegroundColor Yellow
+        Write-Host "       docker compose -f docker/compose.egress.yml up -d --force-recreate" -ForegroundColor DarkGray
+        Write-Host "       .\scripts\egress-check.ps1" -ForegroundColor DarkGray
+    }
+    return 0
+}
+
+function Invoke-Down {
+    Write-Host ""
+    Write-Host "Kratos down" -ForegroundColor White
+    docker compose -f $Compose down
+    if ($LASTEXITCODE -eq 0) { OK "stack stopped" } else { Warn "compose down reported an error" }
+    return 0
+}
+
+function Invoke-Status {
+    Write-Host ""
+    Write-Host "Kratos status" -ForegroundColor White
+    if (Test-Docker) { OK "docker daemon running" } else { Fail "docker daemon not running" }
+
+    foreach ($img in @("kratos-tools:$Profile-v1", "kratos-vpn-gateway:v1")) {
+        if (Test-Image $img) { OK "image $img" } else { Warn "image missing: $img" }
+    }
+
+    foreach ($c in @("kratos-vpn-gateway", "kratos-tools")) {
+        if (Test-Container $c) { OK "container $c" } else { Warn "container not running: $c" }
+    }
+
+    if (Test-Path (Join-Path $Root "docker\secrets\wg0.conf")) { OK "WireGuard config present" }
+    else { Warn "no WireGuard config (fail-closed)" }
+
+    $pbs = @(Get-ChildItem (Join-Path $Root "playbooks") -Recurse -Filter SKILL.md -ErrorAction SilentlyContinue)
+    OK "playbooks: $($pbs.Count)"
+
+    $registered = $false
+    foreach ($p in @((Join-Path $env:USERPROFILE ".config\opencode\opencode.json"), (Join-Path $Root "opencode.json"), (Join-Path $Root ".opencode\opencode.json"))) {
+        if (Test-Path $p) {
+            try { if ((Get-Content $p -Raw) -match [regex]::Escape("adapters/opencode")) { $registered = $true } } catch { }
+        }
+    }
+    if ($registered) { OK "OpenCode plugin registered" } else { Warn "plugin not registered - run: .\kratos.ps1 install" }
+
+    $eng = Join-Path $Root ".pentest\engagement"
+    if (Test-Path $eng) {
+        $slugs = @(Get-ChildItem $eng -Directory -ErrorAction SilentlyContinue | Select-Object -ExpandProperty Name)
+        if ($slugs.Count -gt 0) { OK "engagements: $($slugs -join ', ')" } else { Info "no engagements yet" }
+    } else { Info "no engagements yet" }
+    return 0
+}
+
+function Invoke-Engagement([string]$target) {
+    if (-not $target) { Fail "usage: .\kratos.ps1 engagement <host-or-cidr>"; return 1 }
+    $hostPart = ($target -replace '^https?://', '' -replace '/.*$', '' -replace ':\d+$', '')
+    $slug = ($hostPart.ToLower() -replace '[^a-z0-9.-]', '-') -replace '\.', '-'
+    $dir = Join-Path $Root ".pentest\engagement\$slug"
+    New-Item -ItemType Directory -Force -Path $dir, (Join-Path $dir "evidence"), (Join-Path $dir "logs"), (Join-Path $dir "report") | Out-Null
+
+    $norm = if ($target -match '^\d{1,3}(\.\d{1,3}){3}/\d{1,2}$') { "cidr:$target" }
+            elseif ($target -match '^\d{1,3}(\.\d{1,3}){3}$') { "ip:$target" }
+            else { "host:$hostPart" }
+
+    $scopeFile = Join-Path $dir "scope.txt"
+    if (-not (Test-Path $scopeFile)) { Set-Content $scopeFile $norm; OK "scope: $norm" }
+
+    $metaFile = Join-Path $dir "metadata.json"
+    if (-not (Test-Path $metaFile)) {
+        $eid = "ENG-$((Get-Date).ToString('yyyyMMdd'))-" + (-join ((48..57) + (65..90) | Get-Random -Count 4 | ForEach-Object { [char]$_ }))
+        $parts = $norm.Split(':', 2)
+        @{
+            engagement_id = $eid
+            target        = $target
+            slug          = $slug
+            intensity     = "balanced"
+            scope         = @(@{ type = $parts[0]; value = $parts[1]; notes = "" })
+            exclusions    = @()
+            egress        = @{ profile = "pending"; verified_ip = $null }
+            created       = (Get-Date).ToString("o")
+        } | ConvertTo-Json -Depth 6 | Set-Content $metaFile
+        OK "metadata: $eid"
+    }
+    $findings = Join-Path $dir "findings.md"
+    if (-not (Test-Path $findings)) { Set-Content $findings "# Findings - $target" }
+
+    Write-Host ""
+    OK "engagement ready: $slug"
+    Write-Host "  dir:   $dir" -ForegroundColor DarkGray
+    Write-Host "  next:  open OpenCode and say: continue the engagement for $slug" -ForegroundColor DarkGray
+    return 0
+}
+
+# ------------------------------------------------------------------ main
+
+switch ($Command.ToLower()) {
+    "up"         { exit (Invoke-Up) }
+    "down"       { exit (Invoke-Down) }
+    "status"     { exit (Invoke-Status) }
+    "doctor"     { & (Join-Path $PSScriptRoot "doctor.ps1"); exit $LASTEXITCODE }
+    "build"      { & (Join-Path $PSScriptRoot "build-image.ps1") -Profile $Profile; exit $LASTEXITCODE }
+    "install"    { & (Join-Path $PSScriptRoot "install.ps1"); exit $LASTEXITCODE }
+    "engagement" { exit (Invoke-Engagement $Argument) }
+    "shell"      { docker exec -it kratos-tools bash; exit $LASTEXITCODE }
+    "logs" {
+        $which = if ($Argument -eq "tools") { "kratos-tools" } else { "kratos-vpn-gateway" }
+        docker logs --tail 80 $which; exit $LASTEXITCODE
+    }
+    "help" {
+        Write-Host @"
+Kratos CLI
+
+  .\kratos.ps1                     setup + build (first run) + start + health check
+  .\kratos.ps1 up                  start everything (idempotent)
+  .\kratos.ps1 down                stop the stack
+  .\kratos.ps1 status              compact status
+  .\kratos.ps1 doctor              full environment check
+  .\kratos.ps1 build [-Profile full]
+  .\kratos.ps1 install             register the OpenCode plugin
+  .\kratos.ps1 engagement <target> scaffold an engagement (host or CIDR)
+  .\kratos.ps1 shell               shell inside kratos-tools
+  .\kratos.ps1 logs [gateway|tools]
+
+Flags: -SkipBuild  -NoInstall  -RequireEgress  -Profile core|full
+"@
+        exit 0
+    }
+    default {
+        Fail "unknown command: $Command (try: .\kratos.ps1 help)"
+        exit 1
+    }
+}

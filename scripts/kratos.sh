@@ -1,0 +1,136 @@
+#!/usr/bin/env bash
+# Kratos control CLI - one command from zero to a working sandbox.
+#   ./kratos.sh                  same as "up"
+#   ./kratos.sh up|down|status|doctor|build|install|engagement <t>|shell|logs|help
+set -uo pipefail
+
+ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
+COMPOSE="$ROOT/docker/compose.egress.yml"
+PROFILE="${PROFILE:-core}"
+CMD="${1:-up}"
+ARG="${2:-}"
+
+ok()   { echo "  ok    $1"; }
+info() { echo "  ..    $1"; }
+warn() { echo "  warn  $1"; }
+bad()  { echo "  fail  $1"; }
+
+test_docker() { docker info >/dev/null 2>&1; }
+test_image()  { docker image inspect "$1" >/dev/null 2>&1; }
+test_container() { [[ "$(docker inspect -f '{{.State.Running}}' "$1" 2>/dev/null || true)" == "true" ]]; }
+
+do_up() {
+  echo; echo "Kratos up"
+  test_docker || { bad "docker daemon not running - start Docker and retry"; return 1; }
+  ok "docker daemon running"
+
+  [[ -f "$ROOT/pentest.json" ]] || { cp "$ROOT/pentest.example.json" "$ROOT/pentest.json"; ok "pentest.json created from example"; }
+  [[ -f "$ROOT/pentest.json" ]] && ok "pentest.json present"
+
+  if ! test_image "kratos-tools:${PROFILE}-v1" || ! test_image "kratos-vpn-gateway:v1"; then
+    warn "images missing - building now (first run: 30-60+ min, multi-GB download)"
+    "$ROOT/scripts/build-image.sh" "$PROFILE" || { bad "image build failed"; return 1; }
+  else
+    ok "images present"
+  fi
+
+  if [[ -f "$ROOT/docker/secrets/wg0.conf" ]]; then ok "WireGuard config present"
+  else warn "no WireGuard config - gateway fails CLOSED (no egress)"; fi
+
+  info "starting the sandbox stack..."
+  docker compose -f "$COMPOSE" up -d || { bad "docker compose failed"; return 1; }
+
+  for i in $(seq 1 30); do test_container kratos-vpn-gateway && break; sleep 2; done
+  test_container kratos-vpn-gateway && ok "kratos-vpn-gateway running" || warn "kratos-vpn-gateway not running"
+  for i in $(seq 1 30); do test_container kratos-tools && break; sleep 2; done
+  test_container kratos-tools && ok "kratos-tools running" || warn "kratos-tools not running"
+
+  info "installing the OpenCode plugin..."
+  "$ROOT/scripts/install.sh" || warn "plugin install needs a manual step (see above)"
+
+  echo; echo "Health check"
+  if "$ROOT/scripts/egress-check.sh"; then
+    echo; echo "READY. Open OpenCode in any project and run /pentest-scan"
+    echo "       or scaffold directly:  ./kratos.sh engagement <target>"
+  else
+    echo; echo "STARTED (fail-closed). Add docker/secrets/wg0.conf, then:"
+    echo "       docker compose -f docker/compose.egress.yml up -d --force-recreate"
+    echo "       ./scripts/egress-check.sh"
+  fi
+}
+
+do_status() {
+  echo; echo "Kratos status"
+  test_docker && ok "docker daemon running" || bad "docker daemon not running"
+  test_image "kratos-tools:${PROFILE}-v1" && ok "image kratos-tools:${PROFILE}-v1" || warn "image missing: kratos-tools:${PROFILE}-v1"
+  test_image "kratos-vpn-gateway:v1" && ok "image kratos-vpn-gateway:v1" || warn "image missing: kratos-vpn-gateway:v1"
+  test_container kratos-vpn-gateway && ok "container kratos-vpn-gateway" || warn "container not running: kratos-vpn-gateway"
+  test_container kratos-tools && ok "container kratos-tools" || warn "container not running: kratos-tools"
+  [[ -f "$ROOT/docker/secrets/wg0.conf" ]] && ok "WireGuard config present" || warn "no WireGuard config (fail-closed)"
+  count=$(find "$ROOT/playbooks" -name SKILL.md 2>/dev/null | wc -l)
+  ok "playbooks: $count"
+  reg=0
+  for p in "$HOME/.config/opencode/opencode.json" "$ROOT/opencode.json" "$ROOT/.opencode/opencode.json"; do
+    [[ -f "$p" ]] && grep -q "adapters/opencode" "$p" && reg=1
+  done
+  [[ $reg -eq 1 ]] && ok "OpenCode plugin registered" || warn "plugin not registered - run: ./kratos.sh install"
+  if [[ -d "$ROOT/.pentest/engagement" ]]; then
+    slugs=$(find "$ROOT/.pentest/engagement" -mindepth 1 -maxdepth 1 -type d -printf '%f ' 2>/dev/null)
+    [[ -n "${slugs:-}" ]] && ok "engagements: $slugs" || info "no engagements yet"
+  else info "no engagements yet"; fi
+}
+
+do_engagement() {
+  local target="${1:-}"
+  [[ -z "$target" ]] && { bad "usage: ./kratos.sh engagement <host-or-cidr>"; return 1; }
+  local hostpart slug norm dir eid
+  hostpart="$(echo "$target" | sed -E 's#^https?://##; s#/.*$##; s#:[0-9]+$##')"
+  slug="$(echo "$hostpart" | tr '[:upper:]' '[:lower:]' | sed 's/\./-/g; s/[^a-z0-9-]/-/g')"
+  dir="$ROOT/.pentest/engagement/$slug"
+  mkdir -p "$dir/evidence" "$dir/logs" "$dir/report"
+
+  if [[ "$target" =~ ^[0-9]+\.[0-9]+\.[0-9]+\.[0-9]+/[0-9]+$ ]]; then norm="cidr:$target"
+  elif [[ "$target" =~ ^[0-9]+\.[0-9]+\.[0-9]+\.[0-9]+$ ]]; then norm="ip:$target"
+  else norm="host:$hostpart"; fi
+
+  [[ -f "$dir/scope.txt" ]] || { echo "$norm" > "$dir/scope.txt"; ok "scope: $norm"; }
+  if [[ ! -f "$dir/metadata.json" ]]; then
+    eid="ENG-$(date +%Y%m%d)-$(LC_ALL=C tr -dc 'A-Z0-9' </dev/urandom | head -c4)"
+    printf '{"engagement_id":"%s","target":"%s","slug":"%s","intensity":"balanced","scope":[{"type":"%s","value":"%s","notes":""}],"exclusions":[],"egress":{"profile":"pending","verified_ip":null},"created":"%s"}\n' \
+      "$eid" "$target" "$slug" "${norm%%:*}" "${norm#*:}" "$(date -Iseconds)" > "$dir/metadata.json"
+    ok "metadata: $eid"
+  fi
+  [[ -f "$dir/findings.md" ]] || echo "# Findings - $target" > "$dir/findings.md"
+  echo; ok "engagement ready: $slug"
+  echo "  dir:   $dir"
+  echo "  next:  open OpenCode and say: continue the engagement for $slug"
+}
+
+case "$(echo "$CMD" | tr '[:upper:]' '[:lower:]')" in
+  up)         do_up ;;
+  down)       echo; echo "Kratos down"; docker compose -f "$COMPOSE" down && ok "stack stopped" ;;
+  status)     do_status ;;
+  doctor)     "$ROOT/scripts/doctor.sh" ;;
+  build)      "$ROOT/scripts/build-image.sh" "$PROFILE" ;;
+  install)    "$ROOT/scripts/install.sh" ;;
+  engagement) do_engagement "$ARG" ;;
+  shell)      docker exec -it kratos-tools bash ;;
+  logs)       which="${ARG:-gateway}"; [[ "$which" == "tools" ]] && docker logs --tail 80 kratos-tools || docker logs --tail 80 kratos-vpn-gateway ;;
+  help)
+    cat <<'EOF'
+Kratos CLI
+
+  ./kratos.sh                     setup + build (first run) + start + health check
+  ./kratos.sh up                  start everything (idempotent)
+  ./kratos.sh down                stop the stack
+  ./kratos.sh status              compact status
+  ./kratos.sh doctor              full environment check
+  ./kratos.sh build               build images (PROFILE=core|full)
+  ./kratos.sh install             register the OpenCode plugin
+  ./kratos.sh engagement <target> scaffold an engagement (host or CIDR)
+  ./kratos.sh shell               shell inside kratos-tools
+  ./kratos.sh logs [gateway|tools]
+EOF
+    ;;
+  *) bad "unknown command: $CMD (try: ./kratos.sh help)"; exit 1 ;;
+esac
