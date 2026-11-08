@@ -277,6 +277,31 @@ tools:
     license: MIT
     optional: true
     check: certipy --help
+  - name: awscli
+    profile: core
+    strategy: pip
+    package: awscli
+    license: Apache-2.0
+    optional: true
+    check: aws --version
+  - name: bloodhound-python
+    profile: core
+    strategy: pip
+    package: bloodhound
+    license: GPL-3.0
+    optional: true
+  - name: ldap-utils
+    profile: core
+    strategy: apt
+    packages: [ldap-utils]
+    license: OpenLDAP Public License
+    optional: true
+  - name: netcat
+    profile: core
+    strategy: apt
+    packages: [netcat-openbsd]
+    license: BSD-3-Clause
+    optional: true
   - name: cloud_enum
     profile: core
     strategy: custom

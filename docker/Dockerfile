@@ -15,6 +15,11 @@ COPY install-tools.py /opt/kratos/install-tools.py
 ARG PROFILE=core
 RUN python3 /opt/kratos/install-tools.py --tools /opt/kratos/tools.yml --profile ${PROFILE}
 
+# shrink the image: drop package/module caches and build leftovers
+RUN apt-get clean \
+ && rm -rf /var/lib/apt/lists/* /root/.cache /root/go /tmp/* /var/tmp/* \
+ && (pip3 cache purge || true)
+
 # /workspace is a symlink to the current engagement:
 #   docker exec kratos-tools ln -sfn /engagements/<slug> /engagements/current
 # so every playbook can keep using absolute /workspace/... paths.
