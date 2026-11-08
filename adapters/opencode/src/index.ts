@@ -325,7 +325,6 @@ export default Plugin.define({
           const child = spawn(bin, args, {
             cwd: TK_ROOT,
             env: { ...process.env, KRATOS_ENGAGEMENT: slug },
-            detached: true,
             windowsHide: true,
             stdio: "ignore",
           })
