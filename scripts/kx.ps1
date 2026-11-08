@@ -163,7 +163,7 @@ if (-not $slug) { throw "No engagement found - run engagement-start first (creat
 $cmd = ($Command -join ' ').Trim()
 if (-not $cmd) { throw 'usage: kx "<command to run inside kratos-tools>"' }
 
-$profile = [string]$config.egress.profile
+$profile = if ($config.egress -and $config.egress.profile) { [string]$config.egress.profile } else { "wireguard" }
 if ($profile -eq 'proxychains') {
     if ($cmd -match '(^|[;&|]\s*)masscan\b') {
         throw "masscan cannot traverse SOCKS (raw sockets) - use nmap -sT or wireguard egress."

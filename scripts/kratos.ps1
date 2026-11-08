@@ -35,6 +35,15 @@ function Info($m) { Write-Host "  ..    $m" -ForegroundColor Cyan }
 function Warn($m) { Write-Host "  warn  $m" -ForegroundColor Yellow }
 function Fail($m) { Write-Host "  fail  $m" -ForegroundColor Red }
 
+# Run a sibling script in a child process: exit codes propagate cleanly and a
+# child `exit 1` cannot terminate this CLI mid-flow.
+function Run-Script([string]$name, [string[]]$scriptArgs = @()) {
+    $script = Join-Path $PSScriptRoot $name
+    $cmd = @("-NoProfile", "-ExecutionPolicy", "Bypass", "-File", $script) + $scriptArgs
+    & powershell @cmd
+    return $LASTEXITCODE
+}
+
 function Test-Docker {
     try { docker info --format "{{.ServerVersion}}" *> $null; return ($LASTEXITCODE -eq 0) } catch { return $false }
 }
@@ -97,8 +106,8 @@ function Invoke-Up {
             return 1
         }
         Warn "images missing - building now (first run: 30-60+ min, multi-GB download)"
-        & (Join-Path $PSScriptRoot "build-image.ps1") -Profile $Profile
-        if ($LASTEXITCODE -ne 0) { Fail "image build failed"; return 1 }
+        $buildCode = Run-Script "build-image.ps1" @("-Profile", $Profile)
+        if ($buildCode -ne 0) { Fail "image build failed"; return 1 }
     } else { OK "images present" }
 
     if (-not (Test-Path (Join-Path $Root "docker\secrets\wg0.conf"))) {
@@ -114,14 +123,14 @@ function Invoke-Up {
 
     if (-not $NoInstall) {
         Info "installing the OpenCode plugin..."
-        & (Join-Path $PSScriptRoot "install.ps1")
-        if ($LASTEXITCODE -ne 0) { Warn "plugin install needs a manual step (see above)" }
+        $installCode = Run-Script "install.ps1"
+        if ($installCode -ne 0) { Warn "plugin install needs a manual step (see above)" }
     }
 
     Write-Host ""
     Write-Host "Health check" -ForegroundColor White
-    & (Join-Path $PSScriptRoot "egress-check.ps1")
-    $egressOk = ($LASTEXITCODE -eq 0)
+    $egressCode = Run-Script "egress-check.ps1"
+    $egressOk = ($egressCode -eq 0)
     if (-not $egressOk) {
         if ($RequireEgress) { Fail "egress unhealthy (required) - fix before testing"; return 1 }
         Warn "egress not healthy - testing is blocked by kx until the tunnel is up"
@@ -152,9 +161,12 @@ function Invoke-Status {
     Write-Host "Kratos status" -ForegroundColor White
     if (Test-Docker) { OK "docker daemon running" } else { Fail "docker daemon not running" }
 
-    foreach ($img in @("kratos-tools:$Profile-v1", "kratos-vpn-gateway:v1")) {
-        if (Test-Image $img) { OK "image $img" } else { Warn "image missing: $img" }
+    $toolImage = $null
+    foreach ($cand in @("kratos-tools:core-v1", "kratos-tools:full-v1")) {
+        if (Test-Image $cand) { $toolImage = $cand; break }
     }
+    if ($toolImage) { OK "image $toolImage" } else { Warn "image missing: kratos-tools:core-v1 (or full-v1)" }
+    if (Test-Image "kratos-vpn-gateway:v1") { OK "image kratos-vpn-gateway:v1" } else { Warn "image missing: kratos-vpn-gateway:v1" }
 
     foreach ($c in @("kratos-vpn-gateway", "kratos-tools")) {
         if (Test-Container $c) { OK "container $c" } else { Warn "container not running: $c" }
@@ -228,9 +240,9 @@ switch ($Command.ToLower()) {
     "up"         { exit (Invoke-Up) }
     "down"       { exit (Invoke-Down) }
     "status"     { exit (Invoke-Status) }
-    "doctor"     { & (Join-Path $PSScriptRoot "doctor.ps1"); exit $LASTEXITCODE }
-    "build"      { & (Join-Path $PSScriptRoot "build-image.ps1") -Profile $Profile; exit $LASTEXITCODE }
-    "install"    { & (Join-Path $PSScriptRoot "install.ps1"); exit $LASTEXITCODE }
+    "doctor"     { exit (Run-Script "doctor.ps1") }
+    "build"      { exit (Run-Script "build-image.ps1" @("-Profile", $Profile)) }
+    "install"    { exit (Run-Script "install.ps1") }
     "engagement" { exit (Invoke-Engagement $Argument) }
     "shell"      { docker exec -it kratos-tools bash; exit $LASTEXITCODE }
     "logs" {

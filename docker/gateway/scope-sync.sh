@@ -8,7 +8,7 @@ SCOPE=${1:-/config/scope.txt}
 log() { printf '[scope] %s\n' "$*"; }
 
 if ! nft list set inet kratos allowed4 >/dev/null 2>&1; then
-  log "kill-switch table not ready — nothing to sync"
+  log "kill-switch table not ready --- nothing to sync"
   exit 0
 fi
 
@@ -19,7 +19,7 @@ add4() { nft add element inet kratos allowed4 "{ $1 }" 2>/dev/null || true; }
 add6() { nft add element inet kratos allowed6 "{ $1 }" 2>/dev/null || true; }
 
 if [[ ! -s "$SCOPE" ]]; then
-  log "no scope file at $SCOPE — allowlist empty (deny all)"
+  log "no scope file at $SCOPE --- allowlist empty (deny all)"
   exit 0
 fi
 

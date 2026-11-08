@@ -23,15 +23,15 @@ table inet kratos {
     ip daddr ${ep_ip} tcp dport ${ep_port} accept
     oifname "wg0" udp dport 53 accept
     oifname "wg0" tcp dport 53 accept
-    ip daddr @allowed4 accept
-    ip6 daddr @allowed6 accept
+    oifname "wg0" ip daddr @allowed4 accept
+    oifname "wg0" ip6 daddr @allowed6 accept
   }
 }
 RULES
 }
 
 if [[ ! -s "$CONF" ]]; then
-  log "FATAL: $CONF missing or empty — applying fail-closed kill-switch (no egress)."
+  log "FATAL: $CONF missing or empty --- applying fail-closed kill-switch (no egress)."
   log "Drop your WireGuard config at docker/secrets/wg0.conf and restart the stack."
   apply_killswitch "" ""
   exec sleep infinity
@@ -42,7 +42,7 @@ ENDPOINT=$(awk -F'=' '/^[[:space:]]*Endpoint/{gsub(/[[:space:]]/,"",$2); print $
 EP_IP=${ENDPOINT%:*}
 EP_PORT=${ENDPOINT##*:}
 if [[ -z "$EP_IP" || -z "$EP_PORT" ]]; then
-  log "FATAL: no usable Endpoint in wg0.conf — failing closed."
+  log "FATAL: no usable Endpoint in wg0.conf --- failing closed."
   apply_killswitch "" ""
   exec sleep infinity
 fi
@@ -61,7 +61,7 @@ if ! wg-quick up "$RUN_CONF" 2>/tmp/wg.err; then
   log "kernel WireGuard failed, trying userspace implementation"
   if ! WG_QUICK_USERSPACE_IMPLEMENTATION=wireguard-go wg-quick up "$RUN_CONF" 2>>/tmp/wg.err; then
     cat /tmp/wg.err >&2 || true
-    log "FATAL: tunnel could not be established — egress remains blocked (fail-closed)."
+    log "FATAL: tunnel could not be established --- egress remains blocked (fail-closed)."
     exec sleep infinity
   fi
 fi
@@ -70,5 +70,5 @@ log "tunnel up"
 for f in /config/engagement/*/scope.txt; do
   [[ -f "$f" ]] && /usr/local/bin/scope-sync.sh "$f" || true
 done
-log "ready — egress is tunnel-only, deny-by-default, scope allowlist enforced"
+log "ready --- egress is tunnel-only, deny-by-default, scope allowlist enforced"
 exec sleep infinity

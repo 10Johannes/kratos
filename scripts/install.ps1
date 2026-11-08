@@ -55,7 +55,8 @@ $plugins = @()
 if ($cfg.PSObject.Properties.Name -contains "plugins") { $plugins = @($cfg.plugins) }
 if ($plugins -notcontains $pluginPath) { $plugins += $pluginPath }
 $cfg | Add-Member -NotePropertyName plugins -NotePropertyValue $plugins -Force
-$cfg | ConvertTo-Json -Depth 20 | Set-Content $cfgPath -Encoding UTF8
+$json = $cfg | ConvertTo-Json -Depth 20
+[IO.File]::WriteAllText($cfgPath, $json, (New-Object System.Text.UTF8Encoding($false)))
 Write-Host "PASS  plugin registered -> $cfgPath"
 
 # engagement config

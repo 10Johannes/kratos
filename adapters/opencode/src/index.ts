@@ -18,7 +18,7 @@ import { createWriteStream, existsSync, readdirSync } from "node:fs"
 import { mkdir, readFile, readdir, writeFile } from "node:fs/promises"
 import path from "node:path"
 
-const TK_ROOT = path.resolve(import.meta.dirname, "..", "..")
+const TK_ROOT = path.resolve(import.meta.dirname, "..", "..", "..")
 const SCRIPTS = path.join(TK_ROOT, "scripts")
 const PLAYBOOKS = path.join(TK_ROOT, "playbooks")
 const ENGAGEMENTS = path.join(TK_ROOT, ".pentest", "engagement")
@@ -104,7 +104,7 @@ async function loadPlaybooks() {
 
 type RunResult = { code: number | null; stdout: string; stderr: string; timedOut: boolean }
 
-function runProcess(bin: string, args: string[], timeoutMs: number): Promise<RunResult> {
+function runProcess(bin: string, args: string[], timeoutMs: number, extraEnv?: Record<string, string>): Promise<RunResult> {
   return new Promise((resolve) => {
     let stdout = ""
     let stderr = ""
@@ -116,7 +116,11 @@ function runProcess(bin: string, args: string[], timeoutMs: number): Promise<Run
       clearTimeout(timer)
       resolve({ code, stdout, stderr, timedOut })
     }
-    const child = spawn(bin, args, { cwd: TK_ROOT, env: process.env, windowsHide: true })
+    const child = spawn(bin, args, {
+      cwd: TK_ROOT,
+      env: { ...process.env, ...(extraEnv ?? {}) },
+      windowsHide: true,
+    })
     const timer = setTimeout(() => {
       timedOut = true
       child.kill()
@@ -175,14 +179,20 @@ export default Plugin.define({
     if (playbooks.length > 0) {
       await ctx.skill.transform((editor) => {
         for (const pb of playbooks) {
-          editor.add({
-            id: Skill.ID.make(pb.id),
-            name: Skill.Name.make(pb.id),
-            description: pb.description,
-            path: Skill.Info.fields.path.make(pb.file),
-            content: pb.body,
-            autoinvoke: true,
-          } as any)
+          try {
+            editor.add({
+              id: Skill.ID.make(pb.id),
+              name: Skill.Name.make(pb.id),
+              description: pb.description,
+              path: Skill.Info.fields.path.make(pb.file),
+              content: pb.body,
+            } as any)
+            editor.update(pb.id, (skill: any) => {
+              skill.autoinvoke = true
+            })
+          } catch {
+            // skip a malformed playbook rather than failing the whole transform
+          }
         }
       })
     }
@@ -282,7 +292,8 @@ export default Plugin.define({
         execute: async (input: any) => {
           const timeout = Math.min(Math.max(Number(input.timeout_seconds ?? 120), 5), 600) * 1000
           const { bin, args } = kxArgs(String(input.command))
-          const r = await runProcess(bin, args, timeout)
+          const slug = engagementSlug()
+          const r = await runProcess(bin, args, timeout, slug ? { KRATOS_ENGAGEMENT: slug } : undefined)
           const body = [r.stdout, r.stderr].filter(Boolean).join("\n").trim()
           return text(`exit=${r.code}${r.timedOut ? ` (timed out after ${timeout / 1000}s)` : ""}\n${body || "(no output)"}`)
         },
@@ -309,10 +320,13 @@ export default Plugin.define({
           const { bin, args } = kxArgs(String(input.command))
           const child = spawn(bin, args, {
             cwd: TK_ROOT,
-            env: process.env,
+            env: { ...process.env, KRATOS_ENGAGEMENT: slug },
             detached: true,
             windowsHide: true,
             stdio: ["ignore", stream, stream],
+          })
+          child.on("exit", () => {
+            try { stream.end() } catch {}
           })
           child.unref()
           return text(`job started: ${path.basename(logPath)}\nlog: ${logPath}\npoll: pentest_job { action: "tail", log: "${path.basename(logPath)}" }`)
@@ -380,7 +394,8 @@ export default Plugin.define({
             return text(`added: ${line} -> ${file}`)
           }
           const { bin, args } = kxArgs(`nmap -Pn ${String(input.value)}`)
-          const r = await runProcess(bin, args, 60_000)
+          const slug = requireSlug()
+          const r = await runProcess(bin, args, 60_000, { KRATOS_DRY_RUN: "1", KRATOS_ENGAGEMENT: slug })
           return text(`check exit=${r.code}\n${[r.stdout, r.stderr].filter(Boolean).join("\n").trim()}`)
         },
       })

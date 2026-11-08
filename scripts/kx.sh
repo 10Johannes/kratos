@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Kratos host wrapper (kx) — sanctioned entry point for target-touching commands.
+# Kratos host wrapper (kx) --- sanctioned entry point for target-touching commands.
 # Validates scope, adapts SOCKS flags, syncs the gateway allowlist, runs in sandbox.
 #
 # Usage: ./scripts/kx.sh 'nmap -Pn -sV in-scope-host'
@@ -13,7 +13,7 @@ SERVICE_ALLOWLIST="crt.sh github.com raw.githubusercontent.com api.github.com ob
 CMD="${1:-}"
 if [[ -z "$CMD" ]]; then echo 'usage: kx "<command>"' >&2; exit 1; fi
 
-# ── config (jq if present, else defaults) ────────────────────────────────
+# ------ config (jq if present, else defaults) ------------------------------------------------------------------------------------------------
 SCOPE_ENFORCEMENT="strict"
 EGRESS_PROFILE="wireguard"
 if [[ -f "$ROOT/pentest.json" ]] && command -v jq >/dev/null 2>&1; then
@@ -21,17 +21,17 @@ if [[ -f "$ROOT/pentest.json" ]] && command -v jq >/dev/null 2>&1; then
   EGRESS_PROFILE="$(jq -r '.egress.profile // "wireguard"' "$ROOT/pentest.json")"
 fi
 
-# ── engagement ───────────────────────────────────────────────────────────
+# ------ engagement ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------
 SLUG="${KRATOS_ENGAGEMENT:-}"
 if [[ -z "$SLUG" ]]; then
   mapfile -t dirs < <(find "$ROOT/.pentest/engagement" -mindepth 1 -maxdepth 1 -type d 2>/dev/null)
   if [[ ${#dirs[@]} -eq 1 ]]; then SLUG="$(basename "${dirs[0]}")"
-  elif [[ ${#dirs[@]} -gt 1 ]]; then echo "Multiple engagements — set KRATOS_ENGAGEMENT" >&2; exit 1
-  else echo "No engagement found — run engagement-start first" >&2; exit 1; fi
+  elif [[ ${#dirs[@]} -gt 1 ]]; then echo "Multiple engagements --- set KRATOS_ENGAGEMENT" >&2; exit 1
+  else echo "No engagement found --- run engagement-start first" >&2; exit 1; fi
 fi
 SCOPE_FILE="$ROOT/.pentest/engagement/$SLUG/scope.txt"
 
-# ── helpers ──────────────────────────────────────────────────────────────
+# ------ helpers ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------
 is_service() { local h="${1,,}"; for s in $SERVICE_ALLOWLIST; do [[ "$h" == "$s" || "$h" == *".$s" ]] && return 0; done; return 1; }
 
 in_cidr() { # ip cidr
@@ -40,13 +40,12 @@ in_cidr() { # ip cidr
   local net="${cidr%/*}" bits="${cidr#*/}"
   awk -v ip="$ip" -v net="$net" -v bits="$bits" 'BEGIN{
     split(ip,a,"."); split(net,b,".");
-    if (bits>32 || bits<0) exit 1;
+    if (bits>32 || bits<0 || length(a)!=4 || length(b)!=4) exit 1;
     for(i=1;i<=4;i++){ if(a[i]<0||a[i]>255||b[i]<0||b[i]>255) exit 1 }
     v=(a[1]*16777216)+(a[2]*65536)+(a[3]*256)+a[4];
     n=(b[1]*16777216)+(b[2]*65536)+(b[3]*256)+b[4];
-    m=(bits==0)?0:(4294967295-(2^(32-bits)-1));
-    if (m<0) m=0;
-    exit !((and(v,m))==(and(n,m)));
+    div=2^(32-bits);
+    exit !(int(v/div)==int(n/div));
   }'
 }
 
@@ -68,17 +67,17 @@ in_scope() { # host
 
 is_private() { [[ "$1" =~ ^(127\.|10\.|192\.168\.|169\.254\.|0\.) ]] || [[ "$1" =~ ^172\.(1[6-9]|2[0-9]|3[01])\. ]]; }
 
-# ── adaptation ───────────────────────────────────────────────────────────
+# ------ adaptation ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------
 if [[ "$EGRESS_PROFILE" == "proxychains" ]]; then
   if [[ "$CMD" =~ (^|[[:space:]\;\&\|])masscan([[:space:]]|$) ]]; then
-    echo "masscan cannot traverse SOCKS (raw sockets) — use nmap -sT or wireguard egress." >&2
+    echo "masscan cannot traverse SOCKS (raw sockets) --- use nmap -sT or wireguard egress." >&2
     exit 1
   fi
   CMD="${CMD// -sS/ -sT -Pn}"
   CMD="proxychains4 -q $CMD"
 fi
 
-# ── scope validation ─────────────────────────────────────────────────────
+# ------ scope validation ---------------------------------------------------------------------------------------------------------------------------------------------------------------
 if [[ "$SCOPE_ENFORCEMENT" == "strict" && -s "$SCOPE_FILE" ]]; then
   blocked=0
   while read -r host; do

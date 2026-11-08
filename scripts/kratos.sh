@@ -62,7 +62,10 @@ do_up() {
 do_status() {
   echo; echo "Kratos status"
   test_docker && ok "docker daemon running" || bad "docker daemon not running"
-  test_image "kratos-tools:${PROFILE}-v1" && ok "image kratos-tools:${PROFILE}-v1" || warn "image missing: kratos-tools:${PROFILE}-v1"
+  if test_image "kratos-tools:${PROFILE}-v1"; then ok "image kratos-tools:${PROFILE}-v1"
+  elif test_image "kratos-tools:core-v1"; then ok "image kratos-tools:core-v1"
+  elif test_image "kratos-tools:full-v1"; then ok "image kratos-tools:full-v1"
+  else warn "image missing: kratos-tools:${PROFILE}-v1"; fi
   test_image "kratos-vpn-gateway:v1" && ok "image kratos-vpn-gateway:v1" || warn "image missing: kratos-vpn-gateway:v1"
   test_container kratos-vpn-gateway && ok "container kratos-vpn-gateway" || warn "container not running: kratos-vpn-gateway"
   test_container kratos-tools && ok "container kratos-tools" || warn "container not running: kratos-tools"
@@ -75,7 +78,7 @@ do_status() {
   done
   [[ $reg -eq 1 ]] && ok "OpenCode plugin registered" || warn "plugin not registered - run: ./kratos.sh install"
   if [[ -d "$ROOT/.pentest/engagement" ]]; then
-    slugs=$(find "$ROOT/.pentest/engagement" -mindepth 1 -maxdepth 1 -type d -printf '%f ' 2>/dev/null)
+    slugs=$(find "$ROOT/.pentest/engagement" -mindepth 1 -maxdepth 1 -type d -exec basename {} \; 2>/dev/null | tr '\n' ' ')
     [[ -n "${slugs:-}" ]] && ok "engagements: $slugs" || info "no engagements yet"
   else info "no engagements yet"; fi
 }
@@ -95,7 +98,7 @@ do_engagement() {
 
   [[ -f "$dir/scope.txt" ]] || { echo "$norm" > "$dir/scope.txt"; ok "scope: $norm"; }
   if [[ ! -f "$dir/metadata.json" ]]; then
-    eid="ENG-$(date +%Y%m%d)-$(LC_ALL=C tr -dc 'A-Z0-9' </dev/urandom | head -c4)"
+    eid="ENG-$(date +%Y%m%d)-$(printf '%04X' $((RANDOM % 65536)))"
     printf '{"engagement_id":"%s","target":"%s","slug":"%s","intensity":"balanced","scope":[{"type":"%s","value":"%s","notes":""}],"exclusions":[],"egress":{"profile":"pending","verified_ip":null},"created":"%s"}\n' \
       "$eid" "$target" "$slug" "${norm%%:*}" "${norm#*:}" "$(date -Iseconds)" > "$dir/metadata.json"
     ok "metadata: $eid"

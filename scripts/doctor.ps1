@@ -24,11 +24,11 @@ if (Get-Command docker -ErrorAction SilentlyContinue) {
     else { Fail "docker CLI present but daemon not running --- start Docker Desktop" }
 } else { Fail "docker CLI not found --- install Docker Desktop (Windows) or Docker (Linux)" }
 
-foreach ($img in @("kratos-tools:core-v1", "kratos-vpn-gateway:v1")) {
+foreach ($img in @("kratos-tools:core-v1", "kratos-tools:full-v1", "kratos-vpn-gateway:v1")) {
     if (Get-Command docker -ErrorAction SilentlyContinue) {
         $id = & docker image inspect $img --format "{{.Id}}" 2>$null
         if ($LASTEXITCODE -eq 0 -and $id) { Pass "image present: $img" }
-        else { Fail "image missing: $img --- run scripts\build-image.ps1" }
+        elseif ($img -eq "kratos-tools:core-v1" -or $img -eq "kratos-vpn-gateway:v1") { Fail "image missing: $img --- run scripts\build-image.ps1" }
     }
 }
 
