@@ -23,7 +23,7 @@ theft vector (`vuln-xss`).
 
 - Engagement initialized (`engagement-start`); target in `scope.txt`
 - `engagement-conventions` read — marker seed is `pwned-<engagement_id>` from `metadata.json`
-- Requires the `kratos-tools` container (M2 — until then: plan and document, do not execute)
+- Requires the `kratos-tools` container (M2+ - start it with `.\kratos.ps1 up`)
 - **A test account you control**, with credentials — needed for login capture, fixation, JWT, and 2FA probes. A second controlled account helps when comparing token claims; note all accounts in the engagement metadata
 - Capture your own login exchange first (Phase 1) — every later probe replays it
 

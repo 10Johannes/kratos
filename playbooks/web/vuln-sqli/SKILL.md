@@ -20,7 +20,7 @@ Not covered here: NoSQL injection variants, WAF evasion (`waf-bypass`, M5).
 
 - Engagement initialized (`engagement-start`); target host is in `scope.txt` — sqlmap only ever points at in-scope hosts
 - `engagement-conventions` read — marker seed is `pwned-<engagement_id>` from `metadata.json`
-- Requires the `kratos-tools` container (M2 — until then: plan and document, do not execute)
+- Requires the `kratos-tools` container (M2+ - start it with `.\kratos.ps1 up`)
 - Authenticated access noted where relevant: if the injectable surface sits behind auth, capture a valid session (cookie value or Authorization header) for Phase 3 and record which test account it belongs to
 - Input surface mapped (params, headers, cookies) from `recon-web`; hidden params from `arjun`
 

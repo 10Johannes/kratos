@@ -21,7 +21,7 @@ Not covered here: SSTI (`vuln-ssti`, M5), WAF/CSP evasion (`waf-bypass`, M5).
 
 - Engagement initialized (`engagement-start`); target in `scope.txt`
 - `engagement-conventions` read — marker is `pwned-<engagement_id>` from `metadata.json`
-- Requires the `kratos-tools` container (M2 — until then: plan and document, do not execute)
+- Requires the `kratos-tools` container (M2+ - start it with `.\kratos.ps1 up`)
 - Authenticated access noted where relevant — stored-XSS surfaces (profile fields, comments, tickets) usually sit behind auth; capture a session for the test account
 - Parameter inventory from `recon-web` (plus `arjun` hidden params); crawled JS assets available for the Phase 4 DOM review
 

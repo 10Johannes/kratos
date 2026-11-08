@@ -21,7 +21,7 @@ Not covered: port scanning (`recon-network`), secret extraction from JS
 - Engagement initialized (`engagement-start`); target hosts in `scope.txt`
 - `recon-domain` ran — `/workspace/logs/recon-domain/subdomains.txt` exists (or an operator-provided host list)
 - `engagement-conventions` read — intensity profiles, evidence rules
-- Requires the `kratos-tools` container (M2 — until then: plan and document, do not execute)
+- Requires the `kratos-tools` container (M2+ - start it with `.\kratos.ps1 up`)
 - Wordlists from the curated subset inside the image (`/opt/wordlists/…`)
 
 ## Phases

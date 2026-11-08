@@ -27,6 +27,13 @@ do_up() {
   [[ -f "$ROOT/pentest.json" ]] || { cp "$ROOT/pentest.example.json" "$ROOT/pentest.json"; ok "pentest.json created from example"; }
   [[ -f "$ROOT/pentest.json" ]] && ok "pentest.json present"
 
+  if [[ ! -f "$ROOT/docker/wordlists/common.txt" ]]; then
+    info "fetching curated wordlists..."
+    "$ROOT/scripts/fetch-wordlists.sh" || warn "wordlists incomplete - some playbooks need /opt/wordlists/common.txt"
+  else
+    ok "wordlists present"
+  fi
+
   if ! test_image "kratos-tools:${PROFILE}-v1" || ! test_image "kratos-vpn-gateway:v1"; then
     warn "images missing - building now (first run: 30-60+ min, multi-GB download)"
     "$ROOT/scripts/build-image.sh" "$PROFILE" || { bad "image build failed"; return 1; }

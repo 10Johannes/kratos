@@ -21,7 +21,7 @@ forced-browsing content discovery (`recon-web` owns directory fuzzing).
 
 - Engagement initialized (`engagement-start`); target in `scope.txt`
 - `engagement-conventions` read — for this class the PoC marker is the controlled-account retrieval itself
-- Requires the `kratos-tools` container (M2 — until then: plan and document, do not execute)
+- Requires the `kratos-tools` container (M2+ - start it with `.\kratos.ps1 up`)
 - **Controlled test accounts**: ideally two operator-provided accounts (A and B, same role) — record both in the engagement metadata. If only one account exists, test own-object session binding instead (Phase 2)
 - Authenticated access noted: capture both accounts' session tokens/cookies and which objects each owns
 

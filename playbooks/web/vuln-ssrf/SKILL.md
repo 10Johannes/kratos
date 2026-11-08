@@ -21,7 +21,7 @@ network scanning at scale (`recon-network`), WAF evasion (`waf-bypass`, M5).
 
 - Engagement initialized (`engagement-start`); target in `scope.txt` — canary URLs may only point at in-scope or engagement-owned destinations (the interactsh domain is engagement-owned)
 - `engagement-conventions` read — marker seed is `pwned-<engagement_id>` from `metadata.json`
-- Requires the `kratos-tools` container (M2 — until then: plan and document, do not execute)
+- Requires the `kratos-tools` container (M2+ - start it with `.\kratos.ps1 up`)
 - Authenticated access noted where relevant — webhook config and import/export features usually sit behind auth; capture a test-account session
 - An interactsh domain available for out-of-band canaries; URL surface mapped from `recon-web`
 

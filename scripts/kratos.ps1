@@ -99,6 +99,12 @@ function Invoke-Up {
         OK "pentest.json created from example"
     } else { OK "pentest.json present" }
 
+    if (-not (Test-Path (Join-Path $Root "docker\wordlists\common.txt"))) {
+        Info "fetching curated wordlists..."
+        $wlCode = Run-Script "fetch-wordlists.ps1"
+        if ($wlCode -ne 0) { Warn "wordlists incomplete - some playbooks need /opt/wordlists/common.txt" }
+    } else { OK "wordlists present" }
+
     $needBuild = (-not (Test-Image "kratos-tools:$Profile-v1")) -or (-not (Test-Image "kratos-vpn-gateway:v1"))
     if ($needBuild) {
         if ($SkipBuild) {

@@ -21,7 +21,7 @@ Not covered: session/JWT handling (`vuln-auth-session`), stored XSS chains
 
 - Engagement initialized (`engagement-start`); target in `scope.txt`
 - `engagement-conventions` read — marker is `pwned-<engagement_id>`
-- Requires the `kratos-tools` container (M2 — until then: plan and document, do not execute)
+- Requires the `kratos-tools` container (M2+ - start it with `.\kratos.ps1 up`)
 - A test account you control, and an operator-confirmed **disposable field** for the CSRF PoC
 - `recon-web` mapping complete (endpoints, state-changing forms/APIs)
 

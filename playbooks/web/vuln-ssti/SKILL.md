@@ -22,7 +22,7 @@ client-side template injection in browsers (out of scope for server testing).
 
 - Engagement initialized (`engagement-start`); target in `scope.txt`
 - `engagement-conventions` read — marker is `pwned-<engagement_id>`
-- Requires the `kratos-tools` container (M2 — until then: plan and document, do not execute)
+- Requires the `kratos-tools` container (M2+ - start it with `.\kratos.ps1 up`)
 - Injection candidates identified: reflected inputs that plausibly reach server-side rendering (email templates, invoices, previews, CMS fields, report generators)
 
 ## Phases

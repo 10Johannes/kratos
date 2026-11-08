@@ -260,10 +260,23 @@ tools:
     profile: core
     strategy: github-release
     repo: assetnote/kiterunner
-    asset: "kr.*linux.*amd64"
+    asset: "kiterunner_.*_linux_amd64\\.tar\\.gz"
     binary: kr
     license: Apache-2.0
     optional: true
+  - name: testssl-alias
+    profile: core
+    strategy: custom
+    command: ln -sf /usr/bin/testssl /usr/local/bin/testssl.sh
+    license: GPL-2.0
+    optional: true
+  - name: certipy
+    profile: core
+    strategy: custom
+    command: pip3 install --break-system-packages --ignore-installed certipy-ad
+    license: MIT
+    optional: true
+    check: certipy --help
   - name: cloud_enum
     profile: core
     strategy: custom
@@ -274,22 +287,8 @@ tools:
     license: GPL-3.0
     optional: true
 
-  # ── core: wordlists (curated SecLists subset) ──────────────────────────
-  - name: wordlists
-    profile: core
-    strategy: custom
-    command: >-
-      mkdir -p /opt/wordlists && cd /opt/wordlists &&
-      curl -fsSL -o common.txt https://raw.githubusercontent.com/danielmiessler/SecLists/master/Discovery/Web-Content/common.txt &&
-      curl -fsSL -o raft-medium-directories.txt https://raw.githubusercontent.com/danielmiessler/SecLists/master/Discovery/Web-Content/raft-medium-directories.txt &&
-      curl -fsSL -o directory-list-2.3-medium.txt https://raw.githubusercontent.com/danielmiessler/SecLists/master/Discovery/Web-Content/directory-list-2.3-medium.txt &&
-      curl -fsSL -o subdomains-5000.txt https://raw.githubusercontent.com/danielmiessler/SecLists/master/Discovery/DNS/subdomains-top1million-5000.txt &&
-      curl -fsSL -o usernames-shortlist.txt https://raw.githubusercontent.com/danielmiessler/SecLists/master/Usernames/top-usernames-shortlist.txt &&
-      curl -fsSL -o passwords-500.txt https://raw.githubusercontent.com/danielmiessler/SecLists/master/Passwords/500-worst-passwords.txt &&
-      curl -fsSL -o xss-payloads.txt https://raw.githubusercontent.com/danielmiessler/SecLists/master/Fuzzing/XSS/XSS-Jhaddix.txt &&
-      ls -la
-    license: MIT (SecLists)
-    optional: true
+  # ── core: wordlists are provided by the host volume (docker/wordlists) ──
+  # Fetch with scripts/fetch-wordlists.ps1|sh; not baked into the image.
 
   # ── core: browser automation (Playwright) ──────────────────────────────
   - name: playwright

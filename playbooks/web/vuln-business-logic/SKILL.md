@@ -21,7 +21,7 @@ Not covered: race conditions (`vuln-race-conditions`, M5), authorization flaws
 
 - Engagement initialized (`engagement-start`); target in `scope.txt`
 - `engagement-conventions` read — marker is `pwned-<engagement_id>`
-- Requires the `kratos-tools` container (M2 — until then: plan and document, do not execute)
+- Requires the `kratos-tools` container (M2+ - start it with `.\kratos.ps1 up`)
 - A test account with a **disposable workflow object** (cart, draft, trial)
 - Operator has confirmed which objects are disposable before any write
 

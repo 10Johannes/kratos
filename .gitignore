@@ -6,6 +6,10 @@
 # User-level settings; the tracked template is pentest.example.json
 pentest.json
 
+# ── Wordlists (fetched, host-mounted) ─────────────────────
+docker/wordlists/*
+!docker/wordlists/README.md
+
 # ── Egress / VPN credentials ──────────────────────────────
 # WireGuard configs contain private keys.
 *.conf

@@ -25,7 +25,7 @@ masscan rely on the container's raw-socket privileges (M2 provides them).
 
 - Engagement initialized via `engagement-start` — `.pentest/engagement/<target-slug>/` exists; `<engagement_id>` is in `metadata.json`
 - `engagement-conventions` read — intensity profiles, aggression guard, evidence rules
-- Requires the `kratos-tools` container (M2 — until then: plan and document, do not execute)
+- Requires the `kratos-tools` container (M2+ - start it with `.\kratos.ps1 up`)
 - `scope.txt` respected: scan ONLY the `cidr:` and `ip:` entries; never the resolved IPs of out-of-scope infrastructure flagged by `recon-domain`; never a range "next to" scope
 - Commands below are written at balanced intensity; substitute flags per the Phase 4 table
 

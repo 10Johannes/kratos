@@ -22,7 +22,7 @@ deserialization via uploaded objects (`vuln-deserialization`, M5).
 
 - Engagement initialized (`engagement-start`); target in `scope.txt`
 - `engagement-conventions` read — marker is `pwned-<engagement_id>` from `metadata.json`
-- Requires the `kratos-tools` container (M2 — until then: plan and document, do not execute)
+- Requires the `kratos-tools` container (M2+ - start it with `.\kratos.ps1 up`)
 - Authenticated access noted where relevant: uploads usually require an account — record which account and session are in use (`COOKIE` below)
 - Upload surface roughly mapped by `recon-web` (forms, API docs, JS-referenced endpoints)
 

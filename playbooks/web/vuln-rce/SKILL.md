@@ -22,7 +22,7 @@ file-upload webshells (`vuln-file-upload`).
 
 - Engagement initialized (`engagement-start`); target is in `scope.txt`
 - `engagement-conventions` read — marker is `pwned-<engagement_id>` from `metadata.json`
-- Requires the `kratos-tools` container (M2 — until then: plan and document, do not execute)
+- Requires the `kratos-tools` container (M2+ - start it with `.\kratos.ps1 up`)
 - Target's input surface mapped (params, headers, cookies) — from `recon-web` / `recon-secrets-osint`
 
 ## Phases

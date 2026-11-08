@@ -27,7 +27,7 @@ host shell only launches `docker exec`.
 
 - Engagement initialized via `engagement-start` — `.pentest/engagement/<target-slug>/` exists and the engagement id `<engagement_id>` is in `metadata.json`
 - `engagement-conventions` read — artifact layout, intensity profiles, evidence rules
-- Requires the `kratos-tools` container (M2 — until then: plan and document, do not execute)
+- Requires the `kratos-tools` container (M2+ - start it with `.\kratos.ps1 up`)
 - `scope.txt` respected: only the in-scope apex domain (TARGET below) and its subdomains may be enumerated; discoveries that fall outside scope are recorded, never scanned
 - subfinder/amass find more when OSINT API keys are configured in the image; keyless runs are valid, just thinner
 

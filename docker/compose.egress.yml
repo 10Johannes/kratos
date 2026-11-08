@@ -20,6 +20,9 @@ services:
     restart: "no"
     cap_add:
       - NET_ADMIN
+    dns:
+      - 1.1.1.1
+      - 9.9.9.9
     devices:
       - /dev/net/tun:/dev/net/tun
     sysctls:
@@ -52,15 +55,24 @@ services:
     depends_on:
       vpn-gateway:
         condition: service_started
-    dns:
-      - 1.1.1.1
-      - 9.9.9.9
     cap_add:
       - NET_RAW
     volumes:
       - type: bind
         source: ../.pentest/engagement
         target: /engagements
+        bind:
+          create_host_path: true
+      - type: bind
+        source: ./dns/resolv.conf
+        target: /etc/resolv.conf
+        read_only: true
+        bind:
+          create_host_path: true
+      - type: bind
+        source: ./wordlists
+        target: /opt/wordlists
+        read_only: true
         bind:
           create_host_path: true
     command: ["sleep", "infinity"]

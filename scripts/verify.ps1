@@ -1,0 +1,197 @@
+#requires -Version 5.1
+<#
+Kratos verification harness - run after every change (the "tests after" rule).
+
+  .\scripts\verify.ps1            # full suite, SKIPs allowed
+  .\scripts\verify.ps1 -Strict    # SKIPs also fail (release gate)
+
+Checks: repo structure, playbook lint, PowerShell parse, bash syntax,
+kx scope matrix (ps1 + sh), gateway scope enforcement pair, egress health.
+Docker-dependent checks are skipped when the sandbox is not built/running.
+Exit: 0 = no failures, 1 = at least one failure.
+#>
+param([switch]$Strict)
+
+$ErrorActionPreference = "Continue"
+$Root = Split-Path -Parent $PSScriptRoot
+$pass = 0
+$fail = 0
+$skip = 0
+
+function Pass($m) { Write-Host "PASS  $m" -ForegroundColor Green; $script:pass++ }
+function Fail($m) { Write-Host "FAIL  $m" -ForegroundColor Red; $script:fail++ }
+function Skip($m) { Write-Host "SKIP  $m" -ForegroundColor Yellow; $script:skip++ }
+
+function Invoke-Docker([string[]]$dockerArgs, [int]$timeoutSec = 15) {
+    $psi = New-Object System.Diagnostics.ProcessStartInfo
+    $psi.FileName = "docker"
+    $psi.Arguments = ($dockerArgs -join " ")
+    $psi.RedirectStandardOutput = $true
+    $psi.RedirectStandardError = $true
+    $psi.UseShellExecute = $false
+    $psi.CreateNoWindow = $true
+    try { $p = [System.Diagnostics.Process]::Start($psi) }
+    catch { return [pscustomobject]@{ Timeout = $true; Code = -1; Out = ""; Err = "start failed" } }
+    if (-not $p.WaitForExit($timeoutSec * 1000)) {
+        try { $p.Kill() } catch { }
+        return [pscustomobject]@{ Timeout = $true; Code = -1; Out = ""; Err = "timeout" }
+    }
+    return [pscustomobject]@{ Timeout = $false; Code = $p.ExitCode; Out = $p.StandardOutput.ReadToEnd(); Err = $p.StandardError.ReadToEnd() }
+}
+function Test-Docker {
+    $r = Invoke-Docker @("info", "--format", "{{.ServerVersion}}") 10
+    return (-not $r.Timeout -and $r.Code -eq 0)
+}
+function Test-Image([string]$img) {
+    $r = Invoke-Docker @("image", "inspect", $img, "--format", "{{.Id}}") 10
+    return (-not $r.Timeout -and $r.Code -eq 0 -and $r.Out.Trim())
+}
+function Test-Container([string]$name) {
+    $r = Invoke-Docker @("inspect", "-f", "{{.State.Running}}", $name) 10
+    return (-not $r.Timeout -and $r.Code -eq 0 -and $r.Out.Trim() -eq "true")
+}
+function Invoke-ScriptWithTimeout([string]$path, [int]$timeoutSec) {
+    $p = Start-Process -FilePath "powershell" -ArgumentList @("-NoProfile", "-ExecutionPolicy", "Bypass", "-File", $path) -PassThru -WindowStyle Hidden
+    if (-not $p.WaitForExit($timeoutSec * 1000)) {
+        try { $p.Kill() } catch { }
+        return -1
+    }
+    return $p.ExitCode
+}
+
+Write-Host "Kratos verify - $Root" -ForegroundColor White
+Write-Host ""
+
+# ---------------------------------------------------------------- structure
+$required = @(
+    "README.md", "AGENTS.md", "CONTRIBUTING.md", "LICENSE", ".gitignore",
+    "pentest.example.json", "kratos.ps1", "scripts\kratos.ps1", "scripts\kx.ps1", "scripts\kx.sh",
+    "scripts\lint-playbooks.py", "scripts\doctor.ps1", "scripts\doctor.sh",
+    "scripts\egress-check.ps1", "scripts\egress-check.sh",
+    "scripts\check-wg-conf.ps1", "scripts\check-wg-conf.sh",
+    "scripts\install.ps1", "scripts\install.sh",
+    "scripts\build-image.ps1", "scripts\build-image.sh",
+    "docker\Dockerfile", "docker\tools.yml", "docker\compose.egress.yml", "docker\services.txt",
+    "docker\gateway\Dockerfile", "docker\gateway\entrypoint.sh", "docker\gateway\scope-sync.sh",
+    "adapters\opencode\package.json", "adapters\opencode\src\index.ts",
+    "templates\playbook-template.md"
+)
+$missing = @($required | Where-Object { -not (Test-Path (Join-Path $Root $_)) })
+if ($missing.Count -eq 0) { Pass "repo structure ($($required.Count) required files)" }
+else { Fail "missing files: $($missing -join ', ')" }
+
+# ---------------------------------------------------------------- lint
+$lint = Join-Path $Root "scripts\lint-playbooks.py"
+if ((Get-Command python -ErrorAction SilentlyContinue) -and (Test-Path $lint)) {
+    & python $lint *> $null
+    $code = $LASTEXITCODE
+    if ($code -eq 0) { Pass "playbook lint" } else { & python $lint; Fail "playbook lint (exit $code)" }
+} else { Skip "playbook lint (python missing)" }
+
+# ---------------------------------------------------------------- ps1 parse
+$parseErrors = @()
+foreach ($f in (Get-ChildItem $Root -Filter "*.ps1" -Recurse -File | Where-Object { $_.FullName -notmatch "\\node_modules\\" })) {
+    $tokens = $null; $errors = $null
+    [void][System.Management.Automation.Language.Parser]::ParseFile($f.FullName, [ref]$tokens, [ref]$errors)
+    if ($errors.Count -gt 0) { $parseErrors += "$($f.Name): $($errors[0].Message)" }
+}
+if ($parseErrors.Count -eq 0) { Pass "PowerShell parse (all .ps1)" } else { Fail ($parseErrors -join "; ") }
+
+# ---------------------------------------------------------------- bash syntax
+$bash = $null
+foreach ($cand in @("C:\Program Files\Git\bin\bash.exe", "bash")) {
+    try { $v = & $cand --version 2>$null; if ($LASTEXITCODE -eq 0 -and $v) { $bash = $cand; break } } catch { }
+}
+if ($bash) {
+    $shFiles = @(Get-ChildItem $Root -Recurse -File | Where-Object { $_.Name -eq "kratos" -or $_.Extension -eq ".sh" })
+    $bad = @()
+    foreach ($f in $shFiles) {
+        & $bash -n $f.FullName *> $null
+        if ($LASTEXITCODE -ne 0) { $bad += $f.Name }
+    }
+    if ($bad.Count -eq 0) { Pass "bash syntax ($($shFiles.Count) scripts)" } else { Fail "bash syntax: $($bad -join ', ')" }
+} else { Skip "bash syntax (bash not found)" }
+
+# ---------------------------------------------------------------- docker gates
+$dockerOk = Test-Docker
+if (-not $dockerOk) {
+    Skip "docker daemon (not running)"
+    Skip "images (docker unavailable)"
+    Skip "gateway runtime (docker unavailable)"
+    Skip "egress health (docker unavailable)"
+} else {
+    Pass "docker daemon"
+
+    $toolsImage = @("kratos-tools:core-v1", "kratos-tools:full-v1") | Where-Object { Test-Image $_ } | Select-Object -First 1
+    if ($toolsImage) { Pass "image $toolsImage" } else { Skip "tools image (build in progress / not built)" }
+    if (Test-Image "kratos-vpn-gateway:v1") { Pass "image kratos-vpn-gateway:v1" } else { Skip "gateway image (not built)" }
+
+    $gatewayUp = Test-Container "kratos-vpn-gateway"
+    $toolsUp = Test-Container "kratos-tools"
+    if ($gatewayUp) { Pass "gateway container running" } else { Skip "gateway container (not running)" }
+
+    if ($gatewayUp -and $toolsUp) {
+        $egressCode = Invoke-ScriptWithTimeout (Join-Path $Root "scripts\egress-check.ps1") 120
+        if ($egressCode -eq 0) { Pass "egress health" } elseif ($egressCode -eq -1) { Skip "egress health (timed out)" } else { Fail "egress health (run scripts\egress-check.ps1)" }
+    } else { Skip "egress health (stack not fully running)" }
+}
+
+# ---------------------------------------------------------------- kx scope matrix
+$slug = "_verify-$(Get-Random -Maximum 9999)"
+$engDir = Join-Path $Root ".pentest\engagement\$slug"
+$kx = Join-Path $Root "scripts\kx.ps1"
+$oldEng = $env:KRATOS_ENGAGEMENT
+$oldDry = $env:KRATOS_DRY_RUN
+try {
+    New-Item -ItemType Directory -Force -Path $engDir | Out-Null
+    Set-Content (Join-Path $engDir "scope.txt") -Value @("host:example.com", "cidr:203.0.113.0/24", "ip:198.51.100.7")
+    $env:KRATOS_ENGAGEMENT = $slug
+    $env:KRATOS_DRY_RUN = "1"
+
+    $cases = @(
+        @{ cmd = "nmap -Pn example.com";        expect = 0 },
+        @{ cmd = "nmap -Pn 203.0.113.55";       expect = 0 },
+        @{ cmd = "nmap -Pn 8.8.8.8";            expect = 2 },
+        @{ cmd = "curl https://evil.example/x"; expect = 2 }
+    )
+    $bad = @()
+    foreach ($c in $cases) {
+        & powershell -NoProfile -ExecutionPolicy Bypass -File $kx $c.cmd *> $null
+        if ($LASTEXITCODE -ne $c.expect) { $bad += "$($c.cmd) (got $LASTEXITCODE, want $($c.expect))" }
+    }
+    if ($bad.Count -eq 0) { Pass "kx.ps1 scope matrix (4 cases)" } else { Fail "kx.ps1 scope matrix: $($bad -join '; ')" }
+
+    if ($bash) {
+        $bad = @()
+        foreach ($c in $cases) {
+            & $bash (Join-Path $Root "scripts\kx.sh") $c.cmd *> $null
+            if ($LASTEXITCODE -ne $c.expect) { $bad += "$($c.cmd) (got $LASTEXITCODE, want $($c.expect))" }
+        }
+        if ($bad.Count -eq 0) { Pass "kx.sh scope matrix (4 cases)" } else { Fail "kx.sh scope matrix: $($bad -join '; ')" }
+    } else { Skip "kx.sh scope matrix (bash not found)" }
+
+    # ------------------------------------------------------------ gateway scope pair
+    if ($dockerOk -and (Test-Container "kratos-vpn-gateway")) {
+        [void](Invoke-Docker @("exec", "kratos-vpn-gateway", "/usr/local/bin/scope-sync.sh", "/config/engagement/$slug/scope.txt") 30)
+        $inCode = (Invoke-Docker @("exec", "kratos-vpn-gateway", "curl", "-s", "-o", "/dev/null", "-w", "%{http_code}", "--max-time", "12", "https://example.com") 30).Out.Trim()
+        $outCode = (Invoke-Docker @("exec", "kratos-vpn-gateway", "curl", "-s", "-o", "/dev/null", "-w", "%{http_code}", "--max-time", "6", "https://example.net") 30).Out.Trim()
+        if ($inCode -eq "200") { Pass "gateway: in-scope fetch (200)" } else { Fail "gateway: in-scope fetch returned '$inCode'" }
+        if ($outCode -ne "200") { Pass "gateway: out-of-scope fetch blocked ($outCode)" } else { Fail "gateway: out-of-scope fetch NOT blocked" }
+        # flush the allowlist
+        Set-Content (Join-Path $engDir "scope.txt") -Value @("# verification complete")
+        [void](Invoke-Docker @("exec", "kratos-vpn-gateway", "/usr/local/bin/scope-sync.sh", "/config/engagement/$slug/scope.txt") 30)
+    } else { Skip "gateway scope enforcement (gateway not running)" }
+}
+finally {
+    $env:KRATOS_ENGAGEMENT = $oldEng
+    $env:KRATOS_DRY_RUN = $oldDry
+    Remove-Item -Recurse -Force $engDir -ErrorAction SilentlyContinue
+}
+
+# ---------------------------------------------------------------- summary
+Write-Host ""
+Write-Host "$pass passed, $fail failed, $skip skipped"
+if ($fail -gt 0) { Write-Host "VERIFY FAILED" -ForegroundColor Red; exit 1 }
+if ($Strict -and $skip -gt 0) { Write-Host "VERIFY INCOMPLETE (strict: skips are failures)" -ForegroundColor Yellow; exit 1 }
+Write-Host "VERIFY OK"
+exit 0

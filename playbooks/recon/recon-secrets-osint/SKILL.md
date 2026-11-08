@@ -22,7 +22,7 @@ endpoints (web playbooks), credential reuse (`cred-bruteforce` / `ad-*`, M5).
 - Engagement initialized (`engagement-start`)
 - `recon-web` ran — `/workspace/logs/recon-web/js-inventory.txt` exists
 - `engagement-conventions` read
-- Requires the `kratos-tools` container (M2 — until then: plan and document, do not execute)
+- Requires the `kratos-tools` container (M2+ - start it with `.\kratos.ps1 up`)
 
 ## Phases
 
