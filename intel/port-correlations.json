@@ -1,0 +1,34 @@
+{
+  "_meta": {
+    "name": "Kratos port correlations",
+    "description": "Original port to service to likely-vector mapping used for triage after recon-network.",
+    "updated": "2026-11-08"
+  },
+  "ports": [
+    { "port": 21, "service": "ftp", "checks": ["anonymous login", "cleartext creds", "write access"], "playbook": "net-protocol-attacks" },
+    { "port": 22, "service": "ssh", "checks": ["banner", "auth methods", "weak keys"], "playbook": "ssh-operations" },
+    { "port": 25, "service": "smtp", "checks": ["starttls", "vrfy leak", "open relay (no send)"], "playbook": "net-protocol-attacks" },
+    { "port": 53, "service": "dns", "checks": ["axfr", "recursion", "version bind"], "playbook": "net-protocol-attacks" },
+    { "port": 80, "service": "http", "checks": ["redirect to https", "default page", "waf"], "playbook": "recon-web" },
+    { "port": 88, "service": "kerberos", "checks": ["realm", "asrep users"], "playbook": "ad-kerberos" },
+    { "port": 110, "service": "pop3", "checks": ["starttls", "auth methods"], "playbook": "net-protocol-attacks" },
+    { "port": 139, "service": "netbios", "checks": ["null session", "signing"], "playbook": "net-protocol-attacks" },
+    { "port": 389, "service": "ldap", "checks": ["anonymous bind", "rootdse"], "playbook": "ad-recon-enum" },
+    { "port": 443, "service": "https", "checks": ["tls config", "waf", "tech"], "playbook": "recon-web" },
+    { "port": 445, "service": "smb", "checks": ["signing", "null session", "shares listing"], "playbook": "net-protocol-attacks" },
+    { "port": 636, "service": "ldaps", "checks": ["cert", "anonymous bind"], "playbook": "ad-recon-enum" },
+    { "port": 1433, "service": "mssql", "checks": ["auth", "xp_cmdshell (check)"], "playbook": "net-protocol-attacks" },
+    { "port": 2379, "service": "etcd", "checks": ["anonymous read"], "playbook": "cloud-kubernetes" },
+    { "port": 3306, "service": "mysql", "checks": ["anonymous", "exposed bind"], "playbook": "net-protocol-attacks" },
+    { "port": 3389, "service": "rdp", "checks": ["nla", "ntlm info", "encryption"], "playbook": "net-protocol-attacks" },
+    { "port": 5432, "service": "postgres", "checks": ["trust auth", "exposed bind"], "playbook": "net-protocol-attacks" },
+    { "port": 5900, "service": "vnc", "checks": ["no-auth", "weak password"], "playbook": "cred-bruteforce" },
+    { "port": 5985, "service": "winrm", "checks": ["auth methods", "exposure"], "playbook": "ad-netexec" },
+    { "port": 6379, "service": "redis", "checks": ["no-auth", "protected mode"], "playbook": "net-protocol-attacks" },
+    { "port": 8080, "service": "http-alt", "checks": ["admin consoles", "default creds banner"], "playbook": "recon-web" },
+    { "port": 8443, "service": "https-alt", "checks": ["admin consoles", "cert"], "playbook": "recon-web" },
+    { "port": 9200, "service": "elasticsearch", "checks": ["anonymous", "indices listing"], "playbook": "net-protocol-attacks" },
+    { "port": 10250, "service": "kubelet", "checks": ["anonymous /pods", "exec exposure (check)"], "playbook": "cloud-kubernetes" },
+    { "port": 27017, "service": "mongodb", "checks": ["no-auth", "exposed bind"], "playbook": "net-protocol-attacks" }
+  ]
+}

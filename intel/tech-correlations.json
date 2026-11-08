@@ -1,0 +1,25 @@
+{
+  "_meta": {
+    "name": "Kratos technology correlations",
+    "description": "Original technology to likely-issue mapping used for triage after recon-web.",
+    "updated": "2026-11-08"
+  },
+  "technologies": [
+    { "tech": "wordpress", "signals": ["wp-content", "wp-json"], "checks": ["xmlrpc", "user enum", "plugin versions"], "playbook": "tech-wordpress (M6)" },
+    { "tech": "drupal", "signals": ["/CHANGELOG.txt", "sites/default"], "checks": ["version disclosure", "known CVE (check)"], "playbook": "recon-web" },
+    { "tech": "laravel", "signals": ["laravel_session", "XSRF-TOKEN"], "checks": ["debug mode", ".env exposure (verify)"], "playbook": "recon-secrets-osint" },
+    { "tech": "django", "signals": ["csrftoken", "admin/"], "checks": ["debug traceback", "admin exposure"], "playbook": "recon-web" },
+    { "tech": "spring", "signals": ["Whitelabel Error Page"], "checks": ["actuator endpoints", "heapdump"], "playbook": "recon-secrets-osint" },
+    { "tech": "express", "signals": ["X-Powered-By: Express"], "checks": ["error stack traces", "prototype pollution"], "playbook": "vuln-ssti" },
+    { "tech": "nextjs", "signals": ["_next/static", "__NEXT_DATA__"], "checks": ["build manifest", "API routes"], "playbook": "recon-secrets-osint" },
+    { "tech": "graphql", "signals": ["/graphql", "introspection"], "checks": ["introspection", "field authz", "batching"], "playbook": "vuln-graphql-websocket" },
+    { "tech": "jwt", "signals": ["Authorization: Bearer", "eyJ"], "checks": ["alg none", "weak secret", "kid/jku"], "playbook": "vuln-auth-session" },
+    { "tech": "cpanel", "signals": ["cgi-sys/defaultwebpage", "whm"], "checks": ["default vhost", "catch-all behavior"], "playbook": "recon-web" },
+    { "tech": "tomcat", "signals": ["/manager/html", "Coyote"], "checks": ["manager exposure", "default creds banner"], "playbook": "recon-web" },
+    { "tech": "jenkins", "signals": ["X-Jenkins"], "checks": ["anonymous read", "script console (check)"], "playbook": "cloud-cicd" },
+    { "tech": "kubernetes-dashboard", "signals": ["/api/v1/namespaces"], "checks": ["anonymous auth", "skip-login"], "playbook": "cloud-kubernetes" },
+    { "tech": "aws-s3", "signals": ["NoSuchBucket", "x-amz-request-id"], "checks": ["public listing", "bucket takeover"], "playbook": "cloud-aws" },
+    { "tech": "cloudflare", "signals": ["cf-ray", "server: cloudflare"], "checks": ["origin discovery", "waf rules"], "playbook": "waf-bypass" },
+    { "tech": "sucuri", "signals": ["x-sucuri-id", "Sucuri/Cloudproxy"], "checks": ["rate limits", "origin exposure"], "playbook": "waf-bypass" }
+  ]
+}

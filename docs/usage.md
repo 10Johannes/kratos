@@ -1,0 +1,134 @@
+# Kratos — Usage Reference
+
+Day-to-day reference for the toolkit. For hands-on walkthroughs see the
+per-harness tutorials; for the plan and milestone status see the tracker.
+
+---
+
+## 1. One-liner
+
+```powershell
+.\kratos.ps1            # setup + build (first run) + start + health check + plugin install
+```
+
+Linux/macOS: `./kratos`.
+
+Re-runs are idempotent. First run builds the Kali sandbox (long) and starts the
+fail-closed WireGuard gateway.
+
+## 2. CLI
+
+| Command | Purpose |
+|---|---|
+| `.\kratos.ps1` / `up` | start the stack (builds if missing) and verify |
+| `.\kratos.ps1 down` | stop the stack |
+| `.\kratos.ps1 status` | docker · images · containers · egress conf · playbooks · plugin · engagements |
+| `.\kratos.ps1 doctor` | full environment check |
+| `.\kratos.ps1 build [-Profile full]` | build images |
+| `.\kratos.ps1 install` | register the OpenCode plugin + agents |
+| `.\kratos.ps1 engagement <host-or-cidr>` | scaffold an engagement directory |
+| `.\kratos.ps1 shell` | shell inside `kratos-tools` |
+| `.\kratos.ps1 logs [gateway|tools]` | container logs |
+
+Flags: `-SkipBuild`, `-NoInstall`, `-RequireEgress`, `-Profile core|full`.
+
+## 3. Configuration (`pentest.json`)
+
+```jsonc
+{
+  "image_profile": "core",
+  "require_authorization": false,
+  "scope_enforcement": "strict",      // strict | off
+  "intensity": "balanced",            // stealth | balanced | aggressive
+  "aggression_guard": { "enabled": true, "max_rate": null },
+  "egress": {
+    "enforce": true,
+    "profile": "wireguard",           // wireguard | protonvpn | proxychains | direct
+    "conf": "docker/secrets/wg0.conf",
+    "expected_ip": null               // optional: alert on egress IP change
+  }
+}
+```
+
+`aggression_guard` injects/clamps rate and concurrency flags (ffuf, feroxbuster,
+nuclei, masscan, hydra) per intensity, so one command cannot exceed the agreed
+traffic profile.
+
+## 4. Engagements & artifacts
+
+```
+.pentest/engagement/<slug>/
+├── metadata.json      # engagement_id, scope, intensity, egress IP
+├── scope.txt          # host:/ip:/cidr: entries, !exclusions
+├── findings.md        # running findings log
+├── evidence/          # per-finding request/response + tool logs + README
+├── logs/              # raw tool output per playbook; logs/jobs/ for async
+└── report/            # generated Markdown reports
+```
+
+Inside the sandbox the engagement is mounted at `/workspace`
+(`/engagements/<slug>` under the hood).
+
+## 5. Execution entry point (`kx`)
+
+All target-touching commands go through the wrapper:
+
+```powershell
+.\scripts\kx.ps1 'nmap -Pn -sV in-scope-host'
+```
+
+It: validates targets against `scope.txt` (strict mode), applies the SOCKS
+adaptation when the egress profile is proxychains, applies the aggression guard,
+checks tunnel health (exit 3 when unhealthy), syncs the gateway allowlist, and
+runs the command inside `kratos-tools`.
+
+Diagnostics: `-DryRun` (or `KRATOS_DRY_RUN=1`) shows the final command without
+executing. `KRATOS_EGRESS_OFFLINE=1` is a lab-only override.
+
+## 6. Playbook domains
+
+`_meta` (start/conventions) · `recon` · `web` (19) · `network` (5) · `ad` (8) ·
+`cloud` (4) · `creds` · `c2-evasion` · `phishing` · `post-exploit` ·
+`report` — 48 playbooks today, 8 more in M6 (c2/evasion + phishing).
+
+Every playbook lists preconditions, phases, expected output, evidence rules,
+PoC policy, escalation gates, and references.
+
+## 7. Harnesses
+
+| Harness | Install | Invoke |
+|---|---|---|
+| OpenCode | `.\kratos.ps1 install` (plugin registers skills at load) | `/pentest-scan`, `/pentest-recon`, `/pentest-report` |
+| Cline | `.\scripts\sync-playbooks.ps1 -Target <workspace>` | `/` menu or natural language; enable Skills in settings |
+| Freebuff | same sync | natural language; reads `AGENTS.md` + `.agents/skills` |
+
+## 8. Reports
+
+`pentest_report` (OpenCode) or the `report-generation` playbook assembles
+Markdown: executive summary, findings with CVSS + PoC evidence, evidence index,
+coverage gaps. Reports stay inside `.pentest/` (gitignored).
+
+## 9. Verification & maintenance
+
+```powershell
+.\scripts\verify.ps1          # full harness (lint, syntax, kx matrices, guard, egress, gateway scope pair)
+.\scripts\egress-check.ps1    # tunnel health + baseline IP
+.\scripts\check-wg-conf.ps1   # validate a WireGuard config without printing keys
+.\scripts\coverage-report.ps1 # coverage.md (ATT&CK/WSTG index)
+.\scripts\fetch-wordlists.ps1 # refresh curated wordlists
+```
+
+The harness prints PASS/FAIL/SKIP and exits non-zero on failures; Docker-busy
+moments yield SKIPs (retry later), never hidden failures.
+
+## 10. Safety model
+
+- Egress is tunnel-only with a fail-closed kill-switch; out-of-scope
+  destinations are unreachable at the network layer.
+- Scope enforcement is literal host/IP/CIDR matching; the gateway allowlist is
+  the backstop.
+- PoC-first: marker payloads only; escalation gates require explicit operator
+  instruction.
+- No DoS tooling. Aggression guard enforces traffic ceilings.
+- `certipy`/`kiterunner` land with the next image rebuild; `bloodhound-python`,
+  `awscli`, `ldapsearch`, `nc` are in the current manifest.
