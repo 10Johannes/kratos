@@ -24,6 +24,26 @@ if ($Project) {
 $agentTarget = Join-Path $target "agent"
 New-Item -ItemType Directory -Force -Path $agentTarget | Out-Null
 
+# plugin dependencies: a fresh copy/clone has no node_modules, and the local
+# plugin cannot load @opencode/plugin without it
+$pluginDir = Join-Path $Root "adapters\opencode"
+if (-not (Test-Path (Join-Path $pluginDir "node_modules\@opencode\plugin"))) {
+    if (Get-Command npm -ErrorAction SilentlyContinue) {
+        Write-Host "  ..    installing plugin dependencies (npm install)"
+        Push-Location $pluginDir
+        try { npm install --no-audit --no-fund | Out-Host } finally { Pop-Location }
+        if (-not (Test-Path (Join-Path $pluginDir "node_modules\@opencode\plugin"))) {
+            Write-Host "FAIL  plugin dependencies missing - run: cd adapters\opencode; npm install" -ForegroundColor Red
+            exit 1
+        }
+        Write-Host "PASS  plugin dependencies installed"
+    } else {
+        Write-Host "WARN  npm not found - run 'npm install' in adapters\opencode before starting OpenCode" -ForegroundColor Yellow
+    }
+} else {
+    Write-Host "PASS  plugin dependencies present"
+}
+
 # agents: substitute the toolkit root placeholder
 Get-ChildItem (Join-Path $Root "adapters\opencode\agent\*.md") | ForEach-Object {
     $text = Get-Content $_.FullName -Raw

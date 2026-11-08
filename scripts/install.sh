@@ -13,6 +13,24 @@ else
 fi
 
 mkdir -p "$TARGET/agent"
+
+# plugin dependencies: a fresh copy/clone has no node_modules
+PLUGIN_DIR="$ROOT/adapters/opencode"
+if [[ ! -d "$PLUGIN_DIR/node_modules/@opencode/plugin" ]]; then
+  if command -v npm >/dev/null 2>&1; then
+    echo "  ..    installing plugin dependencies (npm install)"
+    ( cd "$PLUGIN_DIR" && npm install --no-audit --no-fund )
+    if [[ ! -d "$PLUGIN_DIR/node_modules/@opencode/plugin" ]]; then
+      echo "FAIL  plugin dependencies missing - run: cd adapters/opencode; npm install"
+      exit 1
+    fi
+    echo "PASS  plugin dependencies installed"
+  else
+    echo "WARN  npm not found - run 'npm install' in adapters/opencode before starting OpenCode"
+  fi
+else
+  echo "PASS  plugin dependencies present"
+fi
 for f in "$ROOT"/adapters/opencode/agent/*.md; do
   sed "s#__KRATOS_ROOT__#$ROOT#g" "$f" > "$TARGET/agent/$(basename "$f")"
 done
