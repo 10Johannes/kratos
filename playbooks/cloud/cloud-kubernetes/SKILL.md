@@ -1,0 +1,99 @@
+---
+name: cloud-kubernetes
+description: "Assess Kubernetes clusters: API discovery, anonymous-auth checks, kubelet and etcd exposure, dashboard reachability, and read-only enumeration with an approved token. Pod creation and exec are gated. Triggers: 'kubernetes', 'k8s', 'kubelet', 'etcd', 'kube-apiserver', 'dashboard', 'service account token', 'rbac', 'cloud-kubernetes'."
+attack: [T1610]
+risk: high
+intensity: [stealth, balanced, aggressive]
+---
+
+# Kubernetes Assessment
+
+Maps the cluster control plane and its exposure. Everything is read-only:
+discovery endpoints, anonymous auth checks, and listing with an approved token.
+Workload creation/execution is gated.
+
+## Preconditions
+
+- Engagement initialized; cluster endpoints in `scope.txt`
+- `engagement-conventions` read
+- Operator-provided token (or confirmation that anonymous probing is in scope)
+- `kratos-tools` sandbox up
+
+## Phases
+
+### Phase 1 — API discovery (no auth)
+
+```bash
+# host level: one PowerShell-safe line
+docker exec kratos-tools bash -lc 'curl -sk https://API:6443/version | tee /workspace/logs/cloud-kubernetes/version.json; curl -sk https://API:6443/api | head -c 800 > /workspace/logs/cloud-kubernetes/api.json'
+```
+
+Record version and whether `/api`, `/apis` are reachable without auth.
+
+### Phase 2 — Anonymous authorization check
+
+```bash
+docker exec kratos-tools bash -lc 'curl -sk -o /dev/null -w "namespaces=%{http_code}\n" https://API:6443/api/v1/namespaces; curl -sk -o /dev/null -w "pods=%{http_code}\n" https://API:6443/api/v1/pods'
+```
+
+401/403 = anonymous denied (expected). 200 = anonymous access (critical finding).
+
+### Phase 3 — Kubelet and etcd exposure
+
+```bash
+docker exec kratos-tools bash -lc 'for p in 10250 10255 2379 2380 8080; do echo -n "$p "; curl -sk -o /dev/null -w "%{http_code}\n" --max-time 5 "https://NODE:$p/"; done | tee /workspace/logs/cloud-kubernetes/component-probe.txt'
+```
+
+10250 read-only endpoints (`/pods`, `/healthz`) are the safe checks; 2379
+without auth is a critical exposure. Do not write keys.
+
+### Phase 4 — Token-based enumeration (approved)
+
+```bash
+docker exec kratos-tools bash -lc 'curl -sk -H "Authorization: Bearer TOKEN" https://API:6443/api/v1/namespaces | jq ".items[].metadata.name" | head -20 > /workspace/logs/cloud-kubernetes/namespaces.txt'
+```
+
+List namespaces, pods, serviceaccounts (names only). Secret listing is gated.
+
+### Phase 5 — Dashboard and ingress exposure
+
+- Check `/dashboard` on ingress hosts discovered by `recon-web`
+- Note unauthenticated dashboards and default service accounts
+
+## Expected output
+
+- Version + anonymous-auth verdict
+- Component exposure table (kubelet/etcd/dashboard)
+- Namespace/RBAC sample with the approved token
+
+## Evidence
+
+`evidence/cloud-kubernetes-<cluster>/`: probe outputs, auth verdicts, and README.
+
+## PoC
+
+**Exposure + listing only:**
+
+- `/version`, anonymous statuses, component probe codes, namespace listing
+- No pod creation, no exec, no secret reads
+
+Demonstrate, document, stop.
+
+## Escalation gate
+
+| Capability reached | Route | Requires |
+|---|---|---|
+| Reading secrets / service-account tokens | operator decision | explicit operator instruction |
+| Creating pods / exec into workloads | **refused by default** | explicit operator instruction + lab or contracted scope |
+| etcd key writes | **refused** | never |
+
+## Next phase
+
+- → `cloud-cicd` when deployment pipelines are in scope
+- → `report-generation`
+
+## References
+
+- Kubernetes API reference: https://kubernetes.io/docs/reference/kubernetes-api/
+- kubelet authentication: https://kubernetes.io/docs/reference/access-authn-authz/kubelet-authn-authz/
+- red-book Cloud & CI/CD (further reading, not copied): https://red.infiltr8.io/redbook/cloud-cicd-pentesting/kubernetes/

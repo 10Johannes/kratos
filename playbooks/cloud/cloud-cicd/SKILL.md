@@ -1,0 +1,100 @@
+---
+name: cloud-cicd
+description: "Audit CI/CD pipelines and repositories: org/repo discovery, secret metadata, risky workflow patterns (pull_request_target, script injection, unpinned actions), self-hosted runner exposure, and artifact/registry surfaces. Static analysis only. Triggers: 'cicd', 'ci/cd', 'github actions', 'gitlab ci', 'workflow', 'runner', 'secrets', 'supply chain', 'pull_request_target', 'cloud-cicd'."
+attack: [T1195]
+risk: high
+intensity: [stealth, balanced, aggressive]
+---
+
+# CI/CD & Supply Chain Assessment
+
+Static review of pipelines that can build, sign, or deploy. Findings are risky
+patterns with concrete impact; modifying workflows or triggering runs is
+refused.
+
+## Preconditions
+
+- Engagement initialized; org/repos in `scope.txt`
+- `engagement-conventions` read
+- Operator token (for private repos) or confirmation that public repos are in scope
+- `kratos-tools` sandbox up
+
+## Phases
+
+### Phase 1 — Surface discovery
+
+```bash
+# host level: one PowerShell-safe line (GitHub example; TOKEN from the vault)
+docker exec kratos-tools bash -lc 'curl -s -H "Authorization: Bearer TOKEN" "https://api.github.com/orgs/ORG/repos?per_page=50" | jq -r ".[] | .full_name" | tee /workspace/logs/cloud-cicd/repos.txt'
+```
+
+Note which repos deploy to production, hold infrastructure credentials, or
+publish packages.
+
+### Phase 2 — Secret metadata (names only)
+
+```bash
+docker exec kratos-tools bash -lc 'curl -s -H "Authorization: Bearer TOKEN" "https://api.github.com/repos/ORG/REPO/actions/secrets" | jq -r ".secrets[].name" | tee /workspace/logs/cloud-cicd/secret-names.txt'
+```
+
+Names reveal what the pipeline trusts (cloud keys, registry tokens, signing
+keys). Values are never readable through this API; do not attempt.
+
+### Phase 3 — Workflow pattern review (static)
+
+Fetch workflow files (public or with token) and flag:
+
+| Pattern | Risk |
+|---|---|
+| `pull_request_target` + checkout of PR head | code execution with repo secrets |
+| `${{ github.event.* }}` interpolated into `run:` | script injection from issue/PR titles |
+| Unpinned third-party actions (`@main`, `@v1`) | supply-chain takeover |
+| `workflow_run` chaining | privilege escalation between workflows |
+| Self-hosted runners on public repos | untrusted code on trusted hosts |
+| Secrets in `env:` at workflow level | over-exposure to every step |
+
+```bash
+docker exec kratos-tools bash -lc 'curl -s -H "Authorization: Bearer TOKEN" "https://api.github.com/repos/ORG/REPO/contents/.github/workflows" | jq -r ".[].name" > /workspace/logs/cloud-cicd/workflows.txt'
+```
+
+### Phase 4 — Runner and artifact exposure
+
+- Self-hosted runner labels visible in workflow files
+- Public artifact/package registries scoped to the org
+- Container registry pull permissions
+
+### Phase 5 — Report the chain
+
+For each risky workflow: trigger condition → what an attacker controls → what
+secrets/runners they reach. That narrative is the finding.
+
+## Expected output
+
+- Repo and workflow inventory
+- Secret-name list (names only)
+- Risky-pattern table with impact narrative
+- Runner/registry exposure notes
+
+## Evidence
+
+`evidence/cloud-cicd-<org>/`: repo list, workflow excerpts, pattern table, and
+README. No secret values, no workflow modifications.
+
+## Escalation gate
+
+| Capability reached | Route | Requires |
+|---|---|---|
+| Triggering a workflow run | **refused** | never |
+| Modifying workflows / adding runners | **refused** | never |
+| Using a leaked token found elsewhere | `report-generation` as finding | explicit operator instruction |
+
+## Next phase
+
+- → `report-generation`
+- → `cloud-aws` / `cloud-kubernetes` when the pipeline deploys there
+
+## References
+
+- GitHub Actions security hardening: https://docs.github.com/actions/security-guides
+- GitLab CI security: https://docs.gitlab.com/ee/ci/
+- red-book Cloud & CI/CD (further reading, not copied): https://red.infiltr8.io/redbook/cloud-cicd-pentesting/
