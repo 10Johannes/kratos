@@ -14,7 +14,7 @@
  */
 import { Plugin, Skill } from "@opencode/plugin"
 import { spawn } from "node:child_process"
-import { closeSync, existsSync, openSync, readdirSync } from "node:fs"
+import { existsSync, readdirSync } from "node:fs"
 import { mkdir, readFile, readdir, writeFile } from "node:fs/promises"
 import path from "node:path"
 
@@ -316,17 +316,18 @@ export default Plugin.define({
           await mkdir(jobsDir, { recursive: true })
           const stamp = new Date().toISOString().replace(/[:.]/g, "-")
           const logPath = path.join(jobsDir, `job-${stamp}.log`)
-          const fd = openSync(logPath, "a")
-          const { bin, args } = kxArgs(String(input.command))
+          const logName = path.basename(logPath)
+          // Redirect inside the container so the log lands on the mounted volume.
+          // This avoids relying on inherited host fds (unreliable with detached
+          // spawns under Bun/Windows) and works identically on Linux.
+          const wrapped = `{ ${String(input.command)}; } >> /workspace/logs/jobs/${logName} 2>&1`
+          const { bin, args } = kxArgs(wrapped)
           const child = spawn(bin, args, {
             cwd: TK_ROOT,
             env: { ...process.env, KRATOS_ENGAGEMENT: slug },
             detached: true,
             windowsHide: true,
-            stdio: ["ignore", fd, fd],
-          })
-          child.on("exit", () => {
-            try { closeSync(fd) } catch {}
+            stdio: "ignore",
           })
           child.unref()
           return text(`job started: ${path.basename(logPath)}\nlog: ${logPath}\npoll: pentest_job { action: "tail", log: "${path.basename(logPath)}" }`)
@@ -362,6 +363,7 @@ export default Plugin.define({
           if (!existsSync(file)) return text(`no such job log: ${name}`)
           const n = Math.min(Math.max(Number(input.lines ?? 60), 1), 500)
           const content = await readFile(file, "utf8")
+          if (content.trim() === "") return text("(job produced no output yet)")
           const lines = content.split(/\r?\n/)
           return text(lines.slice(-n).join("\n"))
         },
