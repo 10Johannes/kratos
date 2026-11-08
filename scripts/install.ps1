@@ -1,0 +1,74 @@
+#requires -Version 5.1
+<#
+Install the Kratos OpenCode plugin.
+
+  .\scripts\install.ps1            # global: %USERPROFILE%\.config\opencode
+  .\scripts\install.ps1 -Project   # project: <toolkit>\.opencode
+
+What it does:
+  - copies the pentest agents (with the toolkit path substituted)
+  - registers <toolkit>/adapters/opencode in opencode.json plugins (with backup)
+  - creates pentest.json from the example if missing
+#>
+param([switch]$Project)
+
+$ErrorActionPreference = "Stop"
+$Root = Split-Path -Parent $PSScriptRoot
+
+if ($Project) {
+    $target = Join-Path $Root ".opencode"
+} else {
+    $target = Join-Path $env:USERPROFILE ".config\opencode"
+}
+
+$agentTarget = Join-Path $target "agent"
+New-Item -ItemType Directory -Force -Path $agentTarget | Out-Null
+
+# agents: substitute the toolkit root placeholder
+Get-ChildItem (Join-Path $Root "adapters\opencode\agent\*.md") | ForEach-Object {
+    $text = Get-Content $_.FullName -Raw
+    $text = $text.Replace('__KRATOS_ROOT__', $Root)
+    [IO.File]::WriteAllText((Join-Path $agentTarget $_.Name), $text, (New-Object System.Text.UTF8Encoding($false)))
+}
+Write-Host "PASS  agents -> $agentTarget"
+
+# config registration
+$cfgPath = Join-Path $target "opencode.json"
+$pluginPath = (Join-Path $Root "adapters\opencode") -replace '\\', '/'
+
+if (Test-Path $cfgPath) {
+    $backup = "$cfgPath.bak.$(Get-Date -Format yyyyMMddHHmmss)"
+    Copy-Item $cfgPath $backup
+    Write-Host "PASS  backup -> $backup"
+    try {
+        $cfg = Get-Content $cfgPath -Raw | ConvertFrom-Json
+    } catch {
+        Write-Host "FAIL  existing $cfgPath is not plain JSON (JSONC comments?) - add this manually:" -ForegroundColor Red
+        Write-Host "        \"plugins\": [\"$pluginPath\"]" -ForegroundColor Yellow
+        exit 1
+    }
+} else {
+    $cfg = [pscustomobject]@{}
+}
+
+$plugins = @()
+if ($cfg.PSObject.Properties.Name -contains "plugins") { $plugins = @($cfg.plugins) }
+if ($plugins -notcontains $pluginPath) { $plugins += $pluginPath }
+$cfg | Add-Member -NotePropertyName plugins -NotePropertyValue $plugins -Force
+$cfg | ConvertTo-Json -Depth 20 | Set-Content $cfgPath -Encoding UTF8
+Write-Host "PASS  plugin registered -> $cfgPath"
+
+# engagement config
+$cfgEng = Join-Path $Root "pentest.json"
+if (-not (Test-Path $cfgEng)) {
+    Copy-Item (Join-Path $Root "pentest.example.json") $cfgEng
+    Write-Host "PASS  pentest.json created from example (edit egress.conf if needed)"
+} else {
+    Write-Host "SKIP  pentest.json already exists"
+}
+
+Write-Host ""
+Write-Host "Next steps:"
+Write-Host "  1. docker compose -f docker/compose.egress.yml up -d   (after images are built)"
+Write-Host "  2. .\scripts\egress-check.ps1                           (expect EGRESS HEALTHY)"
+Write-Host "  3. Start OpenCode and run /pentest-scan"

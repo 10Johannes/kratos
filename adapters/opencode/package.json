@@ -1,0 +1,13 @@
+{
+  "name": "kratos-opencode",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "Kratos pentest toolkit - OpenCode V2 plugin (scope-checked sandbox execution, egress health, engagement reporting)",
+  "exports": {
+    ".": "./src/index.ts"
+  },
+  "dependencies": {
+    "@opencode/plugin": "2.2.6"
+  }
+}
