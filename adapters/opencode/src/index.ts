@@ -394,7 +394,6 @@ export default Plugin.define({
             return text(`added: ${line} -> ${file}`)
           }
           const { bin, args } = kxArgs(`nmap -Pn ${String(input.value)}`)
-          const slug = requireSlug()
           const r = await runProcess(bin, args, 60_000, { KRATOS_DRY_RUN: "1", KRATOS_ENGAGEMENT: slug })
           return text(`check exit=${r.code}\n${[r.stdout, r.stderr].filter(Boolean).join("\n").trim()}`)
         },
