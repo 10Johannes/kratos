@@ -77,11 +77,11 @@ if (Get-Command opencode -ErrorAction SilentlyContinue) { Pass "OpenCode CLI fou
 elseif (Test-Path (Join-Path $env:USERPROFILE ".config\opencode")) { Pass "OpenCode config dir found (~\.config\opencode)" }
 else { Warn "OpenCode not detected (adapter install comes in M3)" }
 
-if ((Test-Path (Join-Path $Root ".cline")) -or (Test-Path (Join-Path $Root ".clinerules"))) { Pass "Cline workspace config found" }
-else { Warn "Cline workspace config not present (adapter install comes in M4)" }
+if ((Test-Path (Join-Path $Root ".cline")) -or (Test-Path (Join-Path $Root ".clinerules")) -or (Test-Path (Join-Path $env:USERPROFILE ".cline")) -or @(Get-ChildItem (Join-Path $env:USERPROFILE ".vscode\extensions") -Directory -ErrorAction SilentlyContinue | Where-Object { $_.Name -match "saoudrizwan\.claude-dev" }).Count -gt 0) { Pass "Cline detected" }
+else { Warn "Cline not detected (M4 adapter ready: scripts\sync-playbooks.ps1)" }
 
-if (Get-Command freebuff -ErrorAction SilentlyContinue) { Pass "Freebuff CLI found" }
-else { Warn "Freebuff not detected (adapter install comes in M4)" }
+if ((Get-Command freebuff -ErrorAction SilentlyContinue) -or (Test-Path (Join-Path $env:USERPROFILE ".agents")) -or @(Get-ChildItem (Join-Path $env:LOCALAPPDATA "Programs") -Directory -ErrorAction SilentlyContinue | Where-Object { $_.Name -match "freebuff" }).Count -gt 0) { Pass "Freebuff detected" }
+else { Warn "Freebuff not detected (M4 adapter ready: scripts\sync-playbooks.ps1)" }
 
 Write-Host "`n$($failures) failure(s), $($warnings) warning(s)"
 if ($failures -gt 0) { Write-Host "NOT READY"; exit 1 }

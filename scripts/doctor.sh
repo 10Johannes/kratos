@@ -56,8 +56,8 @@ fi
 
 # harness detection
 [[ -d "${XDG_CONFIG_HOME:-$HOME/.config}/opencode" ]] && pass "OpenCode config dir found" || warn "OpenCode not detected (adapter install is scripts/install.sh)"
-[[ -d "$ROOT/.cline" || -d "$ROOT/.clinerules" ]] && pass "Cline workspace config found" || warn "Cline workspace config not present (M4)"
-command -v freebuff >/dev/null 2>&1 && pass "Freebuff CLI found" || warn "Freebuff not detected (M4)"
+[[ -d "$ROOT/.cline" || -d "$ROOT/.clinerules" || -d "$HOME/.cline" ]] && pass "Cline detected" || warn "Cline not detected (adapter: scripts/sync-playbooks.sh)"
+command -v freebuff >/dev/null 2>&1 && pass "Freebuff CLI found" || warn "Freebuff not detected (adapter: scripts/sync-playbooks.sh)"
 
 echo
 echo "$fail failure(s), $warn warning(s)"

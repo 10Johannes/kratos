@@ -1,0 +1,96 @@
+#!/usr/bin/env bash
+# Sync the Kratos playbook library into a Cline and/or Freebuff workspace.
+#   ./scripts/sync-playbooks.sh <target-dir> [all|cline|freebuff] [--force]
+set -uo pipefail
+
+ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
+TARGET="${1:-.}"
+HARNESS="${2:-all}"
+FORCE=0; [[ "${3:-}" == "--force" ]] && FORCE=1
+
+mkdir -p "$TARGET"
+TARGET="$(cd "$TARGET" && pwd)"
+
+DESTS=()
+[[ "$HARNESS" == "all" || "$HARNESS" == "cline" ]] && DESTS+=("$TARGET/.cline/skills")
+[[ "$HARNESS" == "all" || "$HARNESS" == "freebuff" ]] && DESTS+=("$TARGET/.agents/skills")
+for d in "${DESTS[@]}"; do mkdir -p "$d"; done
+
+count=0
+for domain in "$ROOT"/playbooks/*/; do
+  for pb in "$domain"*/; do
+    [[ -f "${pb}SKILL.md" ]] || continue
+    name="$(basename "$pb")"
+    for destRoot in "${DESTS[@]}"; do
+      mkdir -p "$destRoot/$name"
+      cp -f "${pb}SKILL.md" "$destRoot/$name/SKILL.md"
+      [[ -d "${pb}docs" ]] && cp -Rf "${pb}docs" "$destRoot/$name/"
+    done
+    count=$((count + 1))
+  done
+done
+echo "PASS  synced $count playbooks to ${#DESTS[@]} skills director(y/ies)"
+
+if [[ "$HARNESS" == "all" || "$HARNESS" == "cline" ]]; then
+  mkdir -p "$TARGET/.clinerules"
+  RULES="$TARGET/.clinerules/pentest.md"
+  if [[ $FORCE -eq 1 || ! -f "$RULES" ]]; then
+    cat > "$RULES" <<EOF
+# Kratos pentest rules (always on)
+
+Playbooks: $ROOT/playbooks (skills synced into .cline/skills/).
+
+1. Read playbooks/_meta/engagement-start/SKILL.md and engagement-conventions/SKILL.md before any phase.
+2. Follow playbooks/<domain>/<name>/SKILL.md phases in order.
+3. EVERY target-touching command goes through: $ROOT/scripts/kx.sh "<command>" (enforces scope + egress, runs in kratos-tools). Never run tools on the host.
+4. Only targets in the engagement scope; PoC-first markers only; escalation gates need explicit operator instruction.
+5. Evidence under .pentest/engagement/<slug>/evidence/; findings in findings.md.
+6. Check egress before active phases: $ROOT/scripts/egress-check.sh. If unhealthy, stop.
+7. Authorized engagements only.
+
+Note: Cline Skills is experimental - enable Settings -> Features -> Enable Skills.
+EOF
+    echo "PASS  Cline rules -> $RULES"
+  else
+    echo "SKIP  Cline rules already exist (pass --force to overwrite)"
+  fi
+fi
+
+if [[ "$HARNESS" == "all" || "$HARNESS" == "freebuff" ]]; then
+  AGENTS="$TARGET/AGENTS.md"
+  BLOCK=$(cat <<EOF
+<!-- kratos:begin -->
+# Kratos engagement instructions
+
+Toolkit: $ROOT - playbook library synced to .agents/skills/.
+
+1. Read $ROOT/playbooks/_meta/engagement-start/SKILL.md and engagement-conventions/SKILL.md first.
+2. Follow $ROOT/playbooks/<domain>/<name>/SKILL.md phases in order.
+3. Run every target-touching command through $ROOT/scripts/kx.sh "<command>". Never run tools on the host.
+4. Only targets in the engagement scope; PoC-first markers only; escalation gates need explicit operator instruction.
+5. Artifacts under .pentest/engagement/<slug>/; evidence in evidence/.
+6. Check egress before active phases: $ROOT/scripts/egress-check.sh. If unhealthy, stop.
+7. Authorized engagements only.
+<!-- kratos:end -->
+EOF
+)
+  if [[ -f "$AGENTS" ]] && grep -q "<!-- kratos:begin -->" "$AGENTS"; then
+    awk -v block="$BLOCK" '
+      /<!-- kratos:begin -->/ { print block; skip=1; next }
+      /<!-- kratos:end -->/ { skip=0; next }
+      !skip { print }
+    ' "$AGENTS" > "$AGENTS.tmp" && mv "$AGENTS.tmp" "$AGENTS"
+    echo "PASS  AGENTS.md kratos block updated"
+  elif [[ -f "$AGENTS" ]]; then
+    printf "\n\n%s\n" "$BLOCK" >> "$AGENTS"
+    echo "PASS  AGENTS.md kratos block appended"
+  else
+    printf "%s\n" "$BLOCK" > "$AGENTS"
+    echo "PASS  AGENTS.md created"
+  fi
+fi
+
+echo
+echo "Next:"
+echo "  Cline:    enable Settings -> Features -> Enable Skills, then type / and pick a skill"
+echo "  Freebuff: run 'freebuff' in the workspace (reads AGENTS.md + .agents/skills)"
