@@ -79,7 +79,7 @@ The core of this playbook. Pick one operation that is protected on the current v
 old one for it with the same credential — then without it.
 
 ```bash
-docker exec kratos-tools bash -lc '. /workspace/.secrets.env 2>/dev/null; for v in v1 v2 v3; do for auth in "Authorization: Bearer $TOKEN" "Authorization: Bearer invalid"; do code=$(curl -s -o /dev/null -w "%{http_code}" -H "$auth" "https://TARGET/api/$v/admin/users"); echo "$code /api/$v/admin/users [$auth]"; done; done | tee /workspace/logs/vuln-api-inventory/cross-version.txt'
+docker exec kratos-tools bash -lc '. /workspace/.secrets.env || exit 1; for v in v1 v2 v3; do for auth in "Authorization: Bearer $TOKEN" "Authorization: Bearer invalid"; do code=$(curl -s -o /dev/null -w "%{http_code}" -H "$auth" "https://TARGET/api/$v/admin/users"); echo "$code /api/$v/admin/users [$auth]"; done; done | tee /workspace/logs/vuln-api-inventory/cross-version.txt'
 ```
 
 The finding is a row where an old version returns `200` while the current one returns `401/403`, with

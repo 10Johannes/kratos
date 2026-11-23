@@ -78,7 +78,7 @@ docker exec kratos-tools bash -lc 'while read -r m p _; do code=$(curl -s -o /de
 ```
 
 ```bash
-docker exec kratos-tools bash -lc '. /workspace/.secrets.env 2>/dev/null; while read -r m p _; do code=$(curl -s -o /dev/null -w "%{http_code}" -X "$m" -H "Authorization: Bearer $TOKEN" "https://TARGET$p"); echo "$code $m $p"; done < /workspace/logs/vuln-api-spec/operations.txt | sort | tee /workspace/logs/vuln-api-spec/auth-user.txt'
+docker exec kratos-tools bash -lc '. /workspace/.secrets.env || exit 1; while read -r m p _; do code=$(curl -s -o /dev/null -w "%{http_code}" -X "$m" -H "Authorization: Bearer $TOKEN" "https://TARGET$p"); echo "$code $m $p"; done < /workspace/logs/vuln-api-spec/operations.txt | sort | tee /workspace/logs/vuln-api-spec/auth-user.txt'
 ```
 
 Read the matrix three ways:
@@ -107,7 +107,7 @@ Send structurally wrong values one at a time and watch for `500`s, stack traces,
 A `400` with a message is correct behaviour; a `500` is the finding.
 
 ```bash
-docker exec kratos-tools bash -lc '. /workspace/.secrets.env 2>/dev/null; for body in "{\"email\":123}" "{\"email\":null}" "{\"email\":{\"a\":1}}" "{\"unknown_field\":\"pwned-ENGID\"}"; do code=$(curl -s -o /dev/null -w "%{http_code}" -X POST -H "Content-Type: application/json" -H "Authorization: Bearer $TOKEN" -d "$body" "https://TARGET/api/v1/users"); echo "$code $body"; done | tee /workspace/logs/vuln-api-spec/validation.txt'
+docker exec kratos-tools bash -lc '. /workspace/.secrets.env || exit 1; for body in "{\"email\":123}" "{\"email\":null}" "{\"email\":{\"a\":1}}" "{\"unknown_field\":\"pwned-ENGID\"}"; do code=$(curl -s -o /dev/null -w "%{http_code}" -X POST -H "Content-Type: application/json" -H "Authorization: Bearer $TOKEN" -d "$body" "https://TARGET/api/v1/users"); echo "$code $body"; done | tee /workspace/logs/vuln-api-spec/validation.txt'
 ```
 
 ### Phase 6 — Confirm the boundary
