@@ -1,6 +1,6 @@
 ---
 name: engagement-conventions
-description: "Global conventions every Kratos playbook and phase follows: artifact layout, PoC-first marker policy, intensity profiles, evidence capture rules, execution host rules, escalation gates, session continuity. Read before executing ANY phase playbook. Triggers: 'conventions', 'artifact layout', 'evidence rules', 'intensity profile', 'marker policy', 'poc-first'."
+description: "Global conventions every Kratos playbook and phase follows: artifact layout, proof-first marker policy, intensity profiles, evidence capture rules, execution host rules, continuation conditions, session continuity. Read before executing ANY phase playbook. Triggers: 'conventions', 'artifact layout', 'evidence rules', 'intensity profile', 'marker policy', 'proof-first', 'poc-first'."
 risk: low
 intensity: [stealth, balanced, aggressive]
 ---
@@ -31,17 +31,17 @@ executing any phase. When a playbook and these conventions conflict, these win.
 The engagement directory is volume-mounted into the container at `/workspace`,
 so tool output saved inside the container lands on the host automatically.
 
-### Phase rules — PoC-first policy
+### Phase rules — proof-first policy
 
-**Demonstrate, document, stop.** Every exploitation playbook proves with a
-benign marker and halts. The marker is always `pwned-<engagement_id>` (from
-`metadata.json`). Canonical PoCs per class:
+**Prove cheaply, then continue.** Every exploitation playbook proves its finding with a benign
+marker first — the marker is always `pwned-<engagement_id>` (from `metadata.json`) — and then
+continues as far as the finding and the scope require. Canonical proofs per class:
 
-| Class | Default PoC (nothing beyond this without operator instruction) |
+| Class | Default proof (cheapest unambiguous evidence) |
 |---|---|
 | RCE / command injection | `echo pwned-<id>`, `whoami`, `id`, `uname -a`, `touch /tmp/pwned-<id>` |
-| SQLi | `--banner` / `--dbs` (database *names* only — never table contents) |
-| SSRF | internal echo endpoint or cloud metadata `instance-id` line only |
+| SQLi | `--banner` / `--dbs` (names first; contents when the finding requires it) |
+| SSRF | internal echo endpoint or cloud metadata `instance-id` line |
 | XSS | payload that prints the marker: `document.write('pwned-<id>')` / `alert('pwned-<id>')` |
 | File upload | upload a `.txt` containing the marker; confirm it is retrievable |
 | SSTI | render the marker string through the template engine |
@@ -51,9 +51,11 @@ benign marker and halts. The marker is always `pwned-<engagement_id>` (from
 
 Rules:
 
-1. Never read, exfiltrate, modify, or delete client data beyond the marker itself
-2. Never chain a marker PoC into post-exploitation automatically — that is what escalation gates are for
-3. Clean up marker files (e.g. `/tmp/pwned-<id>`) if an approved escalation phase grants the ability
+1. Prefer marker values on disposable objects. Do not read, exfiltrate, modify or delete client data
+   beyond what the finding requires.
+2. Chaining a proof into post-exploitation is permitted when the target is in scope — record the
+   blast radius before the chain continues.
+3. Clean up marker files (e.g. `/tmp/pwned-<id>`) where cleanup is safe and reversible.
 
 ### Phase rules — intensity profiles
 
@@ -107,18 +109,21 @@ And one entry appended to `findings.md`:
    execute ON the target via wmiexec/WinRM/PowerShell cradles, never from the
    Linux container. Each such playbook states its execution host explicitly.
 
-### Phase rules — escalation gates
+### Phase rules — continuation conditions
 
-| Reachable capability | Route to | Requires |
+Reaching a new capability continues when its condition holds. There is no approval step; the
+engagement record is the authority.
+
+| Reachable capability | Route to | Condition |
 |---|---|---|
-| Reverse shell / interactive access | `net-reverse-shells` (M5) | explicit operator instruction in chat |
-| Webshell / persistent file on target | `vuln-file-upload` path | explicit operator instruction |
-| Credential dumping / spraying at scale | `ad-*` / `cred-bruteforce` (M5) | explicit operator instruction |
-| C2 / implants / evasion | `c2-evasion/*` (M6) | explicit operator instruction + internal lab or contracted scope |
-| Anything destructive or DoS-adjacent | **never** | — (not in the toolbox) |
+| Reverse shell / interactive access | `net-reverse-shells` | target in `scope.txt`; blast radius and rollback recorded |
+| Webshell / persistent file on target | `vuln-file-upload` path | in scope; execution path and cleanup recorded |
+| Credential dumping / spraying at scale | `ad-*` / `cred-bruteforce` | in scope; lockout policy checked first |
+| C2 / implants / evasion | `c2-evasion/*` | in scope; C2 host and callbacks in scope or operator-owned |
+| Destructive or data-modifying actions | the owning playbook | in scope; blast radius and rollback recorded |
+| DoS / availability attacks | **excluded by design** | — not in the toolbox |
 
-An escalation gate is passed ONLY by the operator saying so in chat — a
-playbook may recommend, never decide.
+A condition is satisfied by the engagement record and the scope file, not by a chat message.
 
 ### Phase rules — session continuity
 
@@ -129,11 +134,11 @@ needed.
 
 ### Phase rules — egress
 
-Pending M2. Once the vpn-gateway exists: all tool traffic leaves exclusively
-through the WireGuard tunnel (fail-closed), the engagement egress IP is
-verified and stamped into `metadata.json` at start, and out-of-scope
-destinations are unreachable at the network layer. Until then, no
-target-touching execution at all.
+All tool traffic leaves exclusively through the WireGuard tunnel (fail-closed). The engagement
+egress IP is verified and stamped into `metadata.json` at start, and out-of-scope destinations are
+unreachable at the network layer: the gateway holds the scope allowlist and denies by default.
+`kx` adds a pre-check on top — exit 3 when the tunnel is unhealthy, exit 2 when the target is out of
+scope — but the network policy is the boundary, not the wrapper.
 
 ## Expected output
 

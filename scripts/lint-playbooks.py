@@ -23,7 +23,7 @@ WSTG_RE = re.compile(r"^WSTG-[A-Z]{4}-\d{2}$")
 RISKS = {"low", "medium", "high"}
 INTENSITY = {"stealth", "balanced", "aggressive"}
 
-# Exploitation-family prefixes: PoC + Escalation gate + risk field required
+# Exploitation-family prefixes: PoC + Continuation + risk field required
 POC_PREFIXES = ("vuln-", "ad-", "cred-", "privesc", "c2-", "evasion-",
                 "phishing-", "net-", "post-")
 
@@ -148,8 +148,8 @@ def check_playbook(domain, dirname, path):
     if exploitation:
         if "poc" not in low:
             issues.append((ERROR, f"{domain}/{name}: exploitation playbook missing '## PoC' section"))
-        if not any(h.startswith("escalation") for h in low):
-            issues.append((ERROR, f"{domain}/{name}: exploitation playbook missing '## Escalation gate' section"))
+        if not any(h.startswith(("continuation", "escalation")) for h in low):
+            issues.append((ERROR, f"{domain}/{name}: exploitation playbook missing '## Continuation' section"))
 
     # ── token budget ────────────────────────────────────────────────────
     nchars = len(text)

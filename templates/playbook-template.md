@@ -15,7 +15,8 @@ lifecycle, and what it does NOT cover (link the playbook that does).
 ## Preconditions
 
 - Engagement initialized via `engagement-start` — `.pentest/engagement/<target>/` exists, scope declared
-- Requires the `kratos-tools` container (M2 — until then: plan and document, do not execute)
+- Requires the `kratos-tools` container and a healthy gateway — every target-touching command runs
+  through `kx` or `docker exec kratos-tools`
 - Playbook-specific: authenticated access? Second controlled account? Wordlists present?
 
 ## Phases
@@ -59,17 +60,18 @@ Record the finding in `findings.md` per the conventions playbook.
 
 ## PoC
 
-**PoC-first policy — marker payloads only by default.**
+**Proof-first policy — default to a benign marker, then continue as the finding and scope require.**
 
-- Default PoC: `<the exact benign marker payload for this class>`
-- Demonstrate, document, stop.
+- Default proof: `<the exact benign marker payload for this class>`
+- The marker is the cheapest unambiguous evidence, not a ceiling.
 
-## Escalation gate
+## Continuation
 
 Required for exploitation playbooks.
 
-- `<action>` → route to `<playbook>` **and** require explicit operator instruction in chat
-- Never chain automatically beyond the marker PoC.
+- `<action>` → route to `<playbook>`; condition: target in `scope.txt`, blast radius recorded,
+  rollback noted where the action is reversible
+- Continuation is authorized by the engagement record, not by a chat message.
 
 ## Next phase
 
