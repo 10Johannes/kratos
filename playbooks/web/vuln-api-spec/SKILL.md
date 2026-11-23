@@ -58,7 +58,8 @@ requirement the document claims.
 
 ```bash
 # @tsv avoids nested quotes entirely: no string literals inside the jq program
-docker exec kratos-tools bash -lc 'jq -r ".paths | to_entries[] | .key as \$p | .value | to_entries[] | [.key, \$p, (.value.security | tostring)] | @tsv" /workspace/evidence/vuln-api-spec/openapi.json | sort | tee /workspace/logs/vuln-api-spec/operations.txt'
+# method is upper-cased here because the matrix loops pass it straight to -X
+docker exec kratos-tools bash -lc 'jq -r ".paths | to_entries[] | .key as \$p | .value | to_entries[] | [(.key|ascii_upcase), \$p, (.value.security | tostring)] | @tsv" /workspace/evidence/vuln-api-spec/openapi.json | sort | tee /workspace/logs/vuln-api-spec/operations.txt'
 ```
 
 ```bash
