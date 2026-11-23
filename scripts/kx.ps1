@@ -14,6 +14,9 @@ Usage:
 Env:
   KRATOS_ENGAGEMENT  engagement slug override (when several exist)
   KRATOS_DRY_RUN=1   validate only, do not execute
+  KRATOS_INTENSITY   overrides pentest.json .intensity
+  KRATOS_LAB_MODE=1  required for any pre-check bypass (never for client work)
+  KRATOS_EGRESS_OFFLINE=1  skip the egress health check (needs KRATOS_LAB_MODE=1)
 #>
 param(
     [switch]$DryRun,
@@ -41,6 +44,15 @@ function Get-KratosConfig {
         aggression_guard  = [pscustomobject]@{ enabled = $true; max_rate = $null; backoff = $true }
         egress            = [pscustomobject]@{ enforce = $true; profile = "wireguard"; conf = "docker/secrets/wg0.conf" }
     }
+}
+
+function Write-Ledger {
+    param([string]$Slug, [string]$Json)
+    try {
+        $dir = Join-Path $Root ".pentest\engagement\$Slug"
+        New-Item -ItemType Directory -Force -Path $dir | Out-Null
+        Add-Content -Path (Join-Path $dir "ledger.jsonl") -Value $Json -Encoding UTF8
+    } catch { }
 }
 
 function Get-Engagement {
@@ -163,7 +175,7 @@ function Add-RateGuard {
     $guard = $Config.aggression_guard
     if ($guard -and $guard.enabled -eq $false) { return $Command }
 
-    $intensity = [string]$Config.intensity
+    $intensity = if ($env:KRATOS_INTENSITY) { $env:KRATOS_INTENSITY } else { [string]$Config.intensity }
     if (-not $intensity) { $intensity = "balanced" }
     $maxRate   = switch ($intensity) { "stealth" { 10 } "aggressive" { 100 } default { 40 } }
     $massMax   = switch ($intensity) { "stealth" { 500 } "aggressive" { 10000 } default { 2000 } }
@@ -231,21 +243,49 @@ if ($profile -eq 'proxychains') {
     $cmd = "proxychains4 -q $cmd"
 }
 
+$scopeBypass = $false
 if ([string]$config.scope_enforcement -eq 'strict') {
     $scope = @(Get-Scope -Slug $slug)
-    if ($scope.Count -gt 0) {
-        $violations = @(Assert-Scope -Text $cmd -Scope $scope)
-        if ($violations.Count -gt 0) {
-            Write-Host "BLOCKED by scope enforcement (engagement: $slug):"
-            $violations | ForEach-Object { Write-Host "  - $_" }
-            exit 2
-        }
-    } else {
-        Write-Warning "strict scope enforcement but scope.txt is empty/missing - network allowlist still applies"
+    if ($scope.Count -eq 0) {
+        Write-Host "REFUSED: scope.txt is missing or empty for engagement '$slug'."
+        Write-Host "  add in-scope targets to .pentest\engagement\$slug\scope.txt (host:<fqdn> / ip:<addr> / cidr:<net>/<bits>)"
+        exit 2
     }
+    $violations = @(Assert-Scope -Text $cmd -Scope $scope)
+    if ($violations.Count -gt 0) {
+        Write-Host "BLOCKED by scope enforcement (engagement: $slug):"
+        $violations | ForEach-Object { Write-Host "  - $_" }
+        exit 2
+    }
+} elseif ([string]$config.scope_enforcement -eq 'off') {
+    if ($env:KRATOS_LAB_MODE -ne '1') {
+        Write-Host "REFUSED: scope_enforcement 'off' requires KRATOS_LAB_MODE=1 (lab use only)."
+        exit 1
+    }
+    $scopeBypass = $true
+    Write-Warning "scope pre-check bypassed (KRATOS_LAB_MODE=1); the network allowlist still applies."
 }
 
 $cmd = Add-RateGuard -Command $cmd -Config $config
+
+# ------ pre-check bypasses require lab mode (validated before any early exit) ----------------------------
+$egressBypass = $false
+if ($env:KRATOS_EGRESS_OFFLINE -eq '1') {
+    if ($env:KRATOS_LAB_MODE -ne '1') {
+        Write-Host "REFUSED: KRATOS_EGRESS_OFFLINE=1 requires KRATOS_LAB_MODE=1 (lab use only)."
+        exit 1
+    }
+    $egressBypass = $true
+    Write-Warning "egress health check bypassed (KRATOS_LAB_MODE=1)."
+}
+
+if ($egressBypass -or $scopeBypass) {
+    $scopeState = if ($scopeBypass) { "skipped" } else { "enforced" }
+    $egressFlag = if ($egressBypass) { "true" } else { "false" }
+    $ts = (Get-Date).ToUniversalTime().ToString("yyyy-MM-ddTHH:mm:ssZ")
+    $cmdJson = ConvertTo-Json -InputObject $cmd -Compress
+    Write-Ledger -Slug $slug -Json ('{"ts":"' + $ts + '","event":"bypass","scope_check":"' + $scopeState + '","egress_bypass":' + $egressFlag + ',"cmd":' + $cmdJson + '}')
+}
 
 if ($DryRun -or $env:KRATOS_DRY_RUN -eq '1') {
     Write-Host "DRY RUN - would run inside kratos-tools:"
@@ -257,7 +297,7 @@ if ($DryRun -or $env:KRATOS_DRY_RUN -eq '1') {
 # Runs before every command: a dead tunnel must never fall back to the bare IP.
 $egressEnforce = $true
 if ($config.egress -and $null -ne $config.egress.enforce) { $egressEnforce = [bool]$config.egress.enforce }
-if ($egressEnforce -and ($profile -eq 'wireguard' -or $profile -eq 'protonvpn') -and $env:KRATOS_EGRESS_OFFLINE -ne '1') {
+if ($egressEnforce -and ($profile -eq 'wireguard' -or $profile -eq 'protonvpn') -and -not $egressBypass) {
     $gateRunning = $null
     try { $gateRunning = (& docker inspect -f "{{.State.Running}}" kratos-vpn-gateway 2>$null) } catch { $gateRunning = $null }
     if ($LASTEXITCODE -ne 0 -or "$gateRunning".Trim() -ne 'true') {

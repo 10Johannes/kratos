@@ -87,10 +87,32 @@ else { Fail "missing files: $($missing -join ', ')" }
 
 # ---------------------------------------------------------------- lint
 $lint = Join-Path $Root "scripts\lint-playbooks.py"
-if ((Get-Command python -ErrorAction SilentlyContinue) -and (Test-Path $lint)) {
-    & python $lint *> $null
+function Get-PythonExe {
+    $candidates = @()
+    foreach ($c in @('python', 'python3', 'py')) {
+        $p = Get-Command $c -ErrorAction SilentlyContinue
+        if ($p) { $candidates += $p.Source }
+    }
+    foreach ($g in @(
+        (Join-Path $env:LOCALAPPDATA 'Programs\Python\Python*\python.exe'),
+        'C:\Python3*\python.exe',
+        'C:\Program Files\Python3*\python.exe'
+    )) {
+        $candidates += @(Get-Item $g -ErrorAction SilentlyContinue | ForEach-Object { $_.FullName })
+    }
+    foreach ($exe in $candidates) {
+        try {
+            $v = & $exe --version 2>&1
+            if ($LASTEXITCODE -eq 0 -and "$v" -match 'Python 3') { return $exe }
+        } catch { }
+    }
+    return $null
+}
+$python = Get-PythonExe
+if ($python -and (Test-Path $lint)) {
+    & $python $lint *> $null
     $code = $LASTEXITCODE
-    if ($code -eq 0) { Pass "playbook lint" } else { & python $lint; Fail "playbook lint (exit $code)" }
+    if ($code -eq 0) { Pass "playbook lint" } else { & $python $lint; Fail "playbook lint (exit $code)" }
 } else { Skip "playbook lint (python missing)" }
 
 # ---------------------------------------------------------------- ps1 parse

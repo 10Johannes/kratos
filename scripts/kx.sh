@@ -3,8 +3,11 @@
 # Validates scope, adapts SOCKS flags, syncs the gateway allowlist, runs in sandbox.
 #
 # Usage: ./scripts/kx.sh 'nmap -Pn -sV in-scope-host'
-# Env:   KRATOS_ENGAGEMENT  slug override
-#        KRATOS_DRY_RUN=1   validate only
+# Env:   KRATOS_ENGAGEMENT    slug override
+#        KRATOS_DRY_RUN=1     validate only
+#        KRATOS_INTENSITY     overrides pentest.json .intensity
+#        KRATOS_LAB_MODE=1    required for any pre-check bypass (never for client work)
+#        KRATOS_EGRESS_OFFLINE=1  skip the egress health check (needs KRATOS_LAB_MODE=1)
 set -uo pipefail
 
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
@@ -13,11 +16,20 @@ SERVICE_ALLOWLIST="crt.sh github.com raw.githubusercontent.com api.github.com ob
 CMD="${1:-}"
 if [[ -z "$CMD" ]]; then echo 'usage: kx "<command>"' >&2; exit 1; fi
 
-# ------ config (jq if present, else defaults) ------------------------------------------------------------------------------------------------
-SCOPE_ENFORCEMENT="strict"
+# ------ config (jq when present, sed fallback for top-level scalars) -------------------------------------------------------------------------
+conf_scalar() { # key -> value (top-level scalar only)
+  local f="$ROOT/pentest.json" k="$1"
+  [[ -f "$f" ]] || return 1
+  if command -v jq >/dev/null 2>&1; then
+    jq -r ".$k // empty" "$f" 2>/dev/null
+  else
+    sed -n "s/.*\"$k\"[[:space:]]*:[[:space:]]*\"\{0,1\}\([^\",}]*\)\"\{0,1\}.*/\1/p" "$f" | head -1 | tr -d '[:space:]'
+  fi
+}
+
+SCOPE_ENFORCEMENT="$(conf_scalar scope_enforcement)"; SCOPE_ENFORCEMENT="${SCOPE_ENFORCEMENT:-strict}"
 EGRESS_PROFILE="wireguard"
 if [[ -f "$ROOT/pentest.json" ]] && command -v jq >/dev/null 2>&1; then
-  SCOPE_ENFORCEMENT="$(jq -r '.scope_enforcement // "strict"' "$ROOT/pentest.json")"
   EGRESS_PROFILE="$(jq -r '.egress.profile // "wireguard"' "$ROOT/pentest.json")"
 fi
 
@@ -30,6 +42,27 @@ if [[ -z "$SLUG" ]]; then
   else echo "No engagement found --- run engagement-start first" >&2; exit 1; fi
 fi
 SCOPE_FILE="$ROOT/.pentest/engagement/$SLUG/scope.txt"
+
+# ------ ledger + lab mode -------------------------------------------------------------------------------------------------------------------
+ledger() { # append one JSON object to the engagement ledger
+  local lf="$ROOT/.pentest/engagement/$SLUG/ledger.jsonl"
+  mkdir -p "$(dirname "$lf")" 2>/dev/null || true
+  printf '%s\n' "$1" >> "$lf" 2>/dev/null || true
+}
+now_iso() { date -u +%Y-%m-%dT%H:%M:%SZ; }
+
+LAB_MODE="${KRATOS_LAB_MODE:-0}"
+EGRESS_BYPASS=0
+SCOPE_BYPASS=0
+
+if [[ "${KRATOS_EGRESS_OFFLINE:-0}" == "1" ]]; then
+  if [[ "$LAB_MODE" != "1" ]]; then
+    echo "REFUSED: KRATOS_EGRESS_OFFLINE=1 requires KRATOS_LAB_MODE=1 (lab use only)." >&2
+    exit 1
+  fi
+  EGRESS_BYPASS=1
+  echo "WARNING: egress health check bypassed (KRATOS_LAB_MODE=1)." >&2
+fi
 
 # ------ helpers ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------
 is_service() { local h="${1,,}"; for s in $SERVICE_ALLOWLIST; do [[ "$h" == "$s" || "$h" == *".$s" ]] && return 0; done; return 1; }
@@ -52,7 +85,7 @@ in_cidr() { # ip cidr
 in_scope() { # host
   local h="$1" t v
   [[ -f "$SCOPE_FILE" ]] || return 1
-  while IFS= read -r raw; do
+  while IFS= read -r raw || [[ -n "$raw" ]]; do
     line="${raw%%#*}"; line="$(echo "$line" | xargs)"
     [[ -z "$line" || "$line" == "!"* ]] && continue
     t="${line%%:*}"; v="${line#*:}"
@@ -77,8 +110,13 @@ if [[ "$EGRESS_PROFILE" == "proxychains" ]]; then
   CMD="proxychains4 -q $CMD"
 fi
 
-# ------ scope validation ---------------------------------------------------------------------------------------------------------------------------------------------------------------
-if [[ "$SCOPE_ENFORCEMENT" == "strict" && -s "$SCOPE_FILE" ]]; then
+# ------ scope validation -------------------------------------------------------------------------------------------------------------------------------
+if [[ "$SCOPE_ENFORCEMENT" == "strict" ]]; then
+  if [[ ! -s "$SCOPE_FILE" ]]; then
+    echo "REFUSED: scope.txt is missing or empty for engagement '$SLUG'." >&2
+    echo "  add in-scope targets to $SCOPE_FILE (host:<fqdn> / ip:<addr> / cidr:<net>/<bits>)" >&2
+    exit 2
+  fi
   blocked=0
   while read -r host; do
     [[ -z "$host" ]] && continue
@@ -98,10 +136,25 @@ if [[ "$SCOPE_ENFORCEMENT" == "strict" && -s "$SCOPE_FILE" ]]; then
   done < <(grep -oE '\b[0-9]{1,3}(\.[0-9]{1,3}){3}\b' <<< "$CMD" | sort -u)
 
   [[ $blocked -eq 1 ]] && exit 2
+elif [[ "$SCOPE_ENFORCEMENT" == "off" ]]; then
+  if [[ "$LAB_MODE" != "1" ]]; then
+    echo "REFUSED: scope_enforcement 'off' requires KRATOS_LAB_MODE=1 (lab use only)." >&2
+    exit 1
+  fi
+  SCOPE_BYPASS=1
+  echo "WARNING: scope pre-check bypassed (KRATOS_LAB_MODE=1); the network allowlist still applies." >&2
+fi
+
+if [[ $EGRESS_BYPASS -eq 1 || $SCOPE_BYPASS -eq 1 ]]; then
+  ledger "{\"ts\":\"$(now_iso)\",\"event\":\"bypass\",\"scope_check\":\"$([[ $SCOPE_BYPASS -eq 1 ]] && echo skipped || echo enforced)\",\"egress_bypass\":$([[ $EGRESS_BYPASS -eq 1 ]] && echo true || echo false),\"cmd\":\"$(printf '%s' "$CMD" | sed 's/\\/\\\\/g; s/"/\\"/g')\"}"
 fi
 
 # aggression guard: inject/clamp rate + concurrency flags per intensity
-INTENSITY="${KRATOS_INTENSITY:-balanced}"
+INTENSITY="${KRATOS_INTENSITY:-}"
+if [[ -z "$INTENSITY" ]]; then
+  INTENSITY="$(conf_scalar intensity)"
+  INTENSITY="${INTENSITY:-balanced}"
+fi
 case "$INTENSITY" in
   stealth)    MAX_RATE=10;  MASS_MAX=500;   THREAD_MAX=10;  HYDRA_MAX=4 ;;
   aggressive) MAX_RATE=100; MASS_MAX=10000; THREAD_MAX=200; HYDRA_MAX=64 ;;
@@ -159,7 +212,7 @@ EGRESS_ENFORCE="true"
 if [[ -f "$ROOT/pentest.json" ]] && command -v jq >/dev/null 2>&1; then
   EGRESS_ENFORCE="$(jq -r '.egress.enforce // true' "$ROOT/pentest.json")"
 fi
-if [[ "$EGRESS_ENFORCE" != "false" && ( "$EGRESS_PROFILE" == "wireguard" || "$EGRESS_PROFILE" == "protonvpn" ) && "${KRATOS_EGRESS_OFFLINE:-0}" != "1" ]]; then
+if [[ "$EGRESS_ENFORCE" != "false" && ( "$EGRESS_PROFILE" == "wireguard" || "$EGRESS_PROFILE" == "protonvpn" ) && $EGRESS_BYPASS -eq 0 ]]; then
   running="$(docker inspect -f '{{.State.Running}}' kratos-vpn-gateway 2>/dev/null || echo false)"
   if [[ "$running" != "true" ]]; then
     echo "EGRESS DOWN: kratos-vpn-gateway is not running." >&2

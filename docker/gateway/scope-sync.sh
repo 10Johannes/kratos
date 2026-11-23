@@ -24,7 +24,7 @@ addsvc() { nft add element inet kratos services4 "{ $1 }" 2>/dev/null || true; }
 # service allowlist: OSINT + egress-verification services (never targets)
 if [[ -s "$SERVICES" ]]; then
   svc=0
-  while IFS= read -r raw; do
+  while IFS= read -r raw || [[ -n "$raw" ]]; do
     h="${raw%%#*}"
     h="$(echo "$h" | xargs)"
     [[ -z "$h" ]] && continue
@@ -41,7 +41,7 @@ if [[ ! -s "$SCOPE" ]]; then
 fi
 
 count=0
-while IFS= read -r raw; do
+while IFS= read -r raw || [[ -n "$raw" ]]; do
   line="${raw%%#*}"
   line="$(echo "$line" | xargs)"
   [[ -z "$line" ]] && continue

@@ -39,8 +39,7 @@ Flags: `-SkipBuild`, `-NoInstall`, `-RequireEgress`, `-Profile core|full`.
 ```jsonc
 {
   "image_profile": "core",
-  "require_authorization": false,
-  "scope_enforcement": "strict",      // strict | off
+  "scope_enforcement": "strict",      // strict | off  (off needs KRATOS_LAB_MODE=1)
   "intensity": "balanced",            // stealth | balanced | aggressive
   "aggression_guard": { "enabled": true, "max_rate": null },
   "egress": {
