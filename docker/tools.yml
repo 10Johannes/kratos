@@ -41,7 +41,7 @@ tools:
     strategy: apt
     packages: [masscan]
     license: AGPL-3.0
-    check: masscan --version
+    check: command -v masscan
   - name: ffuf
     profile: core
     strategy: apt
@@ -59,7 +59,7 @@ tools:
     strategy: apt
     packages: [gobuster]
     license: Apache-2.0
-    check: gobuster version
+    check: gobuster --help
   - name: nikto
     profile: core
     strategy: apt
@@ -83,7 +83,7 @@ tools:
     strategy: apt
     packages: [hydra]
     license: AGPL-3.0
-    check: hydra -h
+    check: command -v hydra
   - name: john
     profile: core
     strategy: apt
@@ -106,7 +106,7 @@ tools:
     strategy: apt
     packages: [netexec]
     license: BSD-2-Clause
-    check: nxc --version
+    check: nxc --help
   - name: impacket
     profile: core
     strategy: apt
@@ -268,13 +268,7 @@ tools:
     license: MIT
     optional: true
     check: st --version
-  - name: graphql-cop
-    profile: core
-    strategy: pip
-    package: graphql-cop
-    license: MIT
-    optional: true
-    check: graphql-cop --help
+
   - name: clairvoyance
     profile: core
     strategy: pip

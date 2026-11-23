@@ -120,9 +120,12 @@ def main():
             continue
         (pip_optional if t.get("optional") else pip_required).append(t["package"])
     if pip_required:
-        must("pip3 install --break-system-packages " + " ".join(pip_required))
+        # --ignore-installed: several packages depend on libs Kali ships as debs
+        # (rich, urllib3, packaging); without this pip refuses with
+        # "uninstall-no-record-file" and the install fails.
+        must("pip3 install --break-system-packages --ignore-installed " + " ".join(pip_required))
     for pkg in pip_optional:
-        r = run("pip3 install --break-system-packages " + pkg)
+        r = run("pip3 install --break-system-packages --ignore-installed " + pkg)
         if r.returncode != 0:
             print(f"[install] WARN optional pip package failed: {pkg}", flush=True)
 

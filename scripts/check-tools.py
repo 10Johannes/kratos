@@ -24,6 +24,13 @@ ROOT = Path(__file__).resolve().parent.parent
 TOOLS = ROOT / "docker" / "tools.yml"
 
 
+def unquote(value):
+    """Remove wrapping quotes only when both ends are the same quote character."""
+    if len(value) >= 2 and value[0] == value[-1] and value[0] in "'\"":
+        return value[1:-1]
+    return value
+
+
 def parse_tools(text):
     """Same minimal block parser as check-config.py: the manifest is a regular subset of YAML."""
     entries = []
@@ -42,7 +49,7 @@ def parse_tools(text):
             continue
         key, value = m.group(1), m.group(2).strip()
         if key in ("profile", "check", "strategy"):
-            current[key] = value.strip("'\"")
+            current[key] = unquote(value)
         elif key == "optional":
             current["optional"] = value.lower() == "true"
     return entries
@@ -78,15 +85,21 @@ def main():
         return 0
 
     # One container, one shell: each check is independent and prints its own verdict.
+    # The script is passed as argv, not wrapped in quotes, so shell quoting inside a
+    # check (e.g. grep -q 'x') must be left exactly as the manifest wrote it.
     parts = []
     for entry in entries:
-        name = entry["name"].replace("'", "")
-        check = entry["check"].replace("'", "'\\''")
+        name = entry["name"]
+        check = entry["check"]
         parts.append(f"if {check} >/dev/null 2>&1; then echo \"PASS {name}\"; else echo \"FAIL {name}\"; fi")
     script = "; ".join(parts)
 
     proc = subprocess.run(
-        ["docker", "run", "--rm", "--entrypoint", "bash", args.image, "-lc", script],
+        # NET_RAW and NET_ADMIN mirror what the compose stack grants: nmap's binary
+        # carries file capabilities, and without them it exits 126 even though it is
+        # installed. A check harness that omits them reports healthy tools as missing.
+        ["docker", "run", "--rm", "--cap-add", "NET_RAW", "--cap-add", "NET_ADMIN",
+         "--entrypoint", "bash", args.image, "-lc", script],
         capture_output=True, text=True, timeout=900,
     )
     out = (proc.stdout or "") + (proc.stderr or "")
@@ -107,6 +120,12 @@ def main():
                 print(f"  FAIL  {name}")
 
     print(f"\n{passed} present, {failed_required} required missing, {len(optional)} optional entries")
+    if passed + failed_required == 0:
+        # Never fail silently: if the shell never produced a verdict, show why.
+        print("no verdicts produced - raw container output follows:")
+        print(out.strip() or "(empty)")
+        print(f"script length: {len(script)} chars")
+        return 1
     if proc.returncode != 0 and failed_required == 0:
         print("container exited non-zero; see output above")
     return 1 if failed_required else 0
