@@ -129,7 +129,11 @@ moments yield SKIPs (retry later), never hidden failures.
 ```bash
 python scripts/kratos-state.py build       # ledger + scope + logs -> findings.json, graph.db
 python scripts/kratos-state.py coverage    # in-scope entries never observed
+python scripts/kratos-state.py accounting  # command counts, failures, bypass events
+python scripts/kratos-state.py resume      # context to continue without chat history
 ```
+
+The same is reachable through the CLI: `.\kratos.ps1 state | coverage | accounting | resume`.
 
 `graph.db` holds assets (`root_domain` → `subdomain` / `ip` → `service` / `endpoint`), the scope
 denominator with a tested flag, and the run history from `ledger.jsonl`. Rebuilding is idempotent

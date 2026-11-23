@@ -278,6 +278,36 @@ function Invoke-Engagement([string]$target) {
 
 # ------------------------------------------------------------------ main
 
+function Get-PythonExe {
+    $candidates = @()
+    foreach ($c in @('python', 'python3', 'py')) {
+        $p = Get-Command $c -ErrorAction SilentlyContinue
+        if ($p) { $candidates += $p.Source }
+    }
+    foreach ($g in @(
+        (Join-Path $env:LOCALAPPDATA 'Programs\Python\Python*\python.exe'),
+        'C:\Python3*\python.exe',
+        'C:\Program Files\Python3*\python.exe'
+    )) {
+        $candidates += @(Get-Item $g -ErrorAction SilentlyContinue | ForEach-Object { $_.FullName })
+    }
+    foreach ($exe in $candidates) {
+        try {
+            $v = & $exe --version 2>&1
+            if ($LASTEXITCODE -eq 0 -and "$v" -match 'Python 3') { return $exe }
+        } catch { }
+    }
+    return $null
+}
+
+function Invoke-State {
+    param([string]$Mode)
+    $py = Get-PythonExe
+    if (-not $py) { Write-Host "python 3 is required for 'state', 'coverage', 'accounting' and 'resume'"; return 1 }
+    & $py (Join-Path $PSScriptRoot "kratos-state.py") $Mode | Out-Host
+    return $LASTEXITCODE
+}
+
 switch ($Command.ToLower()) {
     "up"         { exit (Invoke-Up) }
     "full"       { exit (Invoke-Profile "full") }
@@ -288,6 +318,10 @@ switch ($Command.ToLower()) {
     "build"      { exit (Run-Script "build-image.ps1" @("-Profile", $Profile)) }
     "install"    { exit (Run-Script "install.ps1") }
     "engagement" { exit (Invoke-Engagement $Argument) }
+    "state"      { exit (Invoke-State "build") }
+    "coverage"   { exit (Invoke-State "coverage") }
+    "accounting" { exit (Invoke-State "accounting") }
+    "resume"     { exit (Invoke-State "resume") }
     "shell"      { docker exec -it kratos-tools bash; exit $LASTEXITCODE }
     "logs" {
         $which = if ($Argument -eq "tools") { "kratos-tools" } else { "kratos-vpn-gateway" }
@@ -307,6 +341,10 @@ Kratos CLI
   .\kratos.ps1 build [-Profile full]
   .\kratos.ps1 install             register the OpenCode plugin
   .\kratos.ps1 engagement <target> scaffold an engagement (host or CIDR)
+  .\kratos.ps1 state               rebuild findings.json + graph.db from the ledger and logs
+  .\kratos.ps1 coverage            in-scope entries never observed
+  .\kratos.ps1 accounting          command counts, failures, bypass events
+  .\kratos.ps1 resume              everything a fresh session needs to continue
   .\kratos.ps1 shell               shell inside kratos-tools
   .\kratos.ps1 logs [gateway|tools]
 

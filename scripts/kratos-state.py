@@ -357,14 +357,110 @@ def coverage(root: Path, slug: str | None):
     return 0
 
 
+def accounting(root: Path, slug: str | None):
+    eng = find_engagement(root, slug)
+    runs = read_runs(eng)
+    bypass = 0
+    lf = eng / "ledger.jsonl"
+    if lf.is_file():
+        for raw in lf.read_text(encoding="utf-8", errors="replace").splitlines():
+            try:
+                if json.loads(raw).get("event") == "bypass":
+                    bypass += 1
+            except json.JSONDecodeError:
+                continue
+    if not runs and not bypass:
+        print("no ledger entries yet")
+        return 2
+
+    by_class = {}
+    failed = 0
+    total_s = 0
+    destructive = 0
+    for r in runs:
+        cls = r.get("class") or "unknown"
+        by_class[cls] = by_class.get(cls, 0) + 1
+        total_s += int(r.get("duration_s") or 0)
+        if int(r.get("exit") or 0) != 0:
+            failed += 1
+        if cls == "destructive" and not r.get("blast_radius"):
+            destructive += 1
+
+    print(f"engagement: {eng.name}")
+    print(f"  commands executed: {len(runs)}  ({', '.join(f'{k}={v}' for k, v in sorted(by_class.items()))})")
+    print(f"  failed (non-zero exit): {failed}")
+    print(f"  total command time: {total_s}s")
+    print(f"  bypass events: {bypass}")
+    if destructive:
+        print(f"  WARNING: {destructive} destructive run(s) with no blast-radius note recorded")
+    return 0
+
+
+def resume(root: Path, slug: str | None):
+    """Print everything a fresh session needs to continue without chat history."""
+    eng = find_engagement(root, slug)
+    slug = eng.name
+    print(f"# Kratos resume - {slug}")
+
+    meta = eng / "metadata.json"
+    if meta.is_file():
+        try:
+            m = json.loads(meta.read_text(encoding="utf-8"))
+            for key in ("engagement_id", "target", "intensity", "egress", "created"):
+                if key in m:
+                    print(f"- {key}: {m[key]}")
+        except json.JSONDecodeError:
+            print("- metadata.json is not valid JSON")
+
+    scope = read_scope(eng)
+    print(f"- scope entries: {len(scope)}")
+
+    fj = eng / "findings.json"
+    if fj.is_file():
+        try:
+            data = json.loads(fj.read_text(encoding="utf-8"))
+            findings = data.get("findings", [])
+            open_items = [f for f in findings if f.get("status", "open") == "open"]
+            print(f"- findings: {len(findings)} ({len(open_items)} open)")
+            for f in open_items[-5:]:
+                print(f"    {f.get('id')} [{f.get('severity')}] {f.get('title')}")
+        except json.JSONDecodeError:
+            print("- findings.json is not valid JSON")
+
+    runs = read_runs(eng)
+    if runs:
+        print(f"- last commands ({min(5, len(runs))}):")
+        for r in runs[-5:]:
+            print(f"    {r.get('ts')}  exit={r.get('exit')}  {str(r.get('cmd'))[:90]}")
+
+    db_path = eng / "graph.db"
+    if db_path.is_file():
+        db = sqlite3.connect(db_path)
+        n_assets = db.execute("SELECT COUNT(*) FROM assets").fetchone()[0]
+        untested = [f"{k}:{v}" for k, v, t in db.execute("SELECT kind,value,tested FROM scope WHERE tested=0")]
+        db.close()
+        print(f"- assets known: {n_assets}; untested scope entries: {len(untested)}")
+        for entry in untested[:10]:
+            print(f"    untested  {entry}")
+
+    print("\nNext: read the playbook for the open phase, then run through kx.")
+    return 0
+
+
 def main():
     ap = argparse.ArgumentParser(description="Kratos engagement state builder")
-    ap.add_argument("command", nargs="?", default="build", choices=["build", "coverage"])
+    ap.add_argument("command", nargs="?", default="build",
+                    choices=["build", "coverage", "accounting", "resume"])
     ap.add_argument("--engagement", default=None)
     ap.add_argument("--root", default=str(Path(__file__).resolve().parent.parent))
     args = ap.parse_args()
     root = Path(args.root)
-    return build(root, args.engagement) if args.command == "build" else coverage(root, args.engagement)
+    return {
+        "build": build,
+        "coverage": coverage,
+        "accounting": accounting,
+        "resume": resume,
+    }[args.command](root, args.engagement)
 
 
 if __name__ == "__main__":

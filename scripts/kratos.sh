@@ -154,6 +154,10 @@ case "$(echo "$CMD" | tr '[:upper:]' '[:lower:]')" in
   build)      "$ROOT/scripts/build-image.sh" "$PROFILE" ;;
   install)    "$ROOT/scripts/install.sh" ;;
   engagement) do_engagement "$ARG" ;;
+  state)      python3 "$ROOT/scripts/kratos-state.py" build ;;
+  coverage)   python3 "$ROOT/scripts/kratos-state.py" coverage ;;
+  accounting) python3 "$ROOT/scripts/kratos-state.py" accounting ;;
+  resume)     python3 "$ROOT/scripts/kratos-state.py" resume ;;
   shell)      docker exec -it kratos-tools bash ;;
   logs)       which="${ARG:-gateway}"; [[ "$which" == "tools" ]] && docker logs --tail 80 kratos-tools || docker logs --tail 80 kratos-vpn-gateway ;;
   help)
@@ -170,6 +174,10 @@ Kratos CLI
   ./kratos.sh build               build images (PROFILE=core|full)
   ./kratos.sh install             register the OpenCode plugin
   ./kratos.sh engagement <target> scaffold an engagement (host or CIDR)
+  ./kratos.sh state               rebuild findings.json + graph.db from the ledger and logs
+  ./kratos.sh coverage            in-scope entries never observed
+  ./kratos.sh accounting          command counts, failures, bypass events
+  ./kratos.sh resume              everything a fresh session needs to continue
   ./kratos.sh shell               shell inside kratos-tools
   ./kratos.sh logs [gateway|tools]
 EOF
