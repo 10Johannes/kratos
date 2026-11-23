@@ -2,6 +2,8 @@
 
 Final state, what is actually validated, and what the next session should pick up.
 
+Last updated: 2026-11-23, branch `doctrine/flat-authority`.
+
 ---
 
 ## 1. Final state
@@ -9,39 +11,55 @@ Final state, what is actually validated, and what the next session should pick u
 | Area | Delivered |
 |---|---|
 | Playbooks | **65** across `_meta · recon(5) · web(28) · network(5) · ad(8) · cloud(4) · creds · c2-evasion(6) · phishing(3) · post-exploit(2) · report` — lint-clean |
-| Sandbox | `kratos-tools:core-v1` (Kali, ~40 tools, 16.5 GB) + `kratos-vpn-gateway:v1` (41 MB) |
-| Enforcement | `kx` wrapper (scope validation, base64 transport, egress gate, aggression guard), ps1 + sh |
-| Harness | `scripts/verify.ps1` — **15/15** on the rebuilt image |
+| Doctrine | flat authority: scope + law are the boundary; PoC is the default proof, not a ceiling; continuation conditions replace approval gates; DoS excluded by design |
+| Enforcement | `kx` (scope validation, base64 transport, egress gate, aggression guard, destructive precondition), ps1 + sh |
+| Ledger | `.pentest/engagement/<slug>/ledger.jsonl` — every exec and every bypass, with scope/egress flags |
+| State model | `scripts/kratos-state.py` → `findings.json` + `graph.db` (assets, scope coverage, runs) |
+| MCP | `adapters/mcp/kratos_mcp.py` — stdio server, 9 tools, untrusted-output framing |
+| Harness | `scripts/verify.ps1` — 15 checks: **15 pass / 0 fail / 5 skip** with Docker unavailable |
 | OpenCode | plugin `kratos`: 7 tools, 3 commands, 3 agents, skills auto-registered |
 | Cline + Freebuff | `sync-playbooks` adapters, `.clinerules`, `AGENTS.md`, tutorials |
-| Intel / coverage | `coverage.md` (47 ATT&CK / 9 WSTG), 18 chains, 25 ports, 16 technologies |
+| Intel / coverage | `coverage.md` (48 ATT&CK / 24 WSTG), 18 chains, `intel/cve-families.json` (15 CVEs, dated), 25 ports, 17 technologies |
 | Docs | README, usage, 3 harness tutorials, harness notes, sample report, this handoff |
-| UX | `.\kratos.ps1` one-liner; `full`/`core` profile switching on demand |
 
 ## 2. Validated vs not
 
-**Validated end-to-end (on this machine):**
-- M2: live WireGuard tunnel, fail-closed kill-switch, tunneled DNS, nftables scope + service allowlists, in-scope 200 / out-of-scope blocked
-- M3: plugin loads in OpenCode Desktop; all 7 tools smoke-tested; dogfood engagement ran against `compassiloilo.ph`
-- M4: adapters programmatically (65 skills per harness, rules content, idempotent AGENTS block)
-- M5/M7: lint, coverage generation, harness
+**Validated on the host (this session, no Docker required):**
+- `verify.ps1` — 15 pass / 0 fail / 5 skip; the 5 skips are all container-dependent
+- `lint-playbooks.py` — 65 playbooks, 0 errors
+- `check-config.py` — every `pentest.json` key and every `tools.yml` entry is consumed or structurally valid
+- `kx` behaviour, exercised directly: empty scope → exit 2; `service:` scope entry allowed; file target list → exit 2; lab-mode gate + ledger record; intensity from config on **both** wrappers
+- `kratos-state.py` — build / coverage / accounting / resume, on fixtures
+- MCP server — initialize, tools/list, tools/call, framing, path-traversal rejection, stateful round-trip
+- Playbook command lines — `bash -n` across every `docker exec` line in the newest playbooks
 
-**Documented-only (by decision):**
-- M6 live validation — lab has no SIEM/EDR; phishing/C2 infrastructure pending
-- M4 manual skill-load check in Cline/Freebuff (skipped by owner; adapters verified programmatically)
-- `compassiloilo.ph` `.git`/`.env` candidate paths — unverified; Sucuri blocked the egress IP and the re-check was deferred
+**Not validated — needs Docker and the image:**
+- Anything that runs inside `kratos-tools`: every playbook command, `nuclei`, `arjun`, `playwright`, the jq pipelines against real specs
+- Gateway scope enforcement, egress health, kill-switch behaviour
+- MCP tools that shell out to `kx` against a live target (`kratos_exec`, `kratos_http`, `kratos_egress`)
+- Image contents: `websocket-client`, `mitmproxy`, and the six tools in the plan's §10.4 are declared but unbuilt
+
+**Historical, from the earlier machine (not re-verified here):**
+- M2: live WireGuard tunnel, fail-closed kill-switch, tunneled DNS, nftables allowlists
+- M3: plugin loads in OpenCode Desktop, 7 tools smoke-tested, dogfood run against `compassiloilo.ph`
+- M4: adapters programmatically (65 skills per harness, rules content, idempotent AGENTS block)
+- M6 live validation: never done — no SIEM/EDR in the lab, no phishing/C2 infrastructure
 
 ## 3. Run it
 
 ```powershell
 .\kratos.ps1              # start (builds on first run) + health check
 .\kratos.ps1 status       # docker · images · stack · egress · plugin · profile
+.\kratos.ps1 state        # rebuild findings.json + graph.db
+.\kratos.ps1 coverage     # in-scope entries never observed
+.\kratos.ps1 resume       # everything a fresh session needs to continue
 .\kratos.ps1 full         # on demand: build + switch to C2/phishing tooling
-.\kratos.ps1 core         # switch back
 .\scripts\verify.ps1      # full harness (15 checks)
 ```
 
 Linux/macOS: `./kratos`, `./scripts/verify.sh`.
+
+MCP server: `python adapters/mcp/kratos_mcp.py` — see `adapters/mcp/README.md` for client config.
 
 ## 4. VPN key rotation (before any real client work)
 
@@ -62,23 +80,30 @@ Rotating the key in the provider dashboard is what revokes the old one — delet
 - **Linux**: native Docker; all `.sh` files are `755` in git; `verify.sh` uses `timeout` when available
 - **macOS**: works incidentally; script parity is maintained but not validated
 - Flat `docker/secrets/`, `docker/wordlists/`, `pentest.json`, `.pentest/` are gitignored
+- **Python on Windows**: `python` on PATH may be the Microsoft Store stub (exit 9009). `verify.ps1` probes PATH and standard install locations; MCP client configs must point at a real interpreter
 
 ## 6. Known limitations
 
-- Image is **16.5 GB** — next slimming lever is moving Playwright/Chromium to an optional layer or a slimmer base
+- **No image on this machine.** Docker daemon is not running and neither `kratos-tools:core-v1` nor `kratos-vpn-gateway:v1` exists, so every container-backed check SKIPs. Nothing in this handoff claims otherwise.
+- Image is **16.5 GB** where built — next slimming levers: multi-stage Go build, in-layer cache cleanup, Playwright/Chromium as an optional layer
+- **CVE intel decays.** `intel/cve-families.json` is dated 2026-11-23; refresh on schedule and on every advisory
+- **31 `refused` rows remain** in playbooks by decision: DoS/availability, real third-party users, and client-defence destruction. They are hazard exclusions, not permission gates
 - OSINT breadth is bounded by `docker/services.txt` (add domains deliberately; keep it tight)
-- Reverse-shell/C2 callbacks need an operator-owned callback host (no inbound ports published by default)
+- Reverse-shell/C2 callbacks need an operator-owned callback host; `service:<fqdn>` in `scope.txt` is the per-engagement mechanism
+- MCP server has not been exercised by a real MCP client, only by direct JSON-RPC
 - Cline skills are experimental (enable in Settings; slash-menu quirk possible)
 - Freebuff: ad-funded prompt analysis — owner-accepted; revisit against NDAs
 
 ## 7. Next session TODO
 
-1. **M6 live validation** — when the lab gains SIEM/EDR: run `siem-evasion` detection matrix; when phishing/C2 infra exists: build the full profile and validate campaigns in the lab
-2. **`compassiloilo.ph` re-check** — one gentle GET each for `.git/HEAD`, `.env` after the WAF block ages; verify status/content-type before recording anything
-3. **Image slimming** — optional layer for Playwright; re-verify after any image change
-4. **Full profile** — `.\kratos.ps1 full` when C2/phishing tooling is needed
-5. **Folder rename** — `Rename-Item ai-pentester kratos` after this session closes (nothing depends on the folder name)
-6. **Git remote** — repo is local-only; add a private remote when ready
+1. **Build the stack** — `.\kratos.ps1` (Docker Desktop must be running). Then `verify.ps1` should go 20/0/0 and every SKIP disappears.
+2. **Re-validate what is only host-proven** — run one playbook end to end (`vuln-sqli` or `vuln-api-spec`) and confirm the ledger records it.
+3. **MCP client smoke** — wire `adapters/mcp` into one real client (Cline or OpenCode) and call `kratos_scope` + `kratos_state`.
+4. **Refresh `intel/cve-families.json`** — check for advisories after 2026-11-23 before using `vuln-shell-cves`.
+5. **Image slimming** — the 16.5 GB figure deserves the measurement recipe in the plan (§6 of the working notes).
+6. **M6 live validation** — when the lab gains SIEM/EDR: `siem-evasion` detection matrix; phishing/C2 campaigns in the lab only.
+7. **`compassiloilo.ph` re-check** — one gentle GET each for `.git/HEAD`, `.env` after the WAF block ages.
+8. **Folder rename / git remote** — `Rename-Item ai-pentester kratos`; repo is local-only, add a private remote when ready.
 
 ## 8. Quick reference
 
@@ -89,6 +114,11 @@ Rotating the key in the provider dashboard is what revokes the old one — delet
 | Tunnel | `.\scripts\egress-check.ps1` |
 | Scoped execution | `.\scripts\kx.ps1 "<command>"` |
 | Engagement | `.\kratos.ps1 engagement <host-or-cidr>` |
+| State rebuild | `.\kratos.ps1 state` |
+| Coverage gaps | `.\kratos.ps1 coverage` |
+| Resume a session | `.\kratos.ps1 resume` |
+| Ledger | `.pentest\engagement\<slug>\ledger.jsonl` |
+| MCP server | `python adapters/mcp/kratos_mcp.py` |
 | Sync Cline/Freebuff | `.\scripts\sync-playbooks.ps1 -Target <workspace>` |
-| Coverage | `.\scripts\coverage-report.ps1` |
+| Coverage matrix | `.\scripts\coverage-report.ps1` |
 | Logs | `.\kratos.ps1 logs [gateway|tools]` |
