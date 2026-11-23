@@ -130,6 +130,19 @@ def main():
             print(f"[install] WARN optional pip package failed: {pkg}", flush=True)
 
     # ── go-install ─────────────────────────────────────────────────────
+    # A pip package can ship a console script with the same name as a Go tool
+    # (Python's `httpx` vs ProjectDiscovery's). `go install` refuses to overwrite
+    # a non-object file, so clear the shim first; the Python package stays
+    # importable, only its CLI entry point goes away.
+    for clash in ("httpx",):
+        shim = BIN / clash
+        try:
+            if shim.exists() and not shim.is_symlink():
+                shim.unlink()
+                print(f"[install] removed pip console script colliding with Go tool: {clash}", flush=True)
+        except OSError as exc:
+            print(f"[install] WARN could not remove {shim}: {exc}", flush=True)
+
     for t in tools:
         if t["strategy"] != "go-install":
             continue
