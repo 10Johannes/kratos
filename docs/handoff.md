@@ -29,17 +29,17 @@ Last updated: 2026-11-23, branch `doctrine/flat-authority`.
 - `verify.ps1` — **24 pass / 0 fail / 0 skip**, including live gateway enforcement (in-scope `200`, out-of-scope `000`)
 - Egress — WireGuard handshake fresh, exit IP `149.40.62.107`, DNS resolved through the tunnel
 - `check-tools.py` — 32 tools verified runnable inside the image, 0 required missing
+- **First engagement run through the full path** — OWASP Juice Shop as a lab target on loopback inside the gateway namespace (never traverses egress), `vuln-sqli` found a pre-auth login bypass: `401` → `200` with an admin JWT; evidence package, `findings.md`, `ledger.jsonl` (2 runs) and `graph.db`/`findings.json` all populated
+- **MCP driven by a real client** — OpenCode connected to `adapters/mcp`, `kratos_state` / `kratos_assets` / `kratos_ledger` returned nonce-framed results
 - `lint-playbooks.py` — 65 playbooks, 0 errors
 - `check-config.py` — every `pentest.json` key and every `tools.yml` entry is consumed or structurally valid
 - `check-refs.py` — 222 playbook cross-references resolve
 - `kx` behaviour, exercised directly: empty scope → exit 2; `service:` scope entry allowed; file target list → exit 2; lab-mode gate + ledger record; intensity from config on **both** wrappers
-- `kratos-state.py` — build / coverage / accounting / resume, on fixtures
-- MCP server — initialize, tools/list, tools/call, framing, path-traversal rejection, stateful round-trip
+- `kratos-state.py` — build / coverage / accounting / resume, on the real engagement
 
 **Not yet validated:**
-- A playbook run end to end against a real target (needs an engagement)
-- MCP server driven by an actual MCP client (only direct JSON-RPC so far)
-- `vuln-shell-cves` against a live host, and the `intel/cve-families.json` freshness after 2026-11-23
+- A second, different class end to end (the SQLi path proved the loop; injection classes share it)
+- `vuln-shell-cves` against a live host, and `intel/cve-families.json` freshness after 2026-11-23
 - Kill-switch behaviour with a dead tunnel (the current key is live)
 
 **Historical, from the earlier machine (not re-verified here):**
@@ -91,7 +91,7 @@ Rotating the key in the provider dashboard is what revokes the old one — delet
 - **31 `refused` rows remain** in playbooks by decision: DoS/availability, real third-party users, and client-defence destruction. They are hazard exclusions, not permission gates
 - OSINT breadth is bounded by `docker/services.txt` (add domains deliberately; keep it tight)
 - Reverse-shell/C2 callbacks need an operator-owned callback host; `service:<fqdn>` in `scope.txt` is the per-engagement mechanism
-- MCP server has not been exercised by a real MCP client, only by direct JSON-RPC
+- MCP server is exercised by OpenCode; other clients (Cline, Claude Code) remain untested
 - Cline skills are experimental (enable in Settings; slash-menu quirk possible)
 - Freebuff: ad-funded prompt analysis — owner-accepted; revisit against NDAs
 
