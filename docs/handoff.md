@@ -87,7 +87,6 @@ Rotating the key in the provider dashboard is what revokes the old one — delet
 ## 6. Known limitations
 
 - **Image built and measured.** `kratos-tools:core-v1` is **8.83 GB** (6.18 GB install layer + ~2.6 GB Kali base), down from 16.5 GB. Remaining lever: Playwright/Chromium as an optional layer.
-- Image is **16.5 GB** where built — next slimming levers: multi-stage Go build, in-layer cache cleanup, Playwright/Chromium as an optional layer
 - **CVE intel decays.** `intel/cve-families.json` is dated 2026-11-23; refresh on schedule and on every advisory
 - **31 `refused` rows remain** in playbooks by decision: DoS/availability, real third-party users, and client-defence destruction. They are hazard exclusions, not permission gates
 - OSINT breadth is bounded by `docker/services.txt` (add domains deliberately; keep it tight)
