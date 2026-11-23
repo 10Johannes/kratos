@@ -124,6 +124,14 @@ if ($python -and (Test-Path $checkCfg)) {
     if ($cfgCode -eq 0) { Pass "config + manifest consistency" } else { & $python $checkCfg; Fail "config validator (exit $cfgCode)" }
 } else { Skip "config validator (python missing)" }
 
+# ---------------------------------------------------------------- reference check
+$checkRefs = Join-Path $Root "scripts\check-refs.py"
+if ($python -and (Test-Path $checkRefs)) {
+    & $python $checkRefs *> $null
+    $refCode = $LASTEXITCODE
+    if ($refCode -eq 0) { Pass "playbook references resolve" } else { & $python $checkRefs; Fail "reference check (exit $refCode)" }
+} else { Skip "reference check (python missing)" }
+
 # ---------------------------------------------------------------- mcp server
 $mcpServer = Join-Path $Root "adapters\mcp\kratos_mcp.py"
 if ($python -and (Test-Path $mcpServer)) {
