@@ -2,6 +2,7 @@
 name: vuln-xxe
 description: "Detect and prove XML External Entity injection across XML, SOAP, SVG, and document-upload parsers: in-band entity probes, out-of-band callbacks for blind XXE, and parameter-entity vectors. Proof-first: callback marker or a harmless system-file read as the default proof. Triggers: 'xxe', 'xml external entity', 'external entity', 'xml injection', 'soap xxe', 'svg xxe', 'blind xxe', 'parameter entity', 'doctype injection'."
 attack: [T1190]
+wstg: [WSTG-INPV-07]
 risk: high
 intensity: [stealth, balanced, aggressive]
 ---

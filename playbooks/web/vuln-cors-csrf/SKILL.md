@@ -1,7 +1,7 @@
 ---
 name: vuln-cors-csrf
 description: "Test CORS origin-reflection misconfigurations and CSRF protections: credentialed cross-origin reads, null/subdomain origin acceptance, token validation gaps, and SameSite posture. Proof-first: documented cross-origin read of your own resource and a marker-valued state change on your own account. Triggers: 'cors', 'cors misconfiguration', 'origin reflection', 'cross-origin', 'csrf', 'cross-site request forgery', 'samesite', 'anticsrf token', 'credentialed cors', 'vuln-cors-csrf'."
-wstg: [WSTG-CLNT-07]
+wstg: [WSTG-CLNT-07, WSTG-SESS-05]
 risk: medium
 intensity: [stealth, balanced, aggressive]
 ---

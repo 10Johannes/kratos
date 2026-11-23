@@ -8,7 +8,7 @@ Final state, what is actually validated, and what the next session should pick u
 
 | Area | Delivered |
 |---|---|
-| Playbooks | **56** across `_meta · recon(5) · web(19) · network(5) · ad(8) · cloud(4) · creds · c2-evasion(6) · phishing(3) · post-exploit(2) · report` — lint-clean |
+| Playbooks | **65** across `_meta · recon(5) · web(28) · network(5) · ad(8) · cloud(4) · creds · c2-evasion(6) · phishing(3) · post-exploit(2) · report` — lint-clean |
 | Sandbox | `kratos-tools:core-v1` (Kali, ~40 tools, 16.5 GB) + `kratos-vpn-gateway:v1` (41 MB) |
 | Enforcement | `kx` wrapper (scope validation, base64 transport, egress gate, aggression guard), ps1 + sh |
 | Harness | `scripts/verify.ps1` — **15/15** on the rebuilt image |
@@ -23,7 +23,7 @@ Final state, what is actually validated, and what the next session should pick u
 **Validated end-to-end (on this machine):**
 - M2: live WireGuard tunnel, fail-closed kill-switch, tunneled DNS, nftables scope + service allowlists, in-scope 200 / out-of-scope blocked
 - M3: plugin loads in OpenCode Desktop; all 7 tools smoke-tested; dogfood engagement ran against `compassiloilo.ph`
-- M4: adapters programmatically (56 skills per harness, rules content, idempotent AGENTS block)
+- M4: adapters programmatically (65 skills per harness, rules content, idempotent AGENTS block)
 - M5/M7: lint, coverage generation, harness
 
 **Documented-only (by decision):**

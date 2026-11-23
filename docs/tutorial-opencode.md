@@ -74,7 +74,7 @@ target-touching commands (exit 3) while the tunnel is unhealthy.
 
 **Agents:** `pentest` (primary), `pentest-recon`, `pentest-web` (subagents)
 
-**Skills:** the full playbook library, auto-triggered by description (16 today; 56 planned by M6 — e.g. asking for "sql injection testing" loads `vuln-sqli`).
+**Skills:** the full playbook library, auto-triggered by description (65 today — e.g. asking for "sql injection testing" loads `vuln-sqli`).
 
 ## 5. First engagement walkthrough
 

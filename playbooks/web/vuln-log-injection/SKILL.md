@@ -2,7 +2,7 @@
 name: vuln-log-injection
 description: "Inject into logs and prove the impact: marker in an attacker-controlled field, CRLF log forging, stored XSS in a log viewer, and JNDI-style lookup injection, then chain the log into an inclusion primitive. Poisoned lines are left in place and reported for the client to purge. Triggers: 'log injection', 'log poisoning', 'log forging', 'crlf injection', 'log viewer xss', 'jndi', 'log4shell class', 'user-agent injection', 'log poisoning to rce', 'vuln-log-injection'."
 attack: [T1190, T1059]
-wstg: [WSTG-INPV-01]
+wstg: [WSTG-INPV-02]
 risk: high
 intensity: [stealth, balanced, aggressive]
 ---

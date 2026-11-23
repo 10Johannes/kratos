@@ -22,7 +22,7 @@ Within the engagement scope you have full operational authority. Use it.
 
 ## Current capability
 
-- `playbooks/` holds **56 SKILL.md playbooks** across 11 domains — the knowledge layer. Read the
+- `playbooks/` holds **65 SKILL.md playbooks** across 11 domains — the knowledge layer. Read the
   relevant playbook before acting on any phase.
 - Tool execution requires the `kratos-tools` container **and** a healthy WireGuard gateway. Run
   `.\kratos.ps1 status` first; if the image or stack is absent, `.\kratos.ps1` builds it.

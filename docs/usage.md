@@ -88,9 +88,9 @@ executing. `KRATOS_EGRESS_OFFLINE=1` is a lab-only override.
 
 ## 6. Playbook domains
 
-`_meta` (start/conventions) · `recon` · `web` (19) · `network` (5) · `ad` (8) ·
+`_meta` (start/conventions) · `recon` · `web` (28) · `network` (5) · `ad` (8) ·
 `cloud` (4) · `creds` · `c2-evasion` · `phishing` · `post-exploit` ·
-`report` — 56 playbooks.
+`report` — 65 playbooks.
 
 Every playbook lists preconditions, phases, expected output, evidence rules,
 proof policy, continuation conditions, and references.

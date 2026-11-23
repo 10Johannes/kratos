@@ -2,7 +2,7 @@
 name: vuln-mass-assignment
 description: "Test object property-level authorization: inject privileged fields into create and update operations, check whether the server binds them, and look for excessive data exposure in responses. Implementation-focused companion to the spec inventory. Triggers: 'mass assignment', 'autobinding', 'parameter binding', 'privilege field injection', 'excessive data exposure', 'object property level authorization', 'api3', 'isadmin', 'role injection', 'vuln-mass-assignment'."
 attack: [T1190]
-wstg: [WSTG-BUSL-01]
+wstg: [WSTG-ATHZ-02]
 risk: high
 intensity: [stealth, balanced, aggressive]
 ---

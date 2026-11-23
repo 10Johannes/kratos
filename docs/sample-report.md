@@ -8,7 +8,7 @@
 - **Scope:** `staging.acme.example`, `203.0.113.0/28` (exclusions: `mail.acme.example`)
 - **Window:** 2026-11-08 · Intensity: balanced
 - **Egress:** WireGuard tunnel, exit `198.51.100.24` (recorded at start)
-- **Toolkit:** Kratos 0.1 (48→56 playbooks)
+- **Toolkit:** Kratos 0.1 (65 playbooks)
 
 ---
 

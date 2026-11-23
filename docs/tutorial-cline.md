@@ -25,7 +25,7 @@ This writes:
 
 ```
 <workspace>/
-├── .cline/skills/<playbook>/SKILL.md     # 56 skills (Cline reads .cline/skills)
+├── .cline/skills/<playbook>/SKILL.md     # 65 skills (Cline reads .cline/skills)
 ├── .agents/skills/<playbook>/SKILL.md    # same library for Freebuff
 ├── .clinerules/pentest.md                # always-on rules (scope, kx, proof-first)
 └── AGENTS.md                             # managed kratos block
@@ -37,7 +37,7 @@ file if you edited it locally).
 ## 3. Verify skills load
 
 1. Open the workspace in VS Code.
-2. Cline panel → scale icon → **Skills** tab: 48 entries should be listed.
+2. Cline panel → scale icon → **Skills** tab: 65 entries should be listed.
 3. Type `/` in chat: skills appear in the command menu (known quirk in some
    extension versions — if the menu misses them, describe the phase instead,
    e.g. "run recon-domain against the target in scope", and Cline auto-matches).

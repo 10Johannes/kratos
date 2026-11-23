@@ -12,7 +12,7 @@ One canonical playbook library + a Docker Kali tool sandbox + thin per-harness a
 
 | Capability | Status |
 |---|---|
-| 56-playbook library (SKILL.md open standard — works in all 3 harnesses) | ✅ M1–M7 |
+| 65-playbook library (SKILL.md open standard — works in all 3 harnesses) | ✅ M1–M7 |
 | Docker Kali tool sandbox (`kratos-tools` container, core/full profiles) | ✅ M2 |
 | OPSEC egress — WireGuard/ProtonVPN gateway, fail-closed kill-switch, tunneled DNS | ✅ M2 |
 | Scope enforcement + `kx` host wrapper (network-layer, bypass-resistant) | ✅ M2/M3 (aggression guard added) |
