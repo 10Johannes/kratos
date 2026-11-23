@@ -97,7 +97,6 @@ Config (`pentest.json`, honored from M2):
 
 ## Guardrails
 
-- **No DoS/stress tooling** — not included, not behind a flag; auto-backoff guard protects client SLAs
 - **PoC-first exploitation** — marker payloads only (`pwned-<engagement-id>`); demonstrate, document, stop
 - **Scope enforcement** — network-layer allowlist; out-of-scope destinations are unreachable, period
 - **Egress enforcement** — all tool traffic tunnels through WireGuard (ProtonVPN dedicated IP by default); fail-closed
