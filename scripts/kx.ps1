@@ -51,7 +51,10 @@ function Write-Ledger {
     try {
         $dir = Join-Path $Root ".pentest\engagement\$Slug"
         New-Item -ItemType Directory -Force -Path $dir | Out-Null
-        Add-Content -Path (Join-Path $dir "ledger.jsonl") -Value $Json -Encoding UTF8
+        # AppendAllText with UTF8Encoding($false): Add-Content -Encoding UTF8 writes a BOM,
+        # and a BOM makes the first line unparseable for jq and strict JSON readers.
+        $utf8NoBom = New-Object System.Text.UTF8Encoding($false)
+        [System.IO.File]::AppendAllText((Join-Path $dir "ledger.jsonl"), $Json + "`n", $utf8NoBom)
     } catch { }
 }
 
@@ -264,7 +267,26 @@ if ($profile -eq 'proxychains') {
 
 function Assert-FileTargets {
     param([string[]]$CommandArgs, $Scope, [string]$Slug)
-    $flagArgs = @('-iL', '--target-list', '-l', '--list', '-i', '-w')
+    # Target-list flags are tool-specific: curl's -w/-i mean write-out and include-headers,
+    # ffuf's -w means wordlist. Dispatching on the tool avoids flagging curl requests as
+    # unscanned file targets.
+    $fileFlags = @{
+        'nmap'        = @('-iL', '--target-list')
+        'masscan'     = @('-iL', '--includefile')
+        'ffuf'        = @('-w')
+        'feroxbuster' = @('-w', '--wordlist')
+        'gobuster'    = @('-w', '--wordlist')
+        'dirsearch'   = @('-w', '--wordlist')
+        'nuclei'      = @('-l', '--list')
+        'httpx'       = @('-l', '--list')
+        'katana'      = @('-list')
+        'dalfox'      = @('-w', '--wordlist')
+    }
+    if ($CommandArgs.Count -eq 0) { return @() }
+    $tool = [System.IO.Path]::GetFileNameWithoutExtension($CommandArgs[0]).ToLower()
+    if (-not $fileFlags.ContainsKey($tool)) { return @() }
+    $flagArgs = $fileFlags[$tool]
+
     for ($i = 0; $i -lt $CommandArgs.Count - 1; $i++) {
         if ($flagArgs -notcontains $CommandArgs[$i]) { continue }
         $f = $CommandArgs[$i + 1]

@@ -141,14 +141,25 @@ if [[ "$EGRESS_PROFILE" == "proxychains" ]]; then
   CMD="proxychains4 -q $CMD"
 fi
 
-# Targets supplied by file (-iL/--target-list/-l/--list/-i/-w) are invisible to the
-# command-string scan below. Resolution against the engagement directory keeps the
-# pre-check honest instead of letting file-based scans fail later at connect time.
+# Targets supplied by file (-iL/--wordlist) are invisible to the command-string scan.
+# Flags are tool-specific: curl's -w is write-out, ffuf's -w is a wordlist. Dispatch on
+# the tool, then validate anything readable from the engagement directory.
 scan_file_targets() {
-  local prev="" arg f cand t
+  local prev="" arg f cand t tool
+  tool="$(echo "${CMD%% *}" | xargs basename 2>/dev/null)"
+  tool="${tool%% *}"
+  case "$tool" in
+    nmap)        FLAGS="-iL --target-list" ;;
+    masscan)     FLAGS="-iL --includefile" ;;
+    ffuf|dalfox) FLAGS="-w" ;;
+    feroxbuster|gobuster|dirsearch) FLAGS="-w --wordlist" ;;
+    nuclei|httpx) FLAGS="-l --list" ;;
+    katana)      FLAGS="-list" ;;
+    *)           return 0 ;;
+  esac
   for arg in $CMD; do
-    case "$prev" in
-      -iL|--target-list|-l|--list|-i|-w)
+    case " $FLAGS " in
+      *" $prev "*)
         f="$arg"
         cand="$ROOT/.pentest/engagement/$SLUG/$f"
         [[ -f "$f" ]] && cand="$f"

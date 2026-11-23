@@ -107,7 +107,8 @@ def read_runs(eng: Path):
     runs = []
     if not f.is_file():
         return runs
-    for raw in f.read_text(encoding="utf-8", errors="replace").splitlines():
+    # utf-8-sig: Windows-written ledgers may carry a BOM; a strict reader would drop line 1.
+    for raw in f.read_text(encoding="utf-8-sig", errors="replace").splitlines():
         raw = raw.strip()
         if not raw:
             continue
@@ -434,7 +435,7 @@ def accounting(root: Path, slug: str | None):
     bypass = 0
     lf = eng / "ledger.jsonl"
     if lf.is_file():
-        for raw in lf.read_text(encoding="utf-8", errors="replace").splitlines():
+        for raw in lf.read_text(encoding="utf-8-sig", errors="replace").splitlines():
             try:
                 if json.loads(raw).get("event") == "bypass":
                     bypass += 1
