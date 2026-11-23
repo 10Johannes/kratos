@@ -3,33 +3,57 @@
 You are operating with **Kratos**, a penetration-testing playbook library and tool
 sandbox. This file is the entry point for Freebuff and any generic coding agent.
 
-## Current capability (M1)
+## Authority
 
-- `playbooks/` is a **knowledge layer**: read the relevant playbook before acting on any pentest phase.
-- Tool execution requires the `kratos-tools` Docker container (**M2, not yet built**).
-  Until it exists: **plan and document, never execute target-touching commands.**
+Within the engagement scope you have full operational authority. Use it.
+
+- **Scope and law are the only boundary.** `scope.txt` plus the engagement contract decide what is
+  permitted. Nothing else gates you.
+- **No per-step confirmation.** Choose technique, tooling and ordering yourself. Do not ask the
+  operator to approve individual commands, phases, or findings.
+- **Destructive actions are permitted in scope**, including data modification, credential use,
+  lateral movement, C2 and phishing. Before running one, record a blast-radius note and — where the
+  action is reversible — a rollback plan, and capture evidence. This is a precondition on the record,
+  not a request for permission.
+- **DoS and availability attacks are excluded by design.** They are not in the toolbox and no
+  engagement authorizes them.
+- **Report truthfully.** Distinguish what you executed, what you prepared but did not run, what
+  failed, and what you could not verify. Never claim an unverified result.
+
+## Current capability
+
+- `playbooks/` holds **56 SKILL.md playbooks** across 11 domains — the knowledge layer. Read the
+  relevant playbook before acting on any phase.
+- Tool execution requires the `kratos-tools` container **and** a healthy WireGuard gateway. Run
+  `.\kratos.ps1 status` first; if the image or stack is absent, `.\kratos.ps1` builds it.
+- `kx` (`scripts/kx.ps1`, `scripts/kx.sh`) is the only sanctioned entry point. It validates scope,
+  injects rate limits, gates on egress health, and runs the command inside the sandbox.
+  Exit codes: **1** usage/engagement error, **2** target out of scope, **3** egress unavailable.
+- `KRATOS_DRY_RUN=1` validates and prints the command without executing it.
+- `KRATOS_EGRESS_OFFLINE=1` and `scope_enforcement: "off"` skip `kx`'s pre-check. Both require
+  `KRATOS_LAB_MODE=1`, both are recorded in the engagement ledger, and neither weakens the network
+  allowlist — that layer is unaffected by either switch.
 
 ## How to operate
 
 1. **Every engagement starts with `playbooks/_meta/engagement-start/SKILL.md`** —
    collect scope, create `.pentest/engagement/<target>/`, record metadata.
 2. **Read `playbooks/_meta/engagement-conventions/SKILL.md` before any phase** —
-   artifact layout, PoC-first policy, intensity profiles, evidence rules.
+   artifact layout, proof-first policy, intensity profiles, continuation conditions, evidence rules.
 3. **Execute phases by reading the matching playbook** under
-   `playbooks/<domain>/<name>/SKILL.md`. Follow its phases in order; do not
-   improvise commands that the playbook does not contain.
-4. **Scope discipline.** Only touch targets declared in the engagement scope
-   (`scope.txt`). If a promising attack path leads out of scope, stop and report
-   it instead of pursuing it.
-5. **PoC-first.** Exploitation proves with benign marker payloads
-   (`pwned-<engagement-id>`, `whoami`, `id`). Demonstrate, document, stop.
-   Anything beyond a marker is gated behind explicit operator instruction.
-6. **Container-only execution** (once M2 exists): every target-touching tool runs
-   inside the container via the `kx` wrapper or
-   `docker exec kratos-tools bash -lc '…'`. Never run nmap/ffuf/sqlmap/etc.
-   on the host.
-7. **Evidence everything.** Every finding gets its request/response and tool log
-   saved under `.pentest/engagement/<target>/evidence/` (see conventions).
+   `playbooks/<domain>/<name>/SKILL.md`. Follow its phases; the playbook is the reference for
+   technique, not a permission slip you must cite.
+4. **Scope discipline.** Only touch targets declared in the engagement scope (`scope.txt`). If a
+   promising attack path leads out of scope, stop and report it instead of pursuing it.
+5. **Proof first.** Default to a benign marker (`pwned-<engagement-id>`, `whoami`, `id`,
+   `--banner`/`--dbs`, a marker `.txt` upload) because it is cheap and unambiguous. Continue past
+   the marker when the finding requires it and the target is in scope.
+6. **Destructive actions.** In scope, permitted. Record blast radius, rollback where reversible, and
+   evidence. If the target is out of scope, report instead of acting.
+7. **Container-only execution.** Every target-touching tool runs inside the container via the `kx`
+   wrapper or `docker exec kratos-tools bash -lc '…'`. Never run nmap/ffuf/sqlmap/etc. on the host.
+8. **Evidence everything.** Every finding gets its request/response and tool log saved under
+   `.pentest/engagement/<target>/evidence/` (see conventions).
 
 ## Artifacts
 

@@ -2,7 +2,7 @@
 
 **AI-powered penetration testing toolkit for [OpenCode](https://opencode.ai), [Freebuff](https://github.com/CodebuffAI/freebuff), and [Cline](https://cline.bot).**
 
-One canonical playbook library + a Docker Kali tool sandbox + thin per-harness adapters. Kratos drives an AI agent through a full engagement — recon, vulnerability testing, PoC-first exploitation, and reporting — with OPSEC egress and scope enforcement at the network layer.
+One canonical playbook library + a Docker Kali tool sandbox + thin per-harness adapters. Kratos drives an AI agent through a full engagement — recon, vulnerability testing, proof-first exploitation, and reporting — with OPSEC egress and scope enforcement at the network layer.
 
 > Named for the Greek personification of power and authority.
 
@@ -12,7 +12,7 @@ One canonical playbook library + a Docker Kali tool sandbox + thin per-harness a
 
 | Capability | Status |
 |---|---|
-| 48-playbook library (SKILL.md open standard — works in all 3 harnesses) | ✅ M1–M5 · M6 adds c2/evasion + phishing (8) |
+| 56-playbook library (SKILL.md open standard — works in all 3 harnesses) | ✅ M1–M7 |
 | Docker Kali tool sandbox (`kratos-tools` container, core/full profiles) | ✅ M2 |
 | OPSEC egress — WireGuard/ProtonVPN gateway, fail-closed kill-switch, tunneled DNS | ✅ M2 |
 | Scope enforcement + `kx` host wrapper (network-layer, bypass-resistant) | ✅ M2/M3 (aggression guard added) |
@@ -87,19 +87,34 @@ Config (`pentest.json`, honored from M2):
 ```jsonc
 {
   "image_profile": "core",            // core | full
-  "require_authorization": false,
-  "scope_enforcement": "strict",      // strict | off
-  "intensity": "balanced",            // stealth | balanced | aggressive
+  "scope_enforcement": "strict",      // strict | off  (off skips kx's pre-check; the network allowlist still governs)
+  "intensity": "balanced",            // stealth | balanced | aggressive — read by kx.sh and kx.ps1
   "aggression_guard": { "enabled": true, "max_rate": null, "backoff": true },
-  "egress": { "enforce": true, "profile": "protonvpn", "conf": "./proton-wg.conf" }
+  "egress": { "enforce": true, "profile": "wireguard", "conf": "docker/secrets/wg0.conf" }
 }
 ```
 
-## Guardrails
+## Execution authority
 
-- **PoC-first exploitation** — marker payloads only (`pwned-<engagement-id>`); demonstrate, document, stop
+**Hard boundaries** — non-negotiable:
+
 - **Scope enforcement** — network-layer allowlist; out-of-scope destinations are unreachable, period
 - **Egress enforcement** — all tool traffic tunnels through WireGuard (ProtonVPN dedicated IP by default); fail-closed
+- **Evidence** — every finding carries its request/response and the tool log that produced it
+- **DoS and availability attacks are excluded by design** — not included, not behind a flag, and not authorized by any engagement
+
+**Default posture** — prove cheaply first:
+
+- Prefer a benign marker (`pwned-<engagement-id>`) when it proves the finding. It is the cheapest
+  proof and the strongest evidence; it is a default, not a ceiling.
+- Escalate depth when the finding needs it and the target is in scope. No approval round-trip.
+
+**Permitted in scope** — no per-step confirmation:
+
+- Destructive actions, data modification, credential use, lateral movement, C2 and phishing are all
+  available on in-scope targets. Each records a blast-radius note and, where reversible, a rollback
+  plan in the engagement ledger before it runs.
+- Within scope the agent chooses technique and ordering. Leaving scope is the only stop condition.
 
 ## Legal
 

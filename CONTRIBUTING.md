@@ -41,7 +41,7 @@ Copy `templates/playbook-template.md`, then fill in:
   (WSTG IDs), `risk` (`low|medium|high`, required for exploitation playbooks),
   `intensity` (subset of `stealth|balanced|aggressive`).
 - Body sections: Preconditions → Phases → Expected output → Evidence → PoC →
-  Escalation gate → Next phase → References.
+  Continuation → Next phase → References.
 - **Budget: under 5k tokens** (~20k characters) in SKILL.md. Deeper detail goes
   in a `docs/` subdirectory inside the playbook folder.
 
@@ -67,6 +67,6 @@ PR checklist:
 - [ ] Lint passes
 - [ ] Under 5k tokens
 - [ ] Every target-touching command runs via `docker exec kratos-tools bash -lc '…'` or `kx`
-- [ ] PoC uses marker payloads only; escalation gated
+- [ ] PoC is benign-by-default and reproducible; continuation conditions stated (in-scope + blast radius)
 - [ ] References are links, not copied content
 - [ ] ATT&CK/WSTG tags present and correctly formatted
