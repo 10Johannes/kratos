@@ -124,6 +124,17 @@ if ($python -and (Test-Path $checkCfg)) {
     if ($cfgCode -eq 0) { Pass "config + manifest consistency" } else { & $python $checkCfg; Fail "config validator (exit $cfgCode)" }
 } else { Skip "config validator (python missing)" }
 
+# ---------------------------------------------------------------- tools present
+$checkTools = Join-Path $Root "scripts\check-tools.py"
+$toolsImage = "kratos-tools:core-v1"
+$imageThere = $false
+try { & docker image inspect $toolsImage *> $null; $imageThere = ($LASTEXITCODE -eq 0) } catch { $imageThere = $false }
+if ($python -and (Test-Path $checkTools) -and $imageThere) {
+    & $python $checkTools --image $toolsImage --profile core *> $null
+    $toolsCode = $LASTEXITCODE
+    if ($toolsCode -eq 0) { Pass "image tools runnable" } else { & $python $checkTools --image $toolsImage --profile core; Fail "image tools (exit $toolsCode)" }
+} else { Skip "image tools (image not built)" }
+
 # ---------------------------------------------------------------- reference check
 $checkRefs = Join-Path $Root "scripts\check-refs.py"
 if ($python -and (Test-Path $checkRefs)) {
