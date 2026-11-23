@@ -98,8 +98,8 @@ Rotating the key in the provider dashboard is what revokes the old one — delet
 ## 7. Next session TODO
 
 1. ~~**Build the stack**~~ — done: images built, stack running, `verify.ps1` **24/0/0**, egress healthy.
-2. **First real validation** — scaffold an engagement and run one playbook end to end (`vuln-sqli` or `vuln-api-spec`) against an authorized target; confirm the ledger records it and `kratos.ps1 state` picks the finding up.
-3. **MCP client smoke** — wire `adapters/mcp` into one real client (Cline or OpenCode) and call `kratos_scope` + `kratos_state`.
+2. ~~**First real validation**~~ — done: Juice Shop lab target, `vuln-sqli` pre-auth bypass, evidence + ledger + state all recorded.
+3. ~~**MCP client smoke**~~ — done: OpenCode connects and calls the kratos tools.
 4. **Refresh `intel/cve-families.json`** — check for advisories after 2026-11-23 before using `vuln-shell-cves`.
 5. **Further slimming (optional)** — 8.83 GB now (was 16.5). Remaining lever: Playwright/Chromium as an optional layer, ~1.2–2.2 GB.
 6. **M6 live validation** — when the lab gains SIEM/EDR: `siem-evasion` detection matrix; phishing/C2 campaigns in the lab only.
