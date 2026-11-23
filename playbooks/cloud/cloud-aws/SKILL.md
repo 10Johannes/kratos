@@ -93,7 +93,7 @@ Marker first: prove it, record it, continue as the finding and scope require.
 | Reading secret values / object contents | `report-generation` as finding | in scope + blast radius noted |
 | IAM privilege escalation (policy attach, role assumption abuse) | this playbook (IAM policy path) | in scope + blast radius noted |
 | Using IMDS credentials | `cloud-*`/post-exploit path | in scope + blast radius noted |
-| Modifying any resource | **refused** | never |
+| Modifying any resource | permitted in scope | blast radius and rollback recorded |
 
 ## Next phase
 

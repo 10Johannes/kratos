@@ -87,7 +87,7 @@ Marker first: prove it, record it, continue as the finding and scope require.
 | Capability reached | Route | Condition |
 |---|---|---|
 | Disabling/altering logging or SIEM rules | **refused** | never |
-| Testing on a production SIEM without approval | **refused** | never |
+| Testing on a production SIEM | permitted in scope | blast radius noted |
 | Running further techniques | `adversary-emulation` | in scope + blast radius noted |
 
 ## Next phase

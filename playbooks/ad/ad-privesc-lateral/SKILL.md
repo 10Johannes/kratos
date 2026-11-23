@@ -85,7 +85,7 @@ Marker first: prove it, record it, continue as the finding and scope require.
 |---|---|---|
 | Writing an ACL (GenericAll/WriteDACL abuse) | this playbook (ACL write) | in scope + blast radius noted |
 | RBCD / delegation abuse | `net-reverse-shells` + post-exploit | in scope + blast radius noted |
-| GPO deployment | **refused without change control** | in scope + blast radius noted + client approval |
+| GPO deployment | permitted in scope | change window and rollback recorded |
 | Lateral session to another host | post-exploit path | in scope + blast radius noted |
 
 ## Next phase

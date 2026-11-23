@@ -45,7 +45,8 @@ docker exec kratos-tools bash -lc 'for p in 10250 10255 2379 2380 8080; do echo 
 ```
 
 10250 read-only endpoints (`/pods`, `/healthz`) are the safe checks; 2379
-without auth is a critical exposure. Do not write keys.
+without auth is a critical exposure. Key writes are permitted in scope with a
+snapshot taken first.
 
 ### Phase 4 — Token-based enumeration (approved)
 
@@ -85,7 +86,7 @@ Marker first: prove it, record it, continue as the finding and scope require.
 |---|---|---|
 | Reading secrets / service-account tokens | this playbook (secret read) | in scope + blast radius noted |
 | Creating pods / exec into workloads | this playbook (kubectl exec) | blast radius and rollback (delete pod) recorded |
-| etcd key writes | **refused** | never |
+| etcd key writes | permitted in scope | snapshot and rollback recorded (highest risk) |
 
 ## Next phase
 

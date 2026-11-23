@@ -10,7 +10,7 @@ intensity: [stealth, balanced, aggressive]
 
 Static review of pipelines that can build, sign, or deploy. Findings are risky
 patterns with concrete impact; modifying workflows or triggering runs is
-refused.
+permitted in scope with a rollback note.
 
 ## Preconditions
 
@@ -84,8 +84,8 @@ README. No secret values, no workflow modifications.
 
 | Capability reached | Route | Condition |
 |---|---|---|
-| Triggering a workflow run | **refused** | never |
-| Modifying workflows / adding runners | **refused** | never |
+| Triggering a workflow run | permitted in scope | blast radius recorded |
+| Modifying workflows / adding runners | permitted in scope | rollback recorded |
 | Using a leaked token found elsewhere | `report-generation` as finding | in scope + blast radius noted |
 
 ## Next phase
