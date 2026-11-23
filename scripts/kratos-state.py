@@ -1,0 +1,371 @@
+#!/usr/bin/env python3
+"""kratos-state -- build the engagement state model.
+
+Turns what a run leaves behind into queryable state:
+
+  ledger.jsonl  -> runs, targets, blast-radius notes
+  scope.txt     -> the coverage denominator
+  logs/**,      -> observed assets (hosts, IPs, services, endpoints)
+  evidence/**
+
+Outputs, in the engagement directory:
+
+  findings.json   machine-readable findings (mirrors findings.md)
+  graph.db        SQLite: assets, edges, scope coverage, run history
+
+Usage:
+  python scripts/kratos-state.py build [--engagement <slug>] [--root <repo>]
+  python scripts/kratos-state.py coverage [--engagement <slug>]
+
+Exit codes: 0 ok, 1 usage/engagement error, 2 nothing to build.
+"""
+import argparse
+import json
+import re
+import sqlite3
+import sys
+from datetime import datetime, timezone
+from pathlib import Path
+
+URL_RE = re.compile(r"https?://[^\s\"'<>)]+", re.I)
+IP_RE = re.compile(r"\b(\d{1,3}(?:\.\d{1,3}){3})\b")
+NMAP_HOST_RE = re.compile(r"^Nmap scan report for\s+(\S+?)\s*(?:\((\d{1,3}(?:\.\d{1,3}){3})\))?\s*$", re.I)
+NMAP_PORT_RE = re.compile(r"^(\d{1,5})/(tcp|udp)\s+open\s+(\S+)?", re.I)
+HOSTLABEL_RE = re.compile(r"\b((?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z]{2,24})\b", re.I)
+
+SKIP_SUFFIX = {
+    "txt", "conf", "json", "log", "js", "php", "html", "htm", "xml", "yml", "yaml", "md",
+    "py", "sh", "ps1", "go", "exe", "dll", "so", "bin", "zip", "tar", "gz", "jpg", "png",
+    "svg", "css", "sql", "bak", "min", "map",
+}
+
+SCHEMA = """
+CREATE TABLE IF NOT EXISTS assets (
+  id INTEGER PRIMARY KEY,
+  kind TEXT NOT NULL,              -- root_domain|subdomain|ip|service|endpoint
+  value TEXT NOT NULL,
+  parent_id INTEGER REFERENCES assets(id),
+  first_seen TEXT,
+  last_seen TEXT,
+  UNIQUE (kind, value)
+);
+CREATE TABLE IF NOT EXISTS edges (
+  src INTEGER NOT NULL REFERENCES assets(id),
+  dst INTEGER NOT NULL REFERENCES assets(id),
+  rel TEXT NOT NULL,
+  UNIQUE (src, dst, rel)
+);
+CREATE TABLE IF NOT EXISTS scope (
+  kind TEXT NOT NULL,              -- host|ip|cidr
+  value TEXT NOT NULL,
+  tested INTEGER NOT NULL DEFAULT 0,
+  asset_id INTEGER,
+  PRIMARY KEY (kind, value)
+);
+CREATE TABLE IF NOT EXISTS runs (
+  ts TEXT, cmd TEXT, class TEXT, exit INTEGER, targets TEXT
+);
+"""
+
+
+def now():
+    return datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
+
+
+def find_engagement(root: Path, slug: str | None) -> Path:
+    base = root / ".pentest" / "engagement"
+    if slug:
+        d = base / slug
+        if not d.is_dir():
+            sys.exit(f"engagement not found: {d}")
+        return d
+    dirs = sorted(p for p in base.iterdir() if p.is_dir()) if base.is_dir() else []
+    if len(dirs) == 1:
+        return dirs[0]
+    if not dirs:
+        sys.exit("no engagement found - run engagement-start first")
+    sys.exit("multiple engagements - pass --engagement <slug>")
+
+
+def read_scope(eng: Path):
+    f = eng / "scope.txt"
+    out = []
+    if not f.is_file():
+        return out
+    for raw in f.read_text(encoding="utf-8").splitlines():
+        line = raw.split("#", 1)[0].strip()
+        if not line or line.startswith("!"):
+            continue
+        kind, _, value = line.partition(":")
+        if value:
+            out.append((kind.strip().lower(), value.strip()))
+    return out
+
+
+def read_runs(eng: Path):
+    f = eng / "ledger.jsonl"
+    runs = []
+    if not f.is_file():
+        return runs
+    for raw in f.read_text(encoding="utf-8", errors="replace").splitlines():
+        raw = raw.strip()
+        if not raw:
+            continue
+        try:
+            obj = json.loads(raw)
+        except json.JSONDecodeError:
+            continue
+        if obj.get("event") == "exec":
+            runs.append(obj)
+    return runs
+
+
+def iter_log_text(eng: Path):
+    for sub in ("logs", "evidence"):
+        d = eng / sub
+        if not d.is_dir():
+            continue
+        for p in sorted(d.rglob("*")):
+            if p.is_file() and p.stat().st_size <= 8_000_000:
+                try:
+                    yield p, p.read_text(encoding="utf-8", errors="replace")
+                except OSError:
+                    continue
+
+
+def classify_host(host: str):
+    if IP_RE.fullmatch(host):
+        return "ip"
+    labels = host.lower().split(".")
+    if len(labels) <= 2:
+        return "root_domain"
+    return "subdomain"
+
+
+def collect(eng: Path, runs):
+    """Return (observations, services) where observations is a set of (kind, value)."""
+    obs = set()
+    services = []  # (host, port, proto, name)
+
+    for run in runs:
+        for target in str(run.get("targets", "")).split(","):
+            target = target.strip()
+            if not target:
+                continue
+            if re.fullmatch(r"\d{1,3}(\.\d{1,3}){3}", target):
+                obs.add(("ip", target))
+            else:
+                obs.add((classify_host(target), target.lower()))
+
+    for path, text in iter_log_text(eng):
+        for url in URL_RE.findall(text):
+            m = re.match(r"https?://([^/:]+)(:\d+)?(/[^?#\s]*)?", url, re.I)
+            if not m:
+                continue
+            host, port, tail = m.group(1).lower(), m.group(2), m.group(3) or "/"
+            obs.add(("ip", host) if IP_RE.fullmatch(host) else (classify_host(host), host))
+            obs.add(("endpoint", f"https://{host}{port or ''}{tail.split('?')[0]}"))
+        for ip in IP_RE.findall(text):
+            obs.add(("ip", ip))
+
+        current = None
+        for line in text.splitlines():
+            hm = NMAP_HOST_RE.match(line.strip())
+            if hm:
+                current = (hm.group(2) or hm.group(1) or "").lower()
+                if current:
+                    obs.add(("ip", current) if IP_RE.fullmatch(current) else (classify_host(current), current))
+                continue
+            pm = NMAP_PORT_RE.match(line.strip())
+            if pm and current:
+                services.append((current, pm.group(1), pm.group(2).lower(), (pm.group(3) or "").strip()))
+
+        for host in HOSTLABEL_RE.findall(text):
+            host = host.lower().strip(".")
+            tld = host.rsplit(".", 1)[-1]
+            if tld in SKIP_SUFFIX or host.endswith((".local", ".internal")):
+                continue
+            obs.add((classify_host(host), host))
+
+    return obs, services
+
+
+def build(root: Path, slug: str | None):
+    eng = find_engagement(root, slug)
+    slug = eng.name
+    scope = read_scope(eng)
+    runs = read_runs(eng)
+    obs, services = collect(eng, runs)
+
+    for host, port, proto, name in services:
+        obs.add(("service", f"{host}:{port}/{proto}" + (f" {name}" if name else "")))
+
+    if not obs and not scope:
+        print("nothing to build: no scope entries, ledger runs, or logs")
+        return 2
+
+    db = sqlite3.connect(eng / "graph.db")
+    db.executescript(SCHEMA)
+    db.execute("DELETE FROM assets")
+    db.execute("DELETE FROM edges")
+    db.execute("DELETE FROM scope")
+    db.execute("DELETE FROM runs")
+
+    stamp = now()
+    ids = {}
+
+    def upsert(kind, value, parent=None):
+        cur = db.execute("SELECT id FROM assets WHERE kind=? AND value=?", (kind, value))
+        row = cur.fetchone()
+        if row:
+            db.execute("UPDATE assets SET last_seen=? WHERE id=?", (stamp, row[0]))
+            aid = row[0]
+        else:
+            aid = db.execute(
+                "INSERT INTO assets (kind, value, first_seen, last_seen) VALUES (?,?,?,?)",
+                (kind, value, stamp, stamp),
+            ).lastrowid
+        if parent and parent != aid:
+            db.execute("UPDATE assets SET parent_id=? WHERE id=?", (parent, aid))
+            db.execute("INSERT OR IGNORE INTO edges (src,dst,rel) VALUES (?,?,?)", (aid, parent, "belongs_to"))
+        ids[(kind, value)] = aid
+        return aid
+
+    # hosts first, then children, so parents exist
+    for kind, value in sorted(obs, key=lambda kv: ({"root_domain": 0, "subdomain": 1, "ip": 2}.get(kv[0], 3), kv[1])):
+        if kind == "endpoint":
+            continue
+        parent = None
+        if kind in ("subdomain", "service"):
+            host = value.split(":")[0]
+            parent = ids.get((classify_host(host), host)) or ids.get(("ip", host))
+            if parent is None:
+                parent = upsert("root_domain" if kind == "subdomain" else "ip",
+                                ".".join(host.split(".")[-2:]) if kind == "subdomain" else host)
+        upsert(kind, value, parent)
+
+    for kind, value in sorted(o for o in obs if o[0] == "endpoint"):
+        host = re.match(r"https?://([^/:]+)", value, re.I)
+        parent = None
+        if host:
+            h = host.group(1).lower()
+            parent = ids.get((classify_host(h), h)) or ids.get(("ip", h))
+        upsert("endpoint", value, parent)
+
+    for kind, value in scope:
+        aid = None
+        for (k, v), i in ids.items():
+            if kind == "ip" and v == value:
+                aid = i
+                break
+            if kind == "host" and v == value:
+                aid = i
+                break
+            if kind == "cidr" and IP_RE.fullmatch(v) and _in_cidr(v, value):
+                aid = i
+                break
+        tested = 1 if aid else 0
+        db.execute("INSERT OR REPLACE INTO scope (kind,value,tested,asset_id) VALUES (?,?,?,?)",
+                   (kind, value, tested, aid))
+
+    for run in runs:
+        db.execute("INSERT INTO runs (ts,cmd,class,exit,targets) VALUES (?,?,?,?,?)",
+                   (run.get("ts"), run.get("cmd"), run.get("class"), run.get("exit"), run.get("targets")))
+    db.commit()
+
+    counts = dict(db.execute("SELECT kind, COUNT(*) FROM assets GROUP BY kind").fetchall())
+    tested = db.execute("SELECT COUNT(*) FROM scope WHERE tested=1").fetchone()[0]
+    total_scope = db.execute("SELECT COUNT(*) FROM scope").fetchone()[0]
+    db.close()
+
+    write_findings(eng, slug)
+
+    print(f"engagement: {slug}")
+    print(f"  assets: {sum(counts.values())} {counts}")
+    print(f"  scope coverage: {tested}/{total_scope} entries observed")
+    print(f"  runs: {len(runs)}")
+    print(f"  wrote: {eng / 'graph.db'}")
+    return 0
+
+
+def _in_cidr(ip: str, cidr: str):
+    try:
+        net, bits = cidr.split("/", 1)
+        bits = int(bits)
+        ipb = [int(x) for x in ip.split(".")]
+        nb = [int(x) for x in net.split(".")]
+    except (ValueError, AttributeError):
+        return False
+    if len(ipb) != 4 or len(nb) != 4:
+        return False
+    v = (ipb[0] << 24) | (ipb[1] << 16) | (ipb[2] << 8) | ipb[3]
+    n = (nb[0] << 24) | (nb[1] << 16) | (nb[2] << 8) | nb[3]
+    mask = (0xFFFFFFFF << (32 - bits)) & 0xFFFFFFFF if bits else 0
+    return (v & mask) == (n & mask)
+
+
+FINDING_ENTRY_RE = re.compile(r"^##\s+(F-\d+)\s+(.+?)\s+[-\u2014]\s+(\S+)\s*$", re.M)
+
+
+def write_findings(eng: Path, slug: str):
+    """Seed findings.json from findings.md headings; never overwrite existing entries."""
+    path = eng / "findings.json"
+    data = {"engagement": slug, "generated": now(), "findings": []}
+    if path.is_file():
+        try:
+            data = json.loads(path.read_text(encoding="utf-8"))
+        except json.JSONDecodeError:
+            pass
+    known = {f.get("id") for f in data.get("findings", [])}
+
+    md = eng / "findings.md"
+    if md.is_file():
+        for m in FINDING_ENTRY_RE.finditer(md.read_text(encoding="utf-8", errors="replace")):
+            fid, title, severity = m.group(1), m.group(2).strip(), m.group(3).strip()
+            if fid in known:
+                continue
+            data.setdefault("findings", []).append({
+                "id": fid,
+                "title": title,
+                "severity": severity,
+                "class": None,
+                "asset": None,
+                "cvss": None,
+                "tags": [],
+                "evidence": None,
+                "status": "open",
+                "recorded": now(),
+            })
+
+    data["engagement"] = slug
+    data["generated"] = now()
+    path.write_text(json.dumps(data, indent=2) + "\n", encoding="utf-8")
+    return path
+
+
+def coverage(root: Path, slug: str | None):
+    eng = find_engagement(root, slug)
+    db = sqlite3.connect(eng / "graph.db")
+    rows = db.execute("SELECT kind,value,tested FROM scope ORDER BY tested, value").fetchall()
+    if not rows:
+        print("no scope entries recorded - run the build first")
+        return 2
+    untested = [f"{k}:{v}" for k, v, t in rows if not t]
+    print(f"scope entries: {len(rows)}  tested: {len(rows) - len(untested)}  untested: {len(untested)}")
+    for entry in untested:
+        print(f"  untested  {entry}")
+    return 0
+
+
+def main():
+    ap = argparse.ArgumentParser(description="Kratos engagement state builder")
+    ap.add_argument("command", nargs="?", default="build", choices=["build", "coverage"])
+    ap.add_argument("--engagement", default=None)
+    ap.add_argument("--root", default=str(Path(__file__).resolve().parent.parent))
+    args = ap.parse_args()
+    root = Path(args.root)
+    return build(root, args.engagement) if args.command == "build" else coverage(root, args.engagement)
+
+
+if __name__ == "__main__":
+    sys.exit(main())

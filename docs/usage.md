@@ -122,6 +122,19 @@ coverage gaps. Reports stay inside `.pentest/` (gitignored).
 The harness prints PASS/FAIL/SKIP and exits non-zero on failures; Docker-busy
 moments yield SKIPs (retry later), never hidden failures.
 
+### Engagement state
+
+`scripts/kratos-state.py` turns a run's leftovers into queryable state:
+
+```bash
+python scripts/kratos-state.py build       # ledger + scope + logs -> findings.json, graph.db
+python scripts/kratos-state.py coverage    # in-scope entries never observed
+```
+
+`graph.db` holds assets (`root_domain` → `subdomain` / `ip` → `service` / `endpoint`), the scope
+denominator with a tested flag, and the run history from `ledger.jsonl`. Rebuilding is idempotent
+and never overwrites findings already recorded in `findings.json`.
+
 ## 10. Safety model
 
 - Egress is tunnel-only with a fail-closed kill-switch; out-of-scope
