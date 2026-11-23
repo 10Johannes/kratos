@@ -28,7 +28,10 @@ Within the engagement scope you have full operational authority. Use it.
   `.\kratos.ps1 status` first; if the image or stack is absent, `.\kratos.ps1` builds it.
 - `kx` (`scripts/kx.ps1`, `scripts/kx.sh`) is the only sanctioned entry point. It validates scope,
   injects rate limits, gates on egress health, and runs the command inside the sandbox.
-  Exit codes: **1** usage/engagement error, **2** target out of scope, **3** egress unavailable.
+  Exit codes: **1** usage/engagement error, **2** target out of scope (including a missing or
+  empty `scope.txt`), **3** egress unavailable, **4** destructive command without a blast-radius note.
+- State-changing commands carry `KRATOS_BLAST_RADIUS` (and `KRATOS_ROLLBACK` where reversible);
+  every invocation is appended to `.pentest/engagement/<slug>/ledger.jsonl`.
 - `KRATOS_DRY_RUN=1` validates and prints the command without executing it.
 - `KRATOS_EGRESS_OFFLINE=1` and `scope_enforcement: "off"` skip `kx`'s pre-check. Both require
   `KRATOS_LAB_MODE=1`, both are recorded in the engagement ledger, and neither weakens the network

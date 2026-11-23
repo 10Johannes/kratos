@@ -44,12 +44,28 @@ fi
 SCOPE_FILE="$ROOT/.pentest/engagement/$SLUG/scope.txt"
 
 # ------ ledger + lab mode -------------------------------------------------------------------------------------------------------------------
+json_escape() { printf '%s' "$1" | tr '\n\r\t' '   ' | sed -e 's/\\/\\\\/g' -e 's/"/\\"/g'; }
 ledger() { # append one JSON object to the engagement ledger
   local lf="$ROOT/.pentest/engagement/$SLUG/ledger.jsonl"
   mkdir -p "$(dirname "$lf")" 2>/dev/null || true
   printf '%s\n' "$1" >> "$lf" 2>/dev/null || true
 }
 now_iso() { date -u +%Y-%m-%dT%H:%M:%SZ; }
+
+# Commands that change state on the target require a recorded precondition:
+# a blast-radius note and (where reversible) a rollback plan.
+DESTRUCTIVE_RE='(--dump\b|--file-write|--os-shell|--os-cmd|--sql-shell|(^|[[:space:]])rm[[:space:]]+-|(^|[[:space:]])dd[[:space:]]|mkfs|shred|truncate|DROP[[:space:]]+TABLE|DELETE[[:space:]]+FROM|UPDATE[[:space:]]+[^[:space:]]+[[:space:]]+SET|wmiexec|smbexec|atexec|psexec|evil-winrm|secretsdump|ntdsutil|vssadmin|crontab[[:space:]]+-|schtasks|reg[[:space:]]+add|systemctl[[:space:]]+enable|(-X|--request)[[:space:]]*(PUT|DELETE|PATCH))'
+classify() { if grep -qiE "$DESTRUCTIVE_RE" <<< "$1"; then echo destructive; else echo exploit; fi; }
+
+BLAST_RADIUS="${KRATOS_BLAST_RADIUS:-}"
+ROLLBACK="${KRATOS_ROLLBACK:-}"
+CMD_CLASS="$(classify "$CMD")"
+if [[ "$CMD_CLASS" == "destructive" && -z "$BLAST_RADIUS" ]]; then
+  echo "REFUSED: destructive command requires a blast-radius note." >&2
+  echo "  re-run with KRATOS_BLAST_RADIUS='what changes, what it affects'" >&2
+  echo "  and optionally KRATOS_ROLLBACK='how to restore it'" >&2
+  exit 4
+fi
 
 LAB_MODE="${KRATOS_LAB_MODE:-0}"
 EGRESS_BYPASS=0
@@ -233,4 +249,15 @@ fi
 
 docker exec kratos-vpn-gateway /usr/local/bin/scope-sync.sh "/config/engagement/$SLUG/scope.txt" >/dev/null 2>&1 || true
 docker exec kratos-tools ln -sfn "/engagements/$SLUG" /engagements/current >/dev/null
+
+START_EPOCH=$(date +%s)
 docker exec kratos-tools bash -lc "cd /workspace && $CMD"
+RC=$?
+END_EPOCH=$(date +%s)
+
+TARGETS="$( { grep -oE 'https?://[^/[:space:]"'"'"'<>]+' <<< "$CMD" | sed -E 's#https?://##; s#:[0-9]+$##'
+               grep -oE '\b[0-9]{1,3}(\.[0-9]{1,3}){3}\b' <<< "$CMD"; } | sort -u | paste -sd, - )"
+
+ledger "{\"ts\":\"$(now_iso)\",\"event\":\"exec\",\"cmd\":\"$(json_escape "$CMD")\",\"class\":\"$CMD_CLASS\",\"targets\":\"$(json_escape "$TARGETS")\",\"scope_check\":\"$([[ $SCOPE_BYPASS -eq 1 ]] && echo skipped || echo enforced)\",\"egress_bypass\":$([[ $EGRESS_BYPASS -eq 1 ]] && echo true || echo false),\"blast_radius\":\"$(json_escape "$BLAST_RADIUS")\",\"rollback\":\"$(json_escape "$ROLLBACK")\",\"exit\":$RC,\"duration_s\":$((END_EPOCH - START_EPOCH))}"
+
+exit $RC

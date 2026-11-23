@@ -234,6 +234,19 @@ if (-not $slug) { throw "No engagement found - run engagement-start first (creat
 $cmd = ($Command -join ' ').Trim()
 if (-not $cmd) { throw 'usage: kx "<command to run inside kratos-tools>"' }
 
+# State-changing commands require a recorded precondition: blast radius and,
+# where reversible, a rollback plan.
+$destructiveRx = '(--dump\b|--file-write|--os-shell|--os-cmd|--sql-shell|(^|\s)rm\s+-|(^|\s)dd\s|mkfs|shred|truncate|DROP\s+TABLE|DELETE\s+FROM|UPDATE\s+\S+\s+SET|wmiexec|smbexec|atexec|psexec|evil-winrm|secretsdump|ntdsutil|vssadmin|crontab\s+-|schtasks|reg\s+add|systemctl\s+enable|(-X|--request)\s+(PUT|DELETE|PATCH))'
+$cmdClass = if ($cmd -match $destructiveRx) { 'destructive' } else { 'exploit' }
+$blastRadius = [string]$env:KRATOS_BLAST_RADIUS
+$rollback = [string]$env:KRATOS_ROLLBACK
+if ($cmdClass -eq 'destructive' -and -not $blastRadius) {
+    Write-Host "REFUSED: destructive command requires a blast-radius note."
+    Write-Host "  re-run with KRATOS_BLAST_RADIUS='what changes, what it affects'"
+    Write-Host "  and optionally KRATOS_ROLLBACK='how to restore it'"
+    exit 4
+}
+
 $profile = if ($config.egress -and $config.egress.profile) { [string]$config.egress.profile } else { "wireguard" }
 if ($profile -eq 'proxychains') {
     if ($cmd -match '(^|[;&|]\s*)masscan\b') {
@@ -334,5 +347,22 @@ try { docker exec kratos-tools ln -sfn "/engagements/$slug" /engagements/current
 # scripts containing quotes. Base64 makes the exec argument quote-proof.
 $wrapped = "cd /workspace && $cmd"
 $b64 = [Convert]::ToBase64String([System.Text.Encoding]::UTF8.GetBytes($wrapped))
+$startEpoch = [DateTimeOffset]::UtcNow.ToUnixTimeSeconds()
 docker exec kratos-tools bash -lc "echo $b64 | base64 -d | bash"
-exit $LASTEXITCODE
+$rc = $LASTEXITCODE
+$endEpoch = [DateTimeOffset]::UtcNow.ToUnixTimeSeconds()
+
+$t = Get-Targets -Text $cmd
+$targets = (@($t.UrlHosts) + @($t.Ips) | Sort-Object -Unique) -join ','
+$scopeState = if ($scopeBypass) { 'skipped' } else { 'enforced' }
+$egressFlag = if ($egressBypass) { 'true' } else { 'false' }
+$ts = (Get-Date).ToUniversalTime().ToString("yyyy-MM-ddTHH:mm:ssZ")
+$line = '{"ts":"' + $ts + '","event":"exec","cmd":' + (ConvertTo-Json -InputObject $cmd -Compress) +
+        ',"class":"' + $cmdClass + '","targets":' + (ConvertTo-Json -InputObject $targets -Compress) +
+        ',"scope_check":"' + $scopeState + '","egress_bypass":' + $egressFlag +
+        ',"blast_radius":' + (ConvertTo-Json -InputObject $blastRadius -Compress) +
+        ',"rollback":' + (ConvertTo-Json -InputObject $rollback -Compress) +
+        ',"exit":' + $rc + ',"duration_s":' + ($endEpoch - $startEpoch) + '}'
+Write-Ledger -Slug $slug -Json $line
+
+exit $rc
