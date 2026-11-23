@@ -23,7 +23,14 @@ spec; `newman` is not in the image.
 - `kratos-tools` running through the healthy gateway — every command via `kx`
 - At least one valid credential pair (two roles if the engagement provides them), and one without
   credentials for the unauthenticated pass
+- Session variables: create `/workspace/.secrets.env` once. Every command below sources it, so
+  tokens stay out of the command lines and out of the evidence. The engagement directory is mounted
+  at `/workspace` and is gitignored.
 - `engagement-conventions` read — marker is `pwned-<engagement_id>`
+
+```bash
+docker exec kratos-tools bash -lc 'umask 077; printf "TOKEN=%s\nLOW_TOKEN=%s\n" "PASTE_USER_TOKEN" "PASTE_LOW_PRIV_TOKEN" > /workspace/.secrets.env'
+```
 
 ## Phases
 
@@ -50,7 +57,8 @@ Reduce the spec to what you will actually test: method, path, parameters, and th
 requirement the document claims.
 
 ```bash
-docker exec kratos-tools bash -lc 'jq -r ".paths | to_entries[] | .key as \$p | .value | to_entries[] | \"\(.key|ascii_upcase) \(\$p) auth=\(.value.security // \"inherited\")\"" /workspace/evidence/vuln-api-spec/openapi.json | sort | tee /workspace/logs/vuln-api-spec/operations.txt'
+# @tsv avoids nested quotes entirely: no string literals inside the jq program
+docker exec kratos-tools bash -lc 'jq -r ".paths | to_entries[] | .key as \$p | .value | to_entries[] | [.key, \$p, (.value.security | tostring)] | @tsv" /workspace/evidence/vuln-api-spec/openapi.json | sort | tee /workspace/logs/vuln-api-spec/operations.txt'
 ```
 
 ```bash
@@ -70,7 +78,7 @@ docker exec kratos-tools bash -lc 'while read -r m p _; do code=$(curl -s -o /de
 ```
 
 ```bash
-docker exec kratos-tools bash -lc 'while read -r m p _; do code=$(curl -s -o /dev/null -w "%{http_code}" -X "$m" -H "Authorization: Bearer $TOKEN" "https://TARGET$p"); echo "$code $m $p"; done < /workspace/logs/vuln-api-spec/operations.txt | sort | tee /workspace/logs/vuln-api-spec/auth-user.txt'
+docker exec kratos-tools bash -lc '. /workspace/.secrets.env 2>/dev/null; while read -r m p _; do code=$(curl -s -o /dev/null -w "%{http_code}" -X "$m" -H "Authorization: Bearer $TOKEN" "https://TARGET$p"); echo "$code $m $p"; done < /workspace/logs/vuln-api-spec/operations.txt | sort | tee /workspace/logs/vuln-api-spec/auth-user.txt'
 ```
 
 Read the matrix three ways:
@@ -99,7 +107,7 @@ Send structurally wrong values one at a time and watch for `500`s, stack traces,
 A `400` with a message is correct behaviour; a `500` is the finding.
 
 ```bash
-docker exec kratos-tools bash -lc 'for body in "{\"email\":123}" "{\"email\":null}" "{\"email\":{\"a\":1}}" "{\"unknown_field\":\"pwned-ENGID\"}"; do code=$(curl -s -o /dev/null -w "%{http_code}" -X POST -H "Content-Type: application/json" -H "Authorization: Bearer $TOKEN" -d "$body" "https://TARGET/api/v1/users"); echo "$code $body"; done | tee /workspace/logs/vuln-api-spec/validation.txt'
+docker exec kratos-tools bash -lc '. /workspace/.secrets.env 2>/dev/null; for body in "{\"email\":123}" "{\"email\":null}" "{\"email\":{\"a\":1}}" "{\"unknown_field\":\"pwned-ENGID\"}"; do code=$(curl -s -o /dev/null -w "%{http_code}" -X POST -H "Content-Type: application/json" -H "Authorization: Bearer $TOKEN" -d "$body" "https://TARGET/api/v1/users"); echo "$code $body"; done | tee /workspace/logs/vuln-api-spec/validation.txt'
 ```
 
 ### Phase 6 — Confirm the boundary

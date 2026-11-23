@@ -21,7 +21,13 @@ must already be in `scope.txt` — an out-of-scope host is a report line, not a 
 - Engagement initialized via `engagement-start`; every candidate host in `scope.txt`
 - `kratos-tools` running through the healthy gateway — every command via `kx`
 - The version you are already testing, established by `vuln-api-spec`
+- Session variables: create `/workspace/.secrets.env` once. Every command below sources it, so
+  tokens stay out of the command lines and out of the evidence.
 - `engagement-conventions` read — marker is `pwned-<engagement_id>`
+
+```bash
+docker exec kratos-tools bash -lc 'umask 077; printf "TOKEN=%s\nLOW_TOKEN=%s\n" "PASTE_USER_TOKEN" "PASTE_LOW_PRIV_TOKEN" > /workspace/.secrets.env'
+```
 
 ## Phases
 
@@ -73,7 +79,7 @@ The core of this playbook. Pick one operation that is protected on the current v
 old one for it with the same credential — then without it.
 
 ```bash
-docker exec kratos-tools bash -lc 'for v in v1 v2 v3; do for auth in "Authorization: Bearer $TOKEN" "Authorization: Bearer invalid"; do code=$(curl -s -o /dev/null -w "%{http_code}" -H "$auth" "https://TARGET/api/$v/admin/users"); echo "$code /api/$v/admin/users [$auth]"; done; done | tee /workspace/logs/vuln-api-inventory/cross-version.txt'
+docker exec kratos-tools bash -lc '. /workspace/.secrets.env 2>/dev/null; for v in v1 v2 v3; do for auth in "Authorization: Bearer $TOKEN" "Authorization: Bearer invalid"; do code=$(curl -s -o /dev/null -w "%{http_code}" -H "$auth" "https://TARGET/api/$v/admin/users"); echo "$code /api/$v/admin/users [$auth]"; done; done | tee /workspace/logs/vuln-api-inventory/cross-version.txt'
 ```
 
 The finding is a row where an old version returns `200` while the current one returns `401/403`, with
