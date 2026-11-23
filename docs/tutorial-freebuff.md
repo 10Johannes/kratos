@@ -54,8 +54,8 @@ Freebuff reads `AGENTS.md`, sees the kratos block, and picks the
 2. **Egress** — "run the egress health check" → `scripts\egress-check.ps1`.
 3. **Recon** — "run recon for the current engagement" → `recon-domain` +
    `recon-web`; every command through `scripts\kx.ps1`.
-4. **PoC-first test** — "test the search parameter for reflected XSS, marker
-   only" → `vuln-xss`; evidence saved under `evidence/`.
+4. **Proof-first test** — "test the search parameter for reflected XSS, prove it
+   with a marker" → `vuln-xss`; evidence saved under `evidence/`.
 5. **Report** — "generate the engagement report" → Markdown report assembled
    from `findings.md` + evidence index.
 

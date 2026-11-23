@@ -91,10 +91,10 @@ executing. `KRATOS_EGRESS_OFFLINE=1` is a lab-only override.
 
 `_meta` (start/conventions) · `recon` · `web` (19) · `network` (5) · `ad` (8) ·
 `cloud` (4) · `creds` · `c2-evasion` · `phishing` · `post-exploit` ·
-`report` — 48 playbooks today, 8 more in M6 (c2/evasion + phishing).
+`report` — 56 playbooks.
 
 Every playbook lists preconditions, phases, expected output, evidence rules,
-PoC policy, escalation gates, and references.
+proof policy, continuation conditions, and references.
 
 ## 7. Harnesses
 
@@ -129,8 +129,9 @@ moments yield SKIPs (retry later), never hidden failures.
   destinations are unreachable at the network layer.
 - Scope enforcement is literal host/IP/CIDR matching; the gateway allowlist is
   the backstop.
-- PoC-first: marker payloads only; escalation gates require explicit operator
-  instruction.
-- No DoS tooling. Aggression guard enforces traffic ceilings.
+- Proof-first: default to benign markers; continue past them when the finding
+  requires it and the target is in scope, recording blast radius and rollback.
+- DoS and availability attacks are excluded by design. The aggression guard
+  enforces traffic ceilings.
 - `certipy`/`kiterunner` land with the next image rebuild; `bloodhound-python`,
   `awscli`, `ldapsearch`, `nc` are in the current manifest.

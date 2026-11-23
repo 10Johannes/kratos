@@ -10,126 +10,126 @@
       "name": "Ext public web app to code execution",
       "path": ["recon-web", "waf-bypass", "vuln-rce", "net-reverse-shells", "privesc-linux"],
       "techniques": ["T1595", "T1190", "T1059", "T1071", "T1548"],
-      "gate": "shell requires explicit operator approval"
+      "continuation": "reverse shell: in scope, blast radius noted, rollback recorded; host access cross-checked against scope.txt"
     },
     {
       "id": "sqli-to-data",
       "name": "SQL injection to data exposure proof",
       "path": ["recon-web", "vuln-sqli", "report-generation"],
       "techniques": ["T1190"],
-      "gate": "banner/db names only; dumps gated"
+      "continuation": "banner/db names as the default proof; extraction volume and blast radius recorded when data access is required in scope"
     },
     {
       "id": "ssrf-to-cloud-metadata",
       "name": "SSRF to cloud instance metadata",
       "path": ["recon-web", "vuln-ssrf", "cloud-aws"],
       "techniques": ["T1190", "T1552.005"],
-      "gate": "instance-id only; credential paths gated"
+      "continuation": "instance-id as the default proof; credential paths permitted in scope with blast radius and rollback note"
     },
     {
       "id": "idor-to-account-takeover",
       "name": "IDOR to cross-account access",
       "path": ["recon-web", "vuln-idor", "vuln-auth-session"],
       "techniques": ["T1190", "T1078"],
-      "gate": "controlled accounts only; other users gated"
+      "continuation": "controlled accounts as the default proof; other-user objects only when in scope, identity recorded"
     },
     {
       "id": "xss-to-session",
       "name": "Stored XSS to session compromise",
       "path": ["vuln-xss", "vuln-auth-session"],
       "techniques": ["T1059.007", "T1539"],
-      "gate": "marker payload only; session theft gated"
+      "continuation": "marker payload as the default proof; session theft continues in scope with blast radius noted"
     },
     {
       "id": "upload-to-webshell",
       "name": "File upload to web execution",
       "path": ["vuln-file-upload", "vuln-rce", "net-reverse-shells"],
       "techniques": ["T1105", "T1190", "T1059"],
-      "gate": "marker .txt only; webshell upload gated"
+      "continuation": "marker .txt as the default proof; webshell upload in scope with execution path and cleanup recorded"
     },
     {
       "id": "ssrf-to-internal-pivot",
       "name": "SSRF to internal service reach",
       "path": ["vuln-ssrf", "net-pivoting-tunnels"],
       "techniques": ["T1190", "T1090"],
-      "gate": "internal exploitation gated"
+      "continuation": "internal ranges must be declared in scope.txt before the pivot; blast radius recorded"
     },
     {
       "id": "spray-to-domain-admin",
       "name": "Password spray to domain admin",
       "path": ["ad-recon-enum", "cred-bruteforce", "ad-netexec", "ad-privesc-lateral"],
       "techniques": ["T1087.002", "T1110.003", "T1021.002", "T1098"],
-      "gate": "policy-aware spraying; privilege use gated"
+      "continuation": "lockout policy checked first; privilege use permitted in scope with blast radius"
     },
     {
       "id": "kerberoast-to-admin",
       "name": "Kerberoasting to service compromise",
       "path": ["ad-recon-enum", "ad-kerberos", "ad-netexec", "ad-privesc-lateral"],
       "techniques": ["T1558.003", "T1078"],
-      "gate": "capture proof only; cracked cred use gated"
+      "continuation": "capture proof as default; cracked-credential use permitted in scope, logged as credential use"
     },
     {
       "id": "adcs-esc8-relay",
       "name": "Coerced auth relay to ADCS",
       "path": ["ad-certificate-services", "ad-coerced-auth-relay", "ad-privesc-lateral"],
       "techniques": ["T1649", "T1557.001"],
-      "gate": "capture/relay proof only; cert issuance gated"
+      "continuation": "capture/relay proof as default; certificate issuance permitted in scope with rollback (revoke/delete)"
     },
     {
       "id": "relay-to-smb",
       "name": "Poisoning/relay to SMB execution",
       "path": ["ad-coerced-auth-relay", "ad-netexec", "net-reverse-shells"],
       "techniques": ["T1557.001", "T1021.002"],
-      "gate": "execution gated; time-boxed poisoning"
+      "continuation": "execution permitted in scope; poisoning time-boxed with rollback"
     },
     {
       "id": "external-to-internal",
       "name": "External foothold to internal network",
       "path": ["vuln-rce", "net-reverse-shells", "net-pivoting-tunnels", "recon-network"],
       "techniques": ["T1190", "T1059", "T1090", "T1046"],
-      "gate": "scope-limited internal scanning"
+      "continuation": "internal ranges must be listed in scope.txt; the network-layer allowlist governs"
     },
     {
       "id": "phish-to-foothold",
       "name": "Phishing to initial access",
       "path": ["phishing-infrastructure", "phishing-campaign", "net-reverse-shells"],
       "techniques": ["T1566.002", "T1059"],
-      "gate": "named authorized recipients only; execution gated"
+      "continuation": "recipients must be named in scope; campaign execution permitted with blast radius and takedown plan"
     },
     {
       "id": "aws-key-to-admin",
       "name": "Leaked AWS key to account control",
       "path": ["recon-secrets-osint", "cloud-aws", "cloud-cicd"],
       "techniques": ["T1552.001", "T1078.004"],
-      "gate": "read-only listing; IAM changes refused"
+      "continuation": "read-only as default; IAM changes permitted in scope with blast radius and rollback (detach/delete)"
     },
     {
       "id": "k8s-anon-to-secret",
       "name": "Anonymous Kubernetes to secret access",
       "path": ["cloud-kubernetes", "report-generation"],
       "techniques": ["T1610", "T1552.007"],
-      "gate": "exposure proof only; secret reads gated"
+      "continuation": "exposure proof as default; secret reads permitted in scope, values redacted in evidence"
     },
     {
       "id": "cicd-injection-to-secret",
       "name": "CI/CD workflow injection to secrets",
       "path": ["cloud-cicd", "cloud-aws"],
       "techniques": ["T1195", "T1552.001"],
-      "gate": "static analysis only; triggering refused"
+      "continuation": "static analysis as default; pipeline triggering permitted in scope with blast radius and rollback"
     },
     {
       "id": "takeover-to-phish",
       "name": "Subdomain takeover to phishing surface",
       "path": ["vuln-subdomain-takeover", "phishing-infrastructure"],
       "techniques": ["T1584.001", "T1566.002"],
-      "gate": "claim-free verification; claiming gated"
+      "continuation": "claim-free verification as default; claiming permitted in scope with rollback (release)"
     },
     {
       "id": "waf-bypass-to-exploit",
       "name": "WAF bypass enables owned exploitation",
       "path": ["waf-bypass", "vuln-sqli", "vuln-rce"],
       "techniques": ["T1190"],
-      "gate": "bypass proves the playbook's marker only"
+      "continuation": "bypass proves the marker by default; hand-off to the vuln playbook continues in scope"
     }
   ]
 }

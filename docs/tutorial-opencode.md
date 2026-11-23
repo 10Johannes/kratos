@@ -1,7 +1,7 @@
 # Kratos on OpenCode — Tutorial
 
 Hands-on guide: install the plugin, start an engagement, run recon and a
-PoC-first test, and generate the report. Reference documentation lives in
+proof-first test, and generate the report. Reference documentation lives in
 `docs/usage.md` as it lands; this is the walkthrough.
 
 ---
@@ -113,12 +113,13 @@ sandbox, i.e. `.pentest/engagement/<slug>/logs/recon-*/` on the host. Expect:
 `subdomains.txt`, `live.txt` (tech + CDN flags), `wafw00f.json`, `cdncheck.txt`,
 `js-inventory.txt`.
 
-### Step 4 — A PoC-first test
+### Step 4 — A proof-first test
 
-> Test the login parameters for SQL injection, PoC only.
+> Test the login parameters for SQL injection, prove it with a marker.
 
 The agent loads `vuln-sqli`, probes manually, confirms with
-`sqlmap --batch --banner` (names only — never `--dump`), and saves:
+`sqlmap --batch --banner` (names first; `--dump` only if the finding requires
+it and the target is in scope), and saves:
 
 ```
 evidence/vuln-sqli-login-password/

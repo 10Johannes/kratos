@@ -1,6 +1,11 @@
 # Kratos — P0 Plan: Verification & Portability
 
-**Status:** approved, ready to implement
+> **Superseded (2026-11-23).** This plan predates the flat-authority doctrine revision. Its
+> "PoC-first" references describe the previous policy — see `AGENTS.md` and
+> `playbooks/_meta/engagement-conventions/SKILL.md` for the current rule. Kept for history; do not
+> implement from this document.
+
+**Status:** superseded
 **Scope:** P0 only (3 defects + 5 work steps). Backlog is recorded at the end, not built.
 **Gate:** `scripts/verify.ps1 -Strict` after every step; a step lands green before the next starts.
 

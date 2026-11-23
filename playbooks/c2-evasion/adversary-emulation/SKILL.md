@@ -9,14 +9,14 @@ intensity: [stealth, balanced, aggressive]
 # Adversary Emulation
 
 Runs a chosen chain from `intel/attack-chains.json` in a lab to validate both
-the toolkit and the defenders' telemetry. Each step keeps its own gate; the
-chain is a plan, not an authorization.
+the toolkit and the defenders' telemetry. Each step carries its own continuation
+condition; the chain is a plan, and the engagement scope is what authorizes it.
 
 ## Preconditions
 
-- Lab or contracted environment (no production emulation)
-- The chain's playbooks exist and their gates are understood
-- Approved credentials/sessions for the chain's steps
+- Lab or contracted environment; a production target only when it is in `scope.txt`
+- The chain's playbooks exist and their continuation conditions are known
+- Credentials/sessions for the chain's steps, consistent with the scope
 - Operator watching the run (time-boxed)
 - `engagement-conventions` read
 
@@ -29,15 +29,16 @@ chain is a plan, not an authorization.
 docker exec kratos-tools bash -lc 'jq -r ".chains[] | \"\(.id) :: \(.name) :: \(.path | join(\" -> \"))\"" /engagements/current/intel/attack-chains.json 2>/dev/null || jq -r ".chains[].id" /workspace/intel/attack-chains.json 2>/dev/null || echo "copy intel/ into the engagement or read it from the toolkit"'
 ```
 
-Pick one chain; write the explicit step list and the approval for each gated
-step.
+Pick one chain; write the explicit step list and, for each step, its precondition
+check — target in `scope.txt`, blast radius noted, rollback recorded where
+reversible.
 
 ### Phase 2 — Execute step by step
 
 Follow the chain's `path` array, reading each playbook. Between steps:
 
 - verify the previous step's evidence is saved
-- verify the next step's gate is passed
+- verify the next step's continuation condition holds (target in scope, blast radius recorded)
 - record the timestamp for telemetry correlation
 
 ### Phase 3 — Capture telemetry expectations
@@ -72,20 +73,20 @@ and the detection gaps into `report-generation`.
 
 ## PoC
 
-**Chain completion in lab:**
+**Chain completion:**
 
-- Every step's marker evidence (identity output, proof pair, lab artifact)
-- No production execution, no persistence
+- Every step's proof evidence (identity output, proof pair, lab artifact)
+- Persistence only where the chain requires it, with the teardown recorded
 
-Demonstrate, document, stop.
+Prove first, then continue as the chain and scope require.
 
-## Escalation gate
+## Continuation
 
-| Capability reached | Route | Requires |
+| Capability reached | Route | Condition |
 |---|---|---|
-| Any gated step in the chain | that step's playbook gate | explicit operator instruction |
-| Production execution | **refused** | never |
-| Persistence/implant survival | **refused** | never |
+| Any step in the chain | that step's playbook | target in `scope.txt`; blast radius and rollback recorded |
+| Production execution | the target's own playbooks | permitted when the production asset is in scope and the engagement covers emulation |
+| Persistence / implant survival | `c2-frameworks` | in scope; teardown and cleanup recorded |
 
 ## Next phase
 

@@ -25,9 +25,9 @@ This writes:
 
 ```
 <workspace>/
-├── .cline/skills/<playbook>/SKILL.md     # 48 skills (Cline reads .cline/skills)
+├── .cline/skills/<playbook>/SKILL.md     # 56 skills (Cline reads .cline/skills)
 ├── .agents/skills/<playbook>/SKILL.md    # same library for Freebuff
-├── .clinerules/pentest.md                # always-on rules (scope, kx, PoC-first)
+├── .clinerules/pentest.md                # always-on rules (scope, kx, proof-first)
 └── AGENTS.md                             # managed kratos block
 ```
 
@@ -66,11 +66,12 @@ Cline follows `recon-domain` → `recon-web`. Every command goes through
 `scripts\kx.ps1` (Cline's terminal runs PowerShell on Windows), which enforces
 scope + egress and executes inside `kratos-tools`.
 
-### Step 4 — Testing (PoC-first)
+### Step 4 — Testing (proof-first)
 
-> Test the login parameters for SQL injection, PoC only.
+> Test the login parameters for SQL injection, prove it with a marker.
 
-`vuln-sqli` runs manual probes then `sqlmap --banner/--dbs` (names only).
+`vuln-sqli` runs manual probes then `sqlmap --banner/--dbs` (names first; `--dump`
+only if the finding requires it and the target is in scope).
 Cline saves request/response + tool log under `.pentest/engagement/<slug>/evidence/`
 and appends to `findings.md`.
 
