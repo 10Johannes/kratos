@@ -81,7 +81,22 @@ if [[ "${KRATOS_EGRESS_OFFLINE:-0}" == "1" ]]; then
 fi
 
 # ------ helpers ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------
-is_service() { local h="${1,,}"; for s in $SERVICE_ALLOWLIST; do [[ "$h" == "$s" || "$h" == *".$s" ]] && return 0; done; return 1; }
+is_service() { # host: global allowlist + engagement-scoped `service:` lines (decision 31)
+  local h="${1,,}" s line raw
+  for s in $SERVICE_ALLOWLIST; do
+    [[ "$h" == "$s" || "$h" == *".$s" ]] && return 0
+  done
+  if [[ -f "$SCOPE_FILE" ]]; then
+    while IFS= read -r raw || [[ -n "$raw" ]]; do
+      line="${raw%%#*}"; line="$(echo "$line" | xargs)"
+      [[ "$line" == service:* ]] || continue
+      s="${line#service:}"; s="${s,,}"
+      [[ -z "$s" ]] && continue
+      [[ "$h" == "$s" || "$h" == *".$s" ]] && return 0
+    done < "$SCOPE_FILE"
+  fi
+  return 1
+}
 
 in_cidr() { # ip cidr
   local ip="$1" cidr="$2"
@@ -126,6 +141,38 @@ if [[ "$EGRESS_PROFILE" == "proxychains" ]]; then
   CMD="proxychains4 -q $CMD"
 fi
 
+# Targets supplied by file (-iL/--target-list/-l/--list/-i/-w) are invisible to the
+# command-string scan below. Resolution against the engagement directory keeps the
+# pre-check honest instead of letting file-based scans fail later at connect time.
+scan_file_targets() {
+  local prev="" arg f cand t
+  for arg in $CMD; do
+    case "$prev" in
+      -iL|--target-list|-l|--list|-i|-w)
+        f="$arg"
+        cand="$ROOT/.pentest/engagement/$SLUG/$f"
+        [[ -f "$f" ]] && cand="$f"
+        if [[ -f "$cand" ]]; then
+          while IFS= read -r t || [[ -n "$t" ]]; do
+            t="${t%%#*}"; t="$(echo "$t" | xargs)"
+            [[ -z "$t" ]] && continue
+            t="${t%%:*}"
+            in_scope "$t" && continue
+            is_private "$t" && continue
+            is_service "$t" && continue
+            echo "BLOCKED (out of scope, from $f): $t" >&2
+            return 1
+          done < "$cand"
+        else
+          echo "WARNING: target list '$f' is not readable from the engagement directory - targets are not pre-checked; the network allowlist governs." >&2
+        fi
+        ;;
+    esac
+    prev="$arg"
+  done
+  return 0
+}
+
 # ------ scope validation -------------------------------------------------------------------------------------------------------------------------------
 if [[ "$SCOPE_ENFORCEMENT" == "strict" ]]; then
   if [[ ! -s "$SCOPE_FILE" ]]; then
@@ -150,6 +197,8 @@ if [[ "$SCOPE_ENFORCEMENT" == "strict" ]]; then
     echo "BLOCKED (out-of-scope IP): $ip" >&2
     blocked=1
   done < <(grep -oE '\b[0-9]{1,3}(\.[0-9]{1,3}){3}\b' <<< "$CMD" | sort -u)
+
+  scan_file_targets || exit 2
 
   [[ $blocked -eq 1 ]] && exit 2
 elif [[ "$SCOPE_ENFORCEMENT" == "off" ]]; then
@@ -258,6 +307,19 @@ END_EPOCH=$(date +%s)
 TARGETS="$( { grep -oE 'https?://[^/[:space:]"'"'"'<>]+' <<< "$CMD" | sed -E 's#https?://##; s#:[0-9]+$##'
                grep -oE '\b[0-9]{1,3}(\.[0-9]{1,3}){3}\b' <<< "$CMD"; } | sort -u | paste -sd, - )"
 
-ledger "{\"ts\":\"$(now_iso)\",\"event\":\"exec\",\"cmd\":\"$(json_escape "$CMD")\",\"class\":\"$CMD_CLASS\",\"targets\":\"$(json_escape "$TARGETS")\",\"scope_check\":\"$([[ $SCOPE_BYPASS -eq 1 ]] && echo skipped || echo enforced)\",\"egress_bypass\":$([[ $EGRESS_BYPASS -eq 1 ]] && echo true || echo false),\"blast_radius\":\"$(json_escape "$BLAST_RADIUS")\",\"rollback\":\"$(json_escape "$ROLLBACK")\",\"exit\":$RC,\"duration_s\":$((END_EPOCH - START_EPOCH))}"
+# Egress IP comes from the engagement record, not a per-command docker exec:
+# a second container round-trip on every invocation is not worth the latency.
+EGRESS_IP=""
+META_FILE="$ROOT/.pentest/engagement/$SLUG/metadata.json"
+if [[ -f "$META_FILE" ]]; then
+  if command -v jq >/dev/null 2>&1; then
+    EGRESS_IP="$(jq -r '.egress.verified_ip // empty' "$META_FILE" 2>/dev/null)"
+  else
+    EGRESS_IP="$(sed -n 's/.*"verified_ip"[[:space:]]*:[[:space:]]*"\{0,1\}\([^",}]*\)"\{0,1\}.*/\1/p' "$META_FILE" | head -1)"
+  fi
+  [[ "$EGRESS_IP" == "null" ]] && EGRESS_IP=""
+fi
+
+ledger "{\"ts\":\"$(now_iso)\",\"event\":\"exec\",\"cmd\":\"$(json_escape "$CMD")\",\"class\":\"$CMD_CLASS\",\"targets\":\"$(json_escape "$TARGETS")\",\"scope_check\":\"$([[ $SCOPE_BYPASS -eq 1 ]] && echo skipped || echo enforced)\",\"egress_bypass\":$([[ $EGRESS_BYPASS -eq 1 ]] && echo true || echo false),\"egress_ip\":\"$(json_escape "$EGRESS_IP")\",\"blast_radius\":\"$(json_escape "$BLAST_RADIUS")\",\"rollback\":\"$(json_escape "$ROLLBACK")\",\"exit\":$RC,\"duration_s\":$((END_EPOCH - START_EPOCH))}"
 
 exit $RC

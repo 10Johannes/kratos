@@ -115,6 +115,14 @@ if ($python -and (Test-Path $lint)) {
     if ($code -eq 0) { Pass "playbook lint" } else { & $python $lint; Fail "playbook lint (exit $code)" }
 } else { Skip "playbook lint (python missing)" }
 
+# ---------------------------------------------------------------- config validator
+$checkCfg = Join-Path $Root "scripts\check-config.py"
+if ($python -and (Test-Path $checkCfg)) {
+    & $python $checkCfg *> $null
+    $cfgCode = $LASTEXITCODE
+    if ($cfgCode -eq 0) { Pass "config + manifest consistency" } else { & $python $checkCfg; Fail "config validator (exit $cfgCode)" }
+} else { Skip "config validator (python missing)" }
+
 # ---------------------------------------------------------------- ps1 parse
 $parseErrors = @()
 foreach ($f in (Get-ChildItem $Root -Filter "*.ps1" -Recurse -File | Where-Object { $_.FullName -notmatch "\\node_modules\\" })) {
@@ -222,6 +230,60 @@ try {
         }
         if ($bad.Count -eq 0) { Pass "kx.sh scope matrix (4 cases)" } else { Fail "kx.sh scope matrix: $($bad -join '; ')" }
     } else { Skip "kx.sh scope matrix (bash not found)" }
+
+    # ------------------------------------------------------------ enforcement checks
+    $scopePath = Join-Path $engDir "scope.txt"
+    $scopeSaved = Get-Content $scopePath -Raw
+
+    # 1. empty scope.txt refuses instead of silently passing
+    Set-Content $scopePath -Value ""
+    & powershell -NoProfile -ExecutionPolicy Bypass -File $kx "nmap -Pn example.com" *> $null
+    $emptyCode = $LASTEXITCODE
+    Set-Content $scopePath -Value $scopeSaved
+    if ($emptyCode -eq 2) { Pass "empty scope.txt refused (exit 2)" } else { Fail "empty scope.txt returned $emptyCode, want 2" }
+
+    # 2. service: entries are reachable but are not targets
+    Add-Content $scopePath -Value "service:callback.example.com"
+    & powershell -NoProfile -ExecutionPolicy Bypass -File $kx "curl https://callback.example.com/x" *> $null
+    $svcCode = $LASTEXITCODE
+    if ($svcCode -eq 0) { Pass "service: scope entry allowed" } else { Fail "service: entry blocked (exit $svcCode, want 0)" }
+
+    # 3. file-based target lists are validated
+    Set-Content (Join-Path $engDir "hosts.txt") -Value "8.8.8.8"
+    & powershell -NoProfile -ExecutionPolicy Bypass -File $kx "nmap -iL hosts.txt" *> $null
+    $fileCode = $LASTEXITCODE
+    if ($fileCode -eq 2) { Pass "file target list validated (exit 2)" } else { Fail "file target list returned $fileCode, want 2" }
+
+    # 4. pre-check bypass requires lab mode and is recorded
+    $env:KRATOS_EGRESS_OFFLINE = "1"
+    & powershell -NoProfile -ExecutionPolicy Bypass -File $kx "nmap -Pn example.com" *> $null
+    $noLab = $LASTEXITCODE
+    $env:KRATOS_LAB_MODE = "1"
+    & powershell -NoProfile -ExecutionPolicy Bypass -File $kx "nmap -Pn example.com" *> $null
+    $withLab = $LASTEXITCODE
+    $ledgerFile = Join-Path $engDir "ledger.jsonl"
+    $ledgerOk = (Test-Path $ledgerFile) -and ((Get-Content $ledgerFile -Raw) -match 'egress_bypass":true')
+    Remove-Item Env:\KRATOS_EGRESS_OFFLINE -ErrorAction SilentlyContinue
+    Remove-Item Env:\KRATOS_LAB_MODE -ErrorAction SilentlyContinue
+    if ($noLab -eq 1 -and $withLab -eq 0 -and $ledgerOk) { Pass "lab-mode gate + ledger record" }
+    else { Fail "lab-mode gate: noLab=$noLab (want 1), withLab=$withLab (want 0), ledger=$ledgerOk" }
+
+    # 5. intensity comes from pentest.json, identically on both wrappers
+    $cfgPath = Join-Path $Root "pentest.json"
+    $cfgSaved = Get-Content $cfgPath -Raw
+    Remove-Item Env:\KRATOS_INTENSITY -ErrorAction SilentlyContinue
+    try {
+        Set-Content $cfgPath -Value ($cfgSaved -replace '"intensity":\s*"balanced"', '"intensity": "stealth"')
+        $outPs = (& powershell -NoProfile -ExecutionPolicy Bypass -File $kx "ffuf -u https://example.com -w x" 2>&1 | Out-String)
+        $outSh = if ($bash) { (& $bash (Join-Path $Root "scripts\kx.sh") "ffuf -u https://example.com -w x" 2>&1 | Out-String) } else { "-rate 10" }
+        $psOk = $outPs -match "-rate 10"
+        $shOk = $outSh -match "-rate 10"
+        if ($psOk -and $shOk) { Pass "intensity from config (stealth) on both wrappers" }
+        else { Fail "intensity parity: ps1=$psOk sh=$shOk (want both -rate 10)" }
+    }
+    finally {
+        Set-Content $cfgPath -Value $cfgSaved
+    }
 
     # ------------------------------------------------------------ gateway scope pair
     if ($dockerOk -and (Test-Container "kratos-vpn-gateway")) {

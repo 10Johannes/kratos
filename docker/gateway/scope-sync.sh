@@ -41,12 +41,21 @@ if [[ ! -s "$SCOPE" ]]; then
 fi
 
 count=0
+scount=0
 while IFS= read -r raw || [[ -n "$raw" ]]; do
   line="${raw%%#*}"
   line="$(echo "$line" | xargs)"
   [[ -z "$line" ]] && continue
   case "$line" in
     "!"*) continue ;;
+    service:*)
+      # Engagement-scoped service (decision 31): reachable, never a target.
+      # Resolves into the services set only - never allowed4/allowed6.
+      h="${line#service:}"
+      for ip in $(dig +short "$h" A 2>/dev/null | grep -E '^[0-9.]+$'); do
+        addsvc "$ip"; scount=$((scount + 1))
+      done
+      ;;
     host:*)
       h="${line#host:}"
       for ip in $(dig +short "$h" A 2>/dev/null | grep -E '^[0-9.]+$'); do
@@ -67,3 +76,4 @@ while IFS= read -r raw || [[ -n "$raw" ]]; do
 done < "$SCOPE"
 
 log "allowlist synced: $count entr(y/ies) from $SCOPE"
+[[ $scount -gt 0 ]] && log "engagement services added: $scount address(es)"

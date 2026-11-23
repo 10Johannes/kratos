@@ -77,22 +77,27 @@ Write `scope.txt` — machine-readable, one entry per line:
 # in-scope (type:value)
 host:example.com
 cidr:203.0.113.0/24
+# per-engagement infrastructure: reachable in the tunnel, never a target
+# (a callback host for OOB testing, for example)
+service:callback.example.com
 # exclusions
 !host:mail.example.com
 ```
 
 Write an empty `findings.md` with just a header line: `# Findings — <target>`.
 
-### Phase 4 — Egress verification (PENDING M2)
+### Phase 4 — Egress verification
 
-The egress layer (vpn-gateway, kill-switch, scope allowlist) arrives with
-milestone M2. Until then, record the placeholder above and do not execute
-target-touching commands at all. When M2 lands this phase becomes:
+Egress is live and fail-closed: `kx` exits 3 when the tunnel is unhealthy, and the gateway holds the
+scope allowlist. Verify once per engagement and stamp the result into `metadata.json`:
 
 ```bash
-# future (M2): verify egress IP and DNS inside the container, stamp into metadata.json
-docker exec kratos-tools bash -lc 'curl -s https://ifconfig.me && echo && curl -s https://dnsleaktest.com'
+# egress identity - allowlisted service, never a target
+docker exec kratos-tools bash -lc 'curl -s --max-time 10 https://ifconfig.me'
 ```
+
+Record the returned address as `egress.verified_ip`, replacing the `null` placeholder. If the call
+fails, stop: do not test from the bare IP. Diagnose with `scripts/egress-check.sh` / `.ps1` first.
 
 ### Phase 5 — Route to recon
 

@@ -112,9 +112,15 @@ function Test-InScope {
 }
 
 function Test-AllowedService {
-    param([string]$HostName)
+    param([string]$HostName, $Scope)
     foreach ($s in $ServiceAllowlist) {
         if ($HostName -ieq $s -or $HostName.ToLower().EndsWith('.' + $s)) { return $true }
+    }
+    # Engagement-scoped `service:` lines (decision 31) - reachable, never a target.
+    foreach ($e in $Scope) {
+        if ($e.Type -ne 'service') { continue }
+        $v = $e.Value.ToLower()
+        if ($HostName -ieq $v -or $HostName.ToLower().EndsWith('.' + $v)) { return $true }
     }
     return $false
 }
@@ -150,7 +156,7 @@ function Assert-Scope {
             continue
         }
         if (Test-InScope -HostName $h -Scope $Scope) { continue }
-        if (Test-AllowedService -HostName $h) { continue }
+        if (Test-AllowedService -HostName $h -Scope $Scope) { continue }
         if ($h -in @('localhost', '127.0.0.1')) { continue }
         $violations += "URL host '$h' is not in scope (add it to scope.txt or the service allowlist)"
     }
@@ -162,7 +168,7 @@ function Assert-Scope {
     foreach ($d in $t.Domains) {
         if ($d -match '^\d{1,3}(\.\d{1,3}){3}$') { continue }
         if (Test-InScope -HostName $d -Scope $Scope) { continue }
-        if (Test-AllowedService -HostName $d) { continue }
+        if (Test-AllowedService -HostName $d -Scope $Scope) { continue }
         Write-Warning "bare host token '$d' not in scope - treating as payload/content (network allowlist is the backstop)"
     }
     return $violations
@@ -256,6 +262,31 @@ if ($profile -eq 'proxychains') {
     $cmd = "proxychains4 -q $cmd"
 }
 
+function Assert-FileTargets {
+    param([string[]]$CommandArgs, $Scope, [string]$Slug)
+    $flagArgs = @('-iL', '--target-list', '-l', '--list', '-i', '-w')
+    for ($i = 0; $i -lt $CommandArgs.Count - 1; $i++) {
+        if ($flagArgs -notcontains $CommandArgs[$i]) { continue }
+        $f = $CommandArgs[$i + 1]
+        $cand = Join-Path $Root ".pentest\engagement\$Slug\$f"
+        if (-not (Test-Path $cand)) { $cand = $f }
+        if (-not (Test-Path $cand)) {
+            Write-Warning "target list '$f' is not readable from the engagement directory - targets are not pre-checked; the network allowlist governs."
+            continue
+        }
+        foreach ($raw in Get-Content $cand) {
+            $t = ($raw -replace '#.*$', '').Trim()
+            if (-not $t) { continue }
+            $t = ($t -split ':')[0]
+            if (Test-InScope -HostName $t -Scope $Scope) { continue }
+            if ($t -match '^(127\.|10\.|192\.168\.|172\.(1[6-9]|2\d|3[01])\.|169\.254\.|0\.)') { continue }
+            if (Test-AllowedService -HostName $t -Scope $Scope) { continue }
+            return @("target '$t' from file '$f' is out of scope")
+        }
+    }
+    return @()
+}
+
 $scopeBypass = $false
 if ([string]$config.scope_enforcement -eq 'strict') {
     $scope = @(Get-Scope -Slug $slug)
@@ -265,6 +296,7 @@ if ([string]$config.scope_enforcement -eq 'strict') {
         exit 2
     }
     $violations = @(Assert-Scope -Text $cmd -Scope $scope)
+    $violations += @(Assert-FileTargets -CommandArgs (($Command -join ' ') -split '\s+') -Scope $scope -Slug $slug)
     if ($violations.Count -gt 0) {
         Write-Host "BLOCKED by scope enforcement (engagement: $slug):"
         $violations | ForEach-Object { Write-Host "  - $_" }
@@ -356,10 +388,22 @@ $t = Get-Targets -Text $cmd
 $targets = (@($t.UrlHosts) + @($t.Ips) | Sort-Object -Unique) -join ','
 $scopeState = if ($scopeBypass) { 'skipped' } else { 'enforced' }
 $egressFlag = if ($egressBypass) { 'true' } else { 'false' }
+
+# Egress IP comes from the engagement record, not a per-command docker exec.
+$egressIp = ''
+$metaPath = Join-Path $Root ".pentest\engagement\$slug\metadata.json"
+if (Test-Path $metaPath) {
+    try {
+        $meta = Get-Content $metaPath -Raw | ConvertFrom-Json
+        if ($meta.egress -and $meta.egress.verified_ip) { $egressIp = [string]$meta.egress.verified_ip }
+    } catch { }
+}
+
 $ts = (Get-Date).ToUniversalTime().ToString("yyyy-MM-ddTHH:mm:ssZ")
 $line = '{"ts":"' + $ts + '","event":"exec","cmd":' + (ConvertTo-Json -InputObject $cmd -Compress) +
         ',"class":"' + $cmdClass + '","targets":' + (ConvertTo-Json -InputObject $targets -Compress) +
         ',"scope_check":"' + $scopeState + '","egress_bypass":' + $egressFlag +
+        ',"egress_ip":' + (ConvertTo-Json -InputObject $egressIp -Compress) +
         ',"blast_radius":' + (ConvertTo-Json -InputObject $blastRadius -Compress) +
         ',"rollback":' + (ConvertTo-Json -InputObject $rollback -Compress) +
         ',"exit":' + $rc + ',"duration_s":' + ($endEpoch - $startEpoch) + '}'

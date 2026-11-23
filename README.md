@@ -89,10 +89,14 @@ Config (`pentest.json`, honored from M2):
   "image_profile": "core",            // core | full
   "scope_enforcement": "strict",      // strict | off  (off skips kx's pre-check; the network allowlist still governs)
   "intensity": "balanced",            // stealth | balanced | aggressive — read by kx.sh and kx.ps1
-  "aggression_guard": { "enabled": true, "max_rate": null, "backoff": true },
+  "aggression_guard": { "enabled": true, "max_rate": null },
   "egress": { "enforce": true, "profile": "wireguard", "conf": "docker/secrets/wg0.conf" }
 }
 ```
+
+Scope entries accept `host:<fqdn>`, `ip:<addr>`, `cidr:<net>/<bits>`, `!<type>:<value>` for
+exclusions, and `service:<fqdn>` for per-engagement infrastructure (a callback host, for example)
+that must be reachable without becoming a target.
 
 ## Execution authority
 

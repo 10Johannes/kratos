@@ -305,10 +305,55 @@ def _in_cidr(ip: str, cidr: str):
 
 
 FINDING_ENTRY_RE = re.compile(r"^##\s+(F-\d+)\s+(.+?)\s+[-\u2014]\s+(\S+)\s*$", re.M)
+CLASS_RE = re.compile(r"Class:\s*(.*?)(?=\s*(?:CVSS:|Tags:|\u00b7|\||$))", re.M)
+CVSS_RE = re.compile(r"CVSS:\s*(.*?)(?=\s*(?:Tags:|\u00b7|\||$))", re.M)
+TAGS_RE = re.compile(r"Tags:\s*(.+)$", re.M)
+TARGET_RE = re.compile(r"Target:\s*([^\s]+)")
+EVIDENCE_RE = re.compile(r"Evidence:\s*(evidence/[^\s]+)")
+
+
+def parse_finding_block(block: str) -> dict:
+    """Pull the conventions bullet fields out of one finding block.
+
+    Missing fields stay None/[] - nothing is inferred from a neighbouring finding.
+    """
+    out = {"class": None, "cvss": None, "tags": [], "target": None, "evidence": None}
+    m = CLASS_RE.search(block)
+    if m:
+        out["class"] = m.group(1).strip()
+    m = CVSS_RE.search(block)
+    if m:
+        out["cvss"] = m.group(1).strip()
+    m = TAGS_RE.search(block)
+    if m:
+        out["tags"] = [t.strip() for t in re.split(r"[,/]", m.group(1)) if t.strip()]
+    m = TARGET_RE.search(block)
+    if m:
+        out["target"] = m.group(1).strip()
+    m = EVIDENCE_RE.search(block)
+    if m:
+        out["evidence"] = m.group(1).strip()
+    return out
+
+
+def load_asset_index(eng: Path) -> dict:
+    """host -> 'kind:value' from graph.db, used to bind a finding to an asset."""
+    db_path = eng / "graph.db"
+    index = {}
+    if not db_path.is_file():
+        return index
+    try:
+        db = sqlite3.connect(db_path)
+        for kind, value in db.execute("SELECT kind, value FROM assets"):
+            index[str(value).lower()] = f"{kind}:{value}"
+        db.close()
+    except sqlite3.Error:
+        return {}
+    return index
 
 
 def write_findings(eng: Path, slug: str):
-    """Seed findings.json from findings.md headings; never overwrite existing entries."""
+    """Build findings.json from findings.md; never overwrite an operator edit."""
     path = eng / "findings.json"
     data = {"engagement": slug, "generated": now(), "findings": []}
     if path.is_file():
@@ -316,26 +361,52 @@ def write_findings(eng: Path, slug: str):
             data = json.loads(path.read_text(encoding="utf-8"))
         except json.JSONDecodeError:
             pass
-    known = {f.get("id") for f in data.get("findings", [])}
+
+    existing = {f.get("id"): f for f in data.get("findings", []) if isinstance(f, dict)}
+    assets = load_asset_index(eng)
 
     md = eng / "findings.md"
     if md.is_file():
-        for m in FINDING_ENTRY_RE.finditer(md.read_text(encoding="utf-8", errors="replace")):
-            fid, title, severity = m.group(1), m.group(2).strip(), m.group(3).strip()
-            if fid in known:
-                continue
-            data.setdefault("findings", []).append({
-                "id": fid,
-                "title": title,
-                "severity": severity,
-                "class": None,
-                "asset": None,
-                "cvss": None,
-                "tags": [],
-                "evidence": None,
-                "status": "open",
-                "recorded": now(),
-            })
+        text = md.read_text(encoding="utf-8", errors="replace")
+        matches = list(FINDING_ENTRY_RE.finditer(text))
+        for i, m in enumerate(matches):
+            fid = m.group(1)
+            title = m.group(2).strip()
+            severity = m.group(3).strip()
+            end = matches[i + 1].start() if i + 1 < len(matches) else len(text)
+            parsed = parse_finding_block(text[m.end():end])
+
+            asset = None
+            if parsed["target"]:
+                host = re.sub(r"^https?://", "", parsed["target"]).split("/")[0].split(":")[0].lower()
+                asset = assets.get(host)
+
+            entry = existing.get(fid)
+            if entry is None:
+                entry = {
+                    "id": fid,
+                    "title": title,
+                    "severity": severity,
+                    "class": parsed["class"],
+                    "asset": asset,
+                    "cvss": parsed["cvss"],
+                    "tags": parsed["tags"],
+                    "evidence": parsed["evidence"],
+                    "status": "open",
+                    "recorded": now(),
+                }
+                data.setdefault("findings", []).append(entry)
+                existing[fid] = entry
+            else:
+                # fill blanks only; an operator edit always wins
+                for key, value in (("class", parsed["class"]), ("asset", asset),
+                                   ("cvss", parsed["cvss"]), ("evidence", parsed["evidence"])):
+                    if not entry.get(key) and value:
+                        entry[key] = value
+                if not entry.get("tags") and parsed["tags"]:
+                    entry["tags"] = parsed["tags"]
+                entry.setdefault("title", title)
+                entry.setdefault("severity", severity)
 
     data["engagement"] = slug
     data["generated"] = now()

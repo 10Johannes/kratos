@@ -23,7 +23,7 @@ Final state, what is actually validated, and what the next session should pick u
 **Validated end-to-end (on this machine):**
 - M2: live WireGuard tunnel, fail-closed kill-switch, tunneled DNS, nftables scope + service allowlists, in-scope 200 / out-of-scope blocked
 - M3: plugin loads in OpenCode Desktop; all 7 tools smoke-tested; dogfood engagement ran against `compassiloilo.ph`
-- M4: adapters programmatically (48 skills per harness, rules content, idempotent AGENTS block)
+- M4: adapters programmatically (56 skills per harness, rules content, idempotent AGENTS block)
 - M5/M7: lint, coverage generation, harness
 
 **Documented-only (by decision):**
