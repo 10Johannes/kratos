@@ -147,9 +147,9 @@ spelled out.
 
 | Capability reached | Route | Condition |
 |---|---|---|
-| Full cloud metadata credential harvest (IAM creds, user data) | in scope | in scope + blast radius noted |
+| Full cloud metadata credential harvest (IAM creds, user data) | this playbook (metadata harvest) | in scope + blast radius noted |
 | Internal service exploitation (admin panels, internal APIs) | fit-for-purpose `vuln-*` / `net-*` (M5) | in scope + blast radius noted |
-| Dangerous schemes (`gopher`/`dict`/`file`) in use | in scope | in scope + blast radius noted |
+| Dangerous schemes (`gopher`/`dict`/`file`) in use | this playbook (scheme use) | in scope + blast radius noted |
 | Wide internal port scanning / enumeration | `recon-network` | in scope + blast radius noted |
 
 Never chain past the canary automatically.

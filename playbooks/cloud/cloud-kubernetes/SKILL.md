@@ -83,8 +83,8 @@ Marker first: prove it, record it, continue as the finding and scope require.
 
 | Capability reached | Route | Condition |
 |---|---|---|
-| Reading secrets / service-account tokens | agent decision, in scope | in scope + blast radius noted |
-| Creating pods / exec into workloads | permitted when the cluster is in scope | blast radius and rollback (delete pod) recorded |
+| Reading secrets / service-account tokens | this playbook (secret read) | in scope + blast radius noted |
+| Creating pods / exec into workloads | this playbook (kubectl exec) | blast radius and rollback (delete pod) recorded |
 | etcd key writes | **refused** | never |
 
 ## Next phase

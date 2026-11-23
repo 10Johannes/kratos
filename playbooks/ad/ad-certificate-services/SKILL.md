@@ -86,7 +86,7 @@ Marker first: prove it, record it, continue as the finding and scope require.
 
 | Capability reached | Route | Condition |
 |---|---|---|
-| Requesting a certificate from a vulnerable template | agent decision, in scope | in scope + blast radius noted |
+| Requesting a certificate from a vulnerable template | this playbook (certipy request) | in scope + blast radius noted |
 | Using the certificate for authentication | `ad-netexec` | in scope + blast radius noted |
 | ESC8 relay to the CA | `ad-coerced-auth-relay` | in scope + blast radius noted |
 | Modifying CA/template configuration | **refused** | never |

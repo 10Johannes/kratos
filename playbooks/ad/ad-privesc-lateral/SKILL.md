@@ -83,7 +83,7 @@ Marker first: prove it, record it, continue as the finding and scope require.
 
 | Capability reached | Route | Condition |
 |---|---|---|
-| Writing an ACL (GenericAll/WriteDACL abuse) | agent decision, in scope | in scope + blast radius noted |
+| Writing an ACL (GenericAll/WriteDACL abuse) | this playbook (ACL write) | in scope + blast radius noted |
 | RBCD / delegation abuse | `net-reverse-shells` + post-exploit | in scope + blast radius noted |
 | GPO deployment | **refused without change control** | in scope + blast radius noted + client approval |
 | Lateral session to another host | post-exploit path | in scope + blast radius noted |

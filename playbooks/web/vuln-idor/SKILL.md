@@ -141,9 +141,9 @@ itself.
 
 | Capability reached | Route | Condition |
 |---|---|---|
-| Mass enumeration of object IDs | in scope, read-only | in scope + blast radius noted |
-| Writes / modification / deletion of other users' objects | in scope | in scope + blast radius noted |
-| Other users' PII beyond the controlled accounts | in scope | in scope + blast radius noted |
+| Mass enumeration of object IDs | this playbook (enumeration) | in scope + blast radius noted |
+| Writes / modification / deletion of other users' objects | this playbook (write path) | in scope + blast radius noted |
+| Other users' PII beyond the controlled accounts | `report-generation` as finding | in scope + blast radius noted |
 | Vertical escalation (acting with admin capability) | `post-exploit` (M5) | in scope + blast radius noted |
 
 Never chain past the controlled-account retrieval automatically.

@@ -184,10 +184,10 @@ Intensity:
 | Capability reached | Route | Condition |
 |---|---|---|
 | Forging tokens for OTHER accounts | `post-exploit` / `creds-*` (M5) | in scope + blast radius noted |
-| Account takeover (end-to-end use of a found weakness) | in scope | in scope + blast radius noted |
-| OAuth token theft (attacker-steered flow) | in scope | in scope + blast radius noted |
+| Account takeover (end-to-end use of a found weakness) | this playbook (takeover path) | in scope + blast radius noted |
+| OAuth token theft (attacker-steered flow) | this playbook (OAuth path) | in scope + blast radius noted |
 | jku/x5u external fetch confirmed | `vuln-ssrf` escalation | in scope + blast radius noted |
-| 2FA bypass execution | in scope | in scope + blast radius noted |
+| 2FA bypass execution | this playbook (2FA path) | in scope + blast radius noted |
 
 Never chain past the own-account marker automatically.
 

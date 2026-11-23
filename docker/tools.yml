@@ -270,13 +270,6 @@ tools:
     command: ln -sf /usr/bin/testssl /usr/local/bin/testssl.sh
     license: GPL-2.0
     optional: true
-  - name: certipy
-    profile: core
-    strategy: custom
-    command: pip3 install --break-system-packages --ignore-installed certipy-ad
-    license: MIT
-    optional: true
-    check: certipy --help
   - name: awscli
     profile: core
     strategy: pip

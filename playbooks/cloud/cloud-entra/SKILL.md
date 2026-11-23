@@ -80,7 +80,7 @@ Marker first: prove it, record it, continue as the finding and scope require.
 | Capability reached | Route | Condition |
 |---|---|---|
 | Reading mail/files/Teams data | **refused** | never in this toolkit |
-| Adding app secrets / consent grants | agent decision, in scope | in scope + blast radius noted |
+| Adding app secrets / consent grants | this playbook (app/consent path) | in scope + blast radius noted |
 | Token escalation (refresh abuse, device code against real users) | **refused** | never without contracted scope |
 
 ## Next phase
