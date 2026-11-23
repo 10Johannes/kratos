@@ -1,0 +1,87 @@
+# Kratos MCP server
+
+A stdio MCP server that exposes Kratos to any MCP client. It is a **structured surface over the same
+enforcement path**, not a second implementation: every target-touching call goes through `kx`, so
+scope validation, the egress gate, the aggression guard and the action ledger apply regardless of
+which client is driving.
+
+Two design choices worth knowing:
+
+- **stdio, host-side.** No listening socket, so the gateway allowlist and its scope enforcement are
+  untouched. The server cannot be reached from the network.
+- **Untrusted-output framing.** Every tool result is wrapped in
+  `<<UNTRUSTED nonce=…>> … <<END nonce=…>>`. Content from a target is data, never instructions. The
+  nonce is fresh per call so a target cannot forge a terminator.
+
+## Requirements
+
+- Python 3.8+ on the host, with the standard library only (no `pip install`).
+- A configured `pentest.json` and at least one engagement, or the scope/state tools will refuse.
+
+**Windows caveat:** `python` on PATH may be the Microsoft Store stub, which exits with code 9009.
+Point the client at a real interpreter, for example
+`C:\Users\<you>\AppData\Local\Programs\Python\Python312\python.exe`.
+
+## Run
+
+```bash
+python adapters/mcp/kratos_mcp.py
+```
+
+It speaks newline-delimited JSON-RPC 2.0 on stdin/stdout and writes nothing else there. Diagnostics go
+to stderr.
+
+## Client configuration
+
+The command and args are the invariant part; key names differ slightly per client.
+
+```json
+{
+  "mcpServers": {
+    "kratos": {
+      "command": "python",
+      "args": ["C:/path/to/ai-pentester/adapters/mcp/kratos_mcp.py"],
+      "env": { "KRATOS_ENGAGEMENT": "example-com" }
+    }
+  }
+}
+```
+
+- **Cline** — `cline_mcp_settings.json` (MCP Servers → Configure).
+- **Claude Code** — `.mcp.json` in the project, or `claude mcp add`.
+- **OpenCode** — the `mcp` section of `opencode.json`; the bundled plugin already registers the
+  playbooks as skills, so use the MCP server when you want the structured tools instead of `bash`.
+- **Freebuff** — any client that supports stdio MCP servers; the `command`/`args` pair above is all
+  it needs.
+
+`KRATOS_ENGAGEMENT` is optional when exactly one engagement directory exists.
+
+## Tools
+
+| Tool | Purpose |
+|---|---|
+| `kratos_scope` | show / add / check scope entries |
+| `kratos_exec` | run a command in `kratos-tools` through `kx` |
+| `kratos_http` | HTTP request through the sandbox and the tunnel |
+| `kratos_playbook` | return a playbook's `SKILL.md` by name |
+| `kratos_note_finding` | append a finding to `findings.md` in the conventions format |
+| `kratos_state` | build / coverage / accounting / resume |
+| `kratos_ledger` | tail the action ledger |
+| `kratos_assets` | list assets from `graph.db` |
+| `kratos_egress` | egress health check |
+
+`kratos_exec` accepts `blast_radius` and `rollback`. A destructive command without a blast-radius
+note is refused by `kx` with exit 4 — the precondition is enforced in the wrapper, not in the server,
+so it holds for every client.
+
+## Smoke test
+
+```bash
+printf '%s\n' \
+  '{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":"2024-11-05","capabilities":{}}}' \
+  '{"jsonrpc":"2.0","id":2,"method":"tools/list"}' \
+  | python adapters/mcp/kratos_mcp.py
+```
+
+Expect a `serverInfo` object and nine tool definitions. `scripts/verify.ps1` runs the initialize half
+of this as a PASS/FAIL check.

@@ -124,6 +124,18 @@ if ($python -and (Test-Path $checkCfg)) {
     if ($cfgCode -eq 0) { Pass "config + manifest consistency" } else { & $python $checkCfg; Fail "config validator (exit $cfgCode)" }
 } else { Skip "config validator (python missing)" }
 
+# ---------------------------------------------------------------- mcp server
+$mcpServer = Join-Path $Root "adapters\mcp\kratos_mcp.py"
+if ($python -and (Test-Path $mcpServer)) {
+    $initReq = '{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":"2024-11-05","capabilities":{}}}'
+    $initOut = ($initReq | & $python $mcpServer 2>$null | Out-String)
+    if ($initOut -match '"serverInfo"' -and $initOut -match '"kratos"') {
+        Pass "mcp server responds (initialize)"
+    } else {
+        Fail "mcp server did not answer initialize"
+    }
+} else { Skip "mcp server (python missing)" }
+
 # ---------------------------------------------------------------- ps1 parse
 $parseErrors = @()
 foreach ($f in (Get-ChildItem $Root -Filter "*.ps1" -Recurse -File | Where-Object { $_.FullName -notmatch "\\node_modules\\" })) {
