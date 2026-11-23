@@ -16,6 +16,7 @@ Last updated: 2026-11-23, branch `doctrine/flat-authority`.
 | Enforcement | `kx` (scope validation, base64 transport, egress gate, aggression guard, destructive precondition), ps1 + sh |
 | Ledger | `.pentest/engagement/<slug>/ledger.jsonl` — every exec and every bypass, with scope/egress flags |
 | State model | `scripts/kratos-state.py` → `findings.json` + `graph.db` (assets, scope coverage, runs) |
+| C2 sessions | `scripts/c2-session.py` + `sessions.json`; `kx` refuses new C2 actions while a session is open (exit 5) |
 | MCP | `adapters/mcp/kratos_mcp.py` — stdio server, 9 tools, untrusted-output framing |
 | Harness | `scripts/verify.ps1` — 24 checks: **24 pass / 0 fail / 0 skip** |
 | OpenCode | plugin `kratos`: 7 tools, 3 commands, 3 agents, skills auto-registered |
@@ -92,6 +93,8 @@ Rotating the key in the provider dashboard is what revokes the old one — delet
 - OSINT breadth is bounded by `docker/services.txt` (add domains deliberately; keep it tight)
 - Reverse-shell/C2 callbacks need an operator-owned callback host; `service:<fqdn>` in `scope.txt` is the per-engagement mechanism
 - MCP server is exercised by OpenCode; other clients (Cline, Claude Code) remain untested
+- **Full profile not built** — sliver/metasploit/set/gophish/evilginx3 live only in `full-v1`, so the C2 playbooks are not executable here; the session/teardown harness is tool-agnostic and enforced already
+- **C2 session establishment untested** — needs a listener on operator-owned infrastructure; the loopback lab proved the harness, not a real callback path
 - Cline skills are experimental (enable in Settings; slash-menu quirk possible)
 - Freebuff: ad-funded prompt analysis — owner-accepted; revisit against NDAs
 

@@ -67,6 +67,20 @@ if [[ "$CMD_CLASS" == "destructive" && -z "$BLAST_RADIUS" ]]; then
   exit 4
 fi
 
+# C2 gate (decision: hard gate). A live session with no teardown record blocks new C2
+# actions: the classic failure is that work continues and nobody notices the implant.
+C2_RE='(sliver|msfconsole|msfvenom|meterpreter|gophish|evilginx|(^|[[:space:]])(nc|ncat)[[:space:]].*(-l|--listen))'
+TEARDOWN_RE='(kill|close|stop|teardown|remove|--clean)'
+if grep -qiE "$C2_RE" <<< "$CMD" && ! grep -qiE "$TEARDOWN_RE" <<< "$CMD"; then
+  SESSIONS_FILE="$ROOT/.pentest/engagement/$SLUG/sessions.json"
+  if [[ -f "$SESSIONS_FILE" ]] && grep -qE '"status"[[:space:]]*:[[:space:]]*"open"' "$SESSIONS_FILE"; then
+    echo "REFUSED: an open C2 session has no teardown record." >&2
+    echo "  list : python scripts/c2-session.py list" >&2
+    echo "  close: python scripts/c2-session.py close <id> --killed --removed --verified" >&2
+    exit 5
+  fi
+fi
+
 LAB_MODE="${KRATOS_LAB_MODE:-0}"
 EGRESS_BYPASS=0
 SCOPE_BYPASS=0

@@ -65,6 +65,20 @@ Capture the session log, check-in time, and the marker task output.
 - Record the full timeline (start, check-ins, teardown)
 - Remove implants/artifacts from the lab or contracted hosts
 
+The record is enforced, not advisory: `kx` refuses new C2-class commands (exit 5) while
+`sessions.json` holds a session with `"status": "open"`. Open the record when the session starts and
+close it only when killed, removed and verified are all true:
+
+```bash
+python scripts/c2-session.py open --label lab-box --target 10.0.0.5 --tool sliver
+python scripts/c2-session.py close S-01 --killed --removed --verified --note "listener stopped, implant removed"
+python scripts/c2-session.py list
+```
+
+A close with flags missing prints which teardown step is unconfirmed, and `kratos.ps1 accounting`
+reports any session still open. Never leave the record open to "finish later" — that is the exact
+failure this gate exists to prevent.
+
 ## Expected output
 
 - Listener configuration + start/stop timestamps

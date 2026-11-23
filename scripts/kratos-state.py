@@ -68,6 +68,17 @@ CREATE TABLE IF NOT EXISTS runs (
 """
 
 
+def read_sessions(eng: Path):
+    """C2 session records, if the engagement has any."""
+    path = eng / "sessions.json"
+    if not path.is_file():
+        return []
+    try:
+        return json.loads(path.read_text(encoding="utf-8-sig")).get("sessions", [])
+    except json.JSONDecodeError:
+        return []
+
+
 def now():
     return datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
 
@@ -462,7 +473,14 @@ def accounting(root: Path, slug: str | None):
     print(f"  commands executed: {len(runs)}  ({', '.join(f'{k}={v}' for k, v in sorted(by_class.items()))})")
     print(f"  failed (non-zero exit): {failed}")
     print(f"  total command time: {total_s}s")
+    sessions = read_sessions(eng)
+    open_sessions = [s for s in sessions if s.get("status") == "open"]
     print(f"  bypass events: {bypass}")
+    if sessions:
+        print(f"  c2 sessions: {len(sessions)} ({len(open_sessions)} open)")
+        for s in open_sessions:
+            sid, stool, stgt = s.get("id"), s.get("tool"), s.get("target")
+            print(f"    OPEN {sid} {stool} -> {stgt}")
     if destructive:
         print(f"  WARNING: {destructive} destructive run(s) with no blast-radius note recorded")
     return 0
@@ -498,6 +516,14 @@ def resume(root: Path, slug: str | None):
                 print(f"    {f.get('id')} [{f.get('severity')}] {f.get('title')}")
         except json.JSONDecodeError:
             print("- findings.json is not valid JSON")
+
+    sessions = read_sessions(eng)
+    open_sessions = [s for s in sessions if s.get("status") == "open"]
+    if open_sessions:
+        print(f"- C2 sessions OPEN: {len(open_sessions)}")
+        for s in open_sessions:
+            sid, stool, stgt = s.get("id"), s.get("tool"), s.get("target")
+            print(f"    {sid} {stool} -> {stgt} (teardown not recorded)")
 
     runs = read_runs(eng)
     if runs:

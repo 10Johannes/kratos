@@ -256,6 +256,19 @@ if ($cmdClass -eq 'destructive' -and -not $blastRadius) {
     exit 4
 }
 
+# C2 gate: an open session without a teardown record blocks new C2 actions.
+$c2Rx = '(sliver|msfconsole|msfvenom|meterpreter|gophish|evilginx|(^|\s)(nc|ncat)\s+.*(-l|--listen))'
+$teardownRx = '(kill|close|stop|teardown|remove|--clean)'
+if ($cmd -match $c2Rx -and $cmd -notmatch $teardownRx) {
+    $sessPath = Join-Path $Root ".pentest\engagement\$slug\sessions.json"
+    if ((Test-Path $sessPath) -and (Select-String -Path $sessPath -Pattern '"status"\s*:\s*"open"' -Quiet)) {
+        Write-Host "REFUSED: an open C2 session has no teardown record."
+        Write-Host "  list : python scripts/c2-session.py list"
+        Write-Host "  close: python scripts/c2-session.py close <id> --killed --removed --verified"
+        exit 5
+    }
+}
+
 $profile = if ($config.egress -and $config.egress.profile) { [string]$config.egress.profile } else { "wireguard" }
 if ($profile -eq 'proxychains') {
     if ($cmd -match '(^|[;&|]\s*)masscan\b') {

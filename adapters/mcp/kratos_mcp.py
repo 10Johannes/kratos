@@ -272,6 +272,33 @@ def tool_egress(_args):
     return f"exit={code}\n{out.strip()}"
 
 
+def tool_c2(args):
+    """Open/close/list C2 session records. `kx` enforces the gate from the same file."""
+    action = args.get("action")
+    if action not in {"open", "close", "list"}:
+        raise RuntimeError("action must be open|close|list")
+    argv = [python_exe(), str(SCRIPTS / "c2-session.py"), action]
+    if action == "close":
+        sid = args.get("id")
+        if not sid:
+            raise RuntimeError("close requires id")
+        argv.append(sid)
+        for flag in ("killed", "removed", "verified"):
+            if args.get(flag):
+                argv.append("--" + flag)
+        if args.get("note"):
+            argv += ["--note", str(args["note"])]
+    if action == "open":
+        for key in ("label", "target", "tool", "evidence"):
+            if args.get(key):
+                argv += ["--" + key, str(args[key])]
+    slug = engagement_slug(args.get("engagement"))
+    if slug:
+        argv += ["--engagement", slug]
+    code, out = run(argv, 60)
+    return f"exit={code}\n{out.strip()}"
+
+
 TOOLS = {
     "kratos_scope": {
         "description": "Show, add or check entries in the engagement scope file. `add` appends a normalized host/ip/cidr; `check` runs the wrapper's dry-run scope validation.",
@@ -379,6 +406,27 @@ TOOLS = {
         "description": "Run the egress health check: WireGuard handshake, egress IP, DNS, IP baseline.",
         "inputSchema": {"type": "object", "properties": {}},
         "handler": tool_egress,
+    },
+    "kratos_c2": {
+        "description": "Open, close or list C2 session records. An open session without teardown blocks new C2 commands in kx (exit 5). Closing records killed/removed/verified.",
+        "inputSchema": {
+            "type": "object",
+            "properties": {
+                "action": {"type": "string", "enum": ["open", "close", "list"]},
+                "id": {"type": "string", "description": "Session id for close (e.g. S-01)"},
+                "label": {"type": "string"},
+                "target": {"type": "string"},
+                "tool": {"type": "string", "description": "sliver, metasploit, custom..."},
+                "evidence": {"type": "string"},
+                "killed": {"type": "boolean"},
+                "removed": {"type": "boolean"},
+                "verified": {"type": "boolean"},
+                "note": {"type": "string"},
+                "engagement": {"type": "string"},
+            },
+            "required": ["action"],
+        },
+        "handler": tool_c2,
     },
 }
 
