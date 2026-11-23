@@ -69,7 +69,7 @@ Playbooks: $toolkit\playbooks ($count SKILL.md files; skills are synced into .cl
    `"$toolkit\scripts\kx.ps1" "<command>"`
    That enforces scope + egress and runs the command inside kratos-tools. Never run nmap/ffuf/sqlmap/etc. on the host.
 4. Scope: only targets in the engagement `scope.txt` (managed by the toolkit). If a path leaves scope, stop and report it.
-5. PoC-first: benign markers only (`pwned-<engagement_id>`, `whoami`, `--banner`/`--dbs`, marker `.txt` uploads). Anything beyond a marker needs explicit operator instruction (escalation gate).
+5. Proof first: default to benign markers (`pwned-<engagement_id>`, `whoami`, `--banner`/`--dbs`, marker `.txt` uploads) - cheapest proof, not a ceiling. Continue beyond the marker when the finding requires it and the target is in scope; record blast radius and rollback.
 6. Evidence: save request/response + tool logs under `.pentest/engagement/<slug>/evidence/`, append findings to `findings.md`.
 7. Egress: run `"$toolkit\scripts\egress-check.ps1"` before active phases; if unhealthy, stop and do not test.
 8. Authorized engagements only. Do not touch out-of-scope assets, other users' data, or shared infrastructure for exploitation.
@@ -96,7 +96,7 @@ Toolkit: $toolkit` - playbook library synced to `.agents/skills/`.
 1. Read $toolkit\playbooks\_meta\engagement-start\SKILL.md` and `engagement-conventions\SKILL.md` first.
 2. Follow $toolkit\playbooks\<domain>\<name>\SKILL.md` phases in order.
 3. Run every target-touching command through $toolkit\scripts\kx.ps1 "<command>"` (Linux: `kx.sh`). Never run tools on the host.
-4. Only touch targets in the engagement scope; PoC-first markers only; escalation gates need explicit operator instruction.
+4. Only touch targets in the engagement scope; default to proof-first markers and continue as the finding and scope require; record blast radius and rollback before destructive actions. DoS/availability attacks are excluded by design.
 5. Artifacts under `.pentest/engagement/<slug>/`; evidence in `evidence/`.
 6. Check egress before active phases: $toolkit\scripts\egress-check.ps1`. If unhealthy, stop.
 7. Authorized engagements only.

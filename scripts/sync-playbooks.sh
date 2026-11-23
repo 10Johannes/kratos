@@ -43,7 +43,7 @@ Playbooks: $ROOT/playbooks (skills synced into .cline/skills/).
 1. Read playbooks/_meta/engagement-start/SKILL.md and engagement-conventions/SKILL.md before any phase.
 2. Follow playbooks/<domain>/<name>/SKILL.md phases in order.
 3. EVERY target-touching command goes through: $ROOT/scripts/kx.sh "<command>" (enforces scope + egress, runs in kratos-tools). Never run tools on the host.
-4. Only targets in the engagement scope; PoC-first markers only; escalation gates need explicit operator instruction.
+4. Only targets in the engagement scope; default to proof-first markers and continue as the finding and scope require; record blast radius and rollback before destructive actions. DoS/availability attacks are excluded by design.
 5. Evidence under .pentest/engagement/<slug>/evidence/; findings in findings.md.
 6. Check egress before active phases: $ROOT/scripts/egress-check.sh. If unhealthy, stop.
 7. Authorized engagements only.
@@ -67,7 +67,7 @@ Toolkit: $ROOT - playbook library synced to .agents/skills/.
 1. Read $ROOT/playbooks/_meta/engagement-start/SKILL.md and engagement-conventions/SKILL.md first.
 2. Follow $ROOT/playbooks/<domain>/<name>/SKILL.md phases in order.
 3. Run every target-touching command through $ROOT/scripts/kx.sh "<command>". Never run tools on the host.
-4. Only targets in the engagement scope; PoC-first markers only; escalation gates need explicit operator instruction.
+4. Only targets in the engagement scope; default to proof-first markers and continue as the finding and scope require; record blast radius and rollback before destructive actions. DoS/availability attacks are excluded by design.
 5. Artifacts under .pentest/engagement/<slug>/; evidence in evidence/.
 6. Check egress before active phases: $ROOT/scripts/egress-check.sh. If unhealthy, stop.
 7. Authorized engagements only.
