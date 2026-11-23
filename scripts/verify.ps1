@@ -76,6 +76,7 @@ $required = @(
     "scripts\coverage-report.py", "scripts\coverage-report.ps1", "scripts\coverage-report.sh",
     "docs\usage.md", "docs\handoff.md", "docs\sample-report.md", "docs\tutorial-opencode.md", "docs\tutorial-cline.md", "docs\tutorial-freebuff.md", "docs\harness-notes.md",
     "intel\attack-chains.json", "intel\port-correlations.json", "intel\tech-correlations.json",
+    "intel\cve-families.json",
     "docker\Dockerfile", "docker\tools.yml", "docker\compose.egress.yml", "docker\services.txt",
     "docker\gateway\Dockerfile", "docker\gateway\entrypoint.sh", "docker\gateway\scope-sync.sh",
     "adapters\opencode\package.json", "adapters\opencode\src\index.ts",

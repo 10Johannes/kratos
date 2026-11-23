@@ -64,7 +64,7 @@ headline finding for this playbook.
 With the socket open, check whether messages are authorized. Use a Python client because raw frames
 cannot be produced with curl.
 
-Write this to the engagement directory and run it. It opens one socket, sends one frame, and closes:
+Write this to the engagement directory (create `/workspace/scripts/` if it does not exist) and run it. It opens one socket, sends one frame, and closes:
 
 ```python
 import json

@@ -254,6 +254,12 @@ tools:
     strategy: pip
     package: requests
     license: Apache-2.0
+  - name: websocket-client
+    profile: core
+    strategy: pip
+    package: websocket-client
+    license: Apache-2.0
+    check: python3 -c "import websocket"
 
   # ── core: github releases ──────────────────────────────────────────────
   - name: kiterunner

@@ -83,8 +83,8 @@ strongest evidence.
 A handler without an origin check accepts messages from any window. Drive it from the page itself
 with Playwright, so the test stays inside the browser context and needs no external server.
 
-Write this to the engagement directory and run it — the browser is the only way to reach the handler
-without a second origin:
+Write this to the engagement directory (create `/workspace/scripts/` if it does not exist) and run
+it — the browser is the only way to reach the handler without a second origin:
 
 ```python
 from playwright.sync_api import sync_playwright
