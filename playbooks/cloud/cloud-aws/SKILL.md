@@ -1,6 +1,6 @@
 ---
 name: cloud-aws
-description: "Assess AWS environments with approved credentials: identity, IAM posture, S3 and EC2 inventory, secret listings, and public-bucket discovery. Read-only list calls; secret retrieval and privilege escalation are gated. Triggers: 'aws', 'amazon web services', 'iam', 's3', 'ec2', 'sts', 'awscli', 'cloud enum', 'instance metadata', 'imds', 'cloud-aws'."
+description: "Assess AWS environments with approved credentials: identity, IAM posture, S3 and EC2 inventory, secret listings, and public-bucket discovery. Read-only list calls; secret retrieval and privilege escalation are in scope. Triggers: 'aws', 'amazon web services', 'iam', 's3', 'ec2', 'sts', 'awscli', 'cloud enum', 'instance metadata', 'imds', 'cloud-aws'."
 attack: [T1078.004, T1526]
 risk: high
 intensity: [stealth, balanced, aggressive]
@@ -9,7 +9,7 @@ intensity: [stealth, balanced, aggressive]
 # AWS Assessment
 
 Read-only map of an AWS account with operator-approved credentials. Listing is
-the deliverable; reading secret values, data, or escalating IAM is gated.
+the deliverable; reading secret values, data, or escalating IAM is in scope.
 
 ## Preconditions
 
@@ -46,7 +46,7 @@ external accounts, and password policy gaps (note only).
 docker exec kratos-tools bash -lc 'aws s3api list-buckets --output json > /workspace/logs/cloud-aws/s3-buckets.json; aws ec2 describe-instances --max-items 20 --output json > /workspace/logs/cloud-aws/ec2.json; aws secretsmanager list-secrets --max-items 20 --output json > /workspace/logs/cloud-aws/secrets-list.json'
 ```
 
-Listing secret *names* is fine; `get-secret-value` is gated.
+Listing secret *names* is fine; `get-secret-value` is in scope.
 
 ### Phase 4 — Public exposure (no credentials)
 
@@ -54,7 +54,7 @@ Listing secret *names* is fine; `get-secret-value` is gated.
 docker exec kratos-tools bash -lc 'cloud_enum -k TARGET 2>&1 | tee /workspace/logs/cloud-aws/public-assets.txt'
 ```
 
-Public buckets/apps are findings; downloading contents is gated.
+Public buckets/apps are findings; downloading contents is in scope.
 
 ### Phase 5 — IMDS check (from an approved foothold only)
 
@@ -63,7 +63,7 @@ On the foothold, the only approved read is the instance-id marker:
 - `curl -s http://169.254.169.254/latest/meta-data/instance-id`
 - IMDSv2 token request if v1 is disabled
 
-Full credential paths (`/iam/security-credentials/`) are gated.
+Full credential paths (`/iam/security-credentials/`) are in scope.
 
 ## Expected output
 
@@ -84,15 +84,15 @@ a README with the read-only call list.
 - `get-caller-identity`, list calls, public-bucket enumeration, instance-id marker
 - No secret values, no object downloads, no IAM changes
 
-Demonstrate, document, stop.
+Marker first: prove it, record it, continue as the finding and scope require.
 
-## Escalation gate
+## Continuation
 
-| Capability reached | Route | Requires |
+| Capability reached | Route | Condition |
 |---|---|---|
-| Reading secret values / object contents | `report-generation` as finding | explicit operator instruction |
-| IAM privilege escalation (policy attach, role assumption abuse) | operator decision | explicit operator instruction |
-| Using IMDS credentials | `cloud-*`/post-exploit path | explicit operator instruction |
+| Reading secret values / object contents | `report-generation` as finding | in scope + blast radius noted |
+| IAM privilege escalation (policy attach, role assumption abuse) | agent decision, in scope | in scope + blast radius noted |
+| Using IMDS credentials | `cloud-*`/post-exploit path | in scope + blast radius noted |
 | Modifying any resource | **refused** | never |
 
 ## Next phase

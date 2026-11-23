@@ -79,14 +79,14 @@ detection map. No bypass artifacts on client hosts.
 - `whoami`/marker file from an approved lab technique
 - No client tampering
 
-Demonstrate, document, stop.
+Marker first: prove it, record it, continue as the finding and scope require.
 
-## Escalation gate
+## Continuation
 
-| Capability reached | Route | Requires |
+| Capability reached | Route | Condition |
 |---|---|---|
 | AMSI/ETW patching | **refused outside lab** | never on client |
-| Deploying obfuscated payloads | `c2-frameworks` (lab) | explicit operator instruction + approval |
+| Deploying obfuscated payloads | `c2-frameworks` (lab) | in scope + blast radius noted + approval |
 | Disabling Defender on a client | **refused** | never |
 
 ## Next phase

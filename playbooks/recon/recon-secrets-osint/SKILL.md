@@ -12,7 +12,7 @@ Modern SPAs ship their API surface — and sometimes their secrets — to the
 browser. This phase mines the JS inventory from `recon-web` for hidden
 endpoints, parameters, and credential material, and prepares the public-OSINT
 checklist for operator review. Confirmed secrets become findings; they are
-**never used to log in** without an escalation gate.
+**never used to log in** without its continuation condition.
 
 Not covered: crawling (`recon-web`), vulnerability testing the discovered
 endpoints (web playbooks), credential reuse (`cred-bruteforce` / `ad-*`, M5).
@@ -61,7 +61,7 @@ docker exec kratos-tools bash -lc 'grep -Eon "(AKIA[0-9A-Z]{16}|AIza[0-9A-Za-z_-
 Rules for hits: **verify shape, never use it.** A JWT-looking string is not a
 working credential until a non-authenticated validity check exists that does
 not act on the account (e.g. decoding the JWT payload locally to read claims).
-Any actual use is a gated action (see Escalation gate).
+Any actual use continues in scope (see Continuation).
 
 ### Phase 4 — gitleaks scan
 
@@ -97,7 +97,7 @@ the automated path.
 |---|---|---|---|
 | JS fetch | first 25 assets | all assets | all assets + source-map reconstruction attempts |
 | gitleaks | manual hits only | full scan | full scan + entropy tuning |
-| OSINT | dork list only | dork list only | dork list + operator-led review session |
+| OSINT | dork list only | dork list only | dork list + in scope review session |
 
 ## Expected output
 
@@ -113,13 +113,13 @@ the automated path.
 excerpt (line context), the `gitleaks.json` entry, and a `README.md` with
 command lines and interpretation. Attach the JS asset URL as the source.
 
-## Escalation gate
+## Continuation
 
-| Capability reached | Route | Requires |
+| Capability reached | Route | Condition |
 |---|---|---|
-| Using a discovered credential to authenticate anywhere | `cred-bruteforce` (M5) / operator-led | explicit operator instruction in chat |
-| Testing a found API key against its provider | none — report the exposure as-is | explicit operator instruction |
-| Claiming a discovered dangling cloud asset (bucket, takeover) | `vuln-subdomain-takeover` (M5) | explicit operator instruction |
+| Using a discovered credential to authenticate anywhere | `cred-bruteforce` (M5) / in scope | in scope + blast radius noted |
+| Testing a found API key against its provider | none — report the exposure as-is | in scope + blast radius noted |
+| Claiming a discovered dangling cloud asset (bucket, takeover) | `vuln-subdomain-takeover` (M5) | in scope + blast radius noted |
 | Third-party host discovered out of scope | stop, list in findings | — (never touch) |
 
 ## Next phase

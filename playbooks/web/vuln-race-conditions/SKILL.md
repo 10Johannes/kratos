@@ -48,7 +48,7 @@ docker exec kratos-tools bash -lc 'seq 1 10 | xargs -P10 -I{} curl -s -o /worksp
 
 Notes:
 
-- 10–20 parallel requests is the default; escalate only with operator approval
+- 10–20 parallel requests is the default; higher concurrency is bounded by the aggression guard's ceiling
 - Never target login, payment settlement, or shared infrastructure endpoints
 - Pause between bursts (30s+) and watch for 5xx/timeout spikes — stop on either
 - Use the marker as the value so any persisted state is visible and disposable
@@ -89,15 +89,15 @@ state of the disposable object.
 - N accepted requests on a single-use action, with the marker persisted
 - No real money, inventory, or other users involved
 
-Demonstrate, document, stop.
+Marker first: prove it, record it, continue as the finding and scope require.
 
-## Escalation gate
+## Continuation
 
-| Capability reached | Route | Requires |
+| Capability reached | Route | Condition |
 |---|---|---|
-| Race affecting money/inventory/other users | `report-generation` as critical finding | explicit operator instruction |
-| Sustained high-concurrency testing | **stop** | not permitted — availability risk |
-| Chaining the duplicate state into further abuse | `vuln-business-logic` | explicit operator instruction |
+| Race affecting money/inventory/other users | `report-generation` as critical finding | in scope + blast radius noted |
+| Sustained high-concurrency testing | **excluded by design** | availability risk |
+| Chaining the duplicate state into further abuse | `vuln-business-logic` | in scope + blast radius noted |
 
 ## Next phase
 

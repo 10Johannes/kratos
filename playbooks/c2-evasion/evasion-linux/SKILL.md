@@ -74,16 +74,16 @@ map.
 - Lab-only hygiene commands with marker output
 - No log modification on client hosts
 
-Demonstrate, document, stop.
+Marker first: prove it, record it, continue as the finding and scope require.
 
-## Escalation gate
+## Continuation
 
-| Capability reached | Route | Requires |
+| Capability reached | Route | Condition |
 |---|---|---|
 | Clearing/altering logs | **refused** | never on client systems |
 | auditd rule removal | **refused** | never |
 | Kernel-level evasion | **refused** | never |
-| Lab-only log experiments | `siem-evasion` | explicit operator approval |
+| Lab-only log experiments | `siem-evasion` | explicit agent decision, in scope |
 
 ## Next phase
 

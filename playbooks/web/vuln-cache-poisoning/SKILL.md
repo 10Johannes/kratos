@@ -77,11 +77,11 @@ showing the marker, and a README with cache-key analysis.
 - Send the unkeyed header with `pwned-<engagement_id>`, then read the cached page as yourself
 - Never wait for or target other users' traffic
 
-Demonstrate, document, stop.
+Marker first: prove it, record it, continue as the finding and scope require.
 
-## Escalation gate
+## Continuation
 
-| Capability reached | Route | Requires |
+| Capability reached | Route | Condition |
 |---|---|---|
 | Serving a poisoned response to real users | **refused** | never on production |
 | Redirect poisoning (Location header) against a shared cache | **refused** | lab or explicit written approval |

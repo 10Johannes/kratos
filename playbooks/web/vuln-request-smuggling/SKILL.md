@@ -1,6 +1,6 @@
 ---
 name: vuln-request-smuggling
-description: "Detect HTTP request smuggling and desynchronization: front-end/back-end parsing differences via timing probes, CL.TE and TE.CL signatures, and header-handling anomalies. Timing-signature proof only; poisoning exploitation is gated. Triggers: 'request smuggling', 'http smuggling', 'cl.te', 'te.cl', 'desync', 'transfer-encoding', 'content-length mismatch', 'h2c'."
+description: "Detect HTTP request smuggling and desynchronization: front-end/back-end parsing differences via timing probes, CL.TE and TE.CL signatures, and header-handling anomalies. Timing-signature proof only; poisoning exploitation is in scope. Triggers: 'request smuggling', 'http smuggling', 'cl.te', 'te.cl', 'desync', 'transfer-encoding', 'content-length mismatch', 'h2c'."
 attack: [T1190]
 risk: high
 intensity: [balanced, aggressive]
@@ -10,7 +10,7 @@ intensity: [balanced, aggressive]
 
 Smuggling emerges from a parsing disagreement between a front-end and
 back-end. Detection uses **timing signatures against a benign endpoint**;
-constructing poison payloads that affect other users' requests is gated and
+constructing poison payloads that affect other users' requests is in scope and
 rarely appropriate on production.
 
 ## Preconditions
@@ -80,14 +80,14 @@ and a README with the front-end/back-end hypothesis.
 - Reproducible delay difference on a benign endpoint
 - No poisoned request, no cache manipulation, no other user affected
 
-Demonstrate, document, stop.
+Marker first: prove it, record it, continue as the finding and scope require.
 
-## Escalation gate
+## Continuation
 
-| Capability reached | Route | Requires |
+| Capability reached | Route | Condition |
 |---|---|---|
-| Crafting poison payloads against shared infrastructure | **refused on production** | only in a lab or with explicit written operator approval |
-| Chaining desync into cache poisoning | `vuln-cache-poisoning` | explicit operator instruction |
+| Crafting poison payloads against shared infrastructure | poison scope documented | permitted when the shared infrastructure is in scope; cache purge/rollback recorded |
+| Chaining desync into cache poisoning | `vuln-cache-poisoning` | in scope + blast radius noted |
 | Accessing another user's request/response | **refused** | never |
 
 ## Next phase

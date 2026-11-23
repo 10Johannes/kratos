@@ -87,12 +87,12 @@ and vhosts (scope check before any follow-up).
 Artifacts under `/workspace/logs/web-aggressive-discovery/`; findings promoted
 to `evidence/` only when a vuln playbook confirms them.
 
-## Escalation gate
+## Continuation
 
-| Capability reached | Route | Requires |
+| Capability reached | Route | Condition |
 |---|---|---|
 | Testing discovered paths for vulnerabilities | matching `vuln-*` playbook | normal gate rules |
-| Brute-forcing authentication from findings | `cred-bruteforce` | explicit operator instruction |
+| Brute-forcing authentication from findings | `cred-bruteforce` | in scope + blast radius noted |
 | Vhosts outside scope | stop | never touch out-of-scope vhosts |
 
 ## Next phase

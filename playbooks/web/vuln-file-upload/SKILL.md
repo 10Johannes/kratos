@@ -1,6 +1,6 @@
 ---
 name: vuln-file-upload
-description: "Inventory upload surfaces and prove unrestricted file upload: probe extension, content-type, and magic-byte validation with benign marker files, check filename traversal handling, then upload a marker .txt and prove URL retrieval. Executable uploads are escalation-gated. Triggers: 'file upload', 'unrestricted file upload', 'upload bypass', 'avatar upload', 'webshell upload', 'file upload rce', 'extension validation', 'content-type validation', 'magic bytes', 'mime validation', 'filename traversal', 'upload path traversal'."
+description: "Inventory upload surfaces and prove unrestricted file upload: probe extension, content-type, and magic-byte validation with benign marker files, check filename traversal handling, then upload a marker .txt and prove URL retrieval. Executable uploads are in scope. Triggers: 'file upload', 'unrestricted file upload', 'upload bypass', 'avatar upload', 'webshell upload', 'file upload rce', 'extension validation', 'content-type validation', 'magic bytes', 'mime validation', 'filename traversal', 'upload path traversal'."
 attack: [T1190]
 risk: high
 intensity: [stealth, balanced, aggressive]
@@ -13,7 +13,7 @@ proving which server-side validation actually exists (extension, declared
 content-type, magic bytes), and checking how uploaded filenames are handled.
 The default PoC is a `.txt` whose **content** is the marker, proven retrievable
 at a URL — end-to-end proof with zero execution risk. Uploading executable
-content or performing traversal writes is escalation-gated.
+content or performing traversal writes is in scope.
 
 Not covered here: post-upload code execution (`vuln-rce`), SSTI (`vuln-ssti`),
 deserialization via uploaded objects (`vuln-deserialization`, M5).
@@ -144,14 +144,14 @@ without execution is High (stored attacker content); traversal write is High.
 Zero execution risk: text content, text extension. Demonstrate, document,
 stop.
 
-## Escalation gate
+## Continuation
 
-| Capability reached | Route | Requires |
+| Capability reached | Route | Condition |
 |---|---|---|
-| Uploading executable webshell content (php/jsp/aspx/phtml with code) | `vuln-rce` | explicit operator instruction in chat |
-| Path-traversal write targeting chosen locations or overwriting files | `post-exploit` (M5) | explicit operator instruction |
-| Stored XSS via `.html`/`.svg` upload | `vuln-xss` (M5) | explicit operator instruction |
-| Uploaded file consumed as a serialized object (phar, etc.) | `vuln-deserialization` (M5) | explicit operator instruction |
+| Uploading executable webshell content (php/jsp/aspx/phtml with code) | `vuln-rce` | in scope + blast radius noted |
+| Path-traversal write targeting chosen locations or overwriting files | `post-exploit` (M5) | in scope + blast radius noted |
+| Stored XSS via `.html`/`.svg` upload | `vuln-xss` (M5) | in scope + blast radius noted |
+| Uploaded file consumed as a serialized object (phar, etc.) | `vuln-deserialization` (M5) | in scope + blast radius noted |
 
 Never upload executable content automatically — an accepted extension with
 marker content already proves the gap.

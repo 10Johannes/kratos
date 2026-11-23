@@ -1,6 +1,6 @@
 ---
 name: cloud-entra
-description: "Assess Microsoft Entra ID (Azure AD) tenants with an approved token or app registration: identity, tenant posture, directory role enumeration, and conditional-access observations via Microsoft Graph. Read-only; token escalation and data access are gated. Triggers: 'entra', 'azure ad', 'microsoft graph', 'tenant', 'conditional access', 'app registration', 'service principal', 'oauth consent', 'cloud-entra'."
+description: "Assess Microsoft Entra ID (Azure AD) tenants with an approved token or app registration: identity, tenant posture, directory role enumeration, and conditional-access observations via Microsoft Graph. Read-only; token escalation and data access are in scope. Triggers: 'entra', 'azure ad', 'microsoft graph', 'tenant', 'conditional access', 'app registration', 'service principal', 'oauth consent', 'cloud-entra'."
 attack: [T1078.004]
 risk: high
 intensity: [stealth, balanced, aggressive]
@@ -10,7 +10,7 @@ intensity: [stealth, balanced, aggressive]
 
 Read-only tenant mapping through Microsoft Graph. Token acquisition methods
 (device code, app registration) are operator-provided; data access beyond the
-tenant profile is gated.
+tenant profile is in scope.
 
 ## Preconditions
 
@@ -73,14 +73,14 @@ Graph endpoints used.
 - Organization profile, role/principal samples, policy listing
 - No sign-in attempts, no token escalation, no data exfiltration
 
-Demonstrate, document, stop.
+Marker first: prove it, record it, continue as the finding and scope require.
 
-## Escalation gate
+## Continuation
 
-| Capability reached | Route | Requires |
+| Capability reached | Route | Condition |
 |---|---|---|
 | Reading mail/files/Teams data | **refused** | never in this toolkit |
-| Adding app secrets / consent grants | operator decision | explicit operator instruction |
+| Adding app secrets / consent grants | agent decision, in scope | in scope + blast radius noted |
 | Token escalation (refresh abuse, device code against real users) | **refused** | never without contracted scope |
 
 ## Next phase

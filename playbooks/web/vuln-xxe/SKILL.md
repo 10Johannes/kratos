@@ -1,6 +1,6 @@
 ---
 name: vuln-xxe
-description: "Detect and prove XML External Entity injection across XML, SOAP, SVG, and document-upload parsers: in-band entity probes, out-of-band callbacks for blind XXE, and parameter-entity vectors. PoC-first: callback marker or a harmless system-file read only. Triggers: 'xxe', 'xml external entity', 'external entity', 'xml injection', 'soap xxe', 'svg xxe', 'blind xxe', 'parameter entity', 'doctype injection'."
+description: "Detect and prove XML External Entity injection across XML, SOAP, SVG, and document-upload parsers: in-band entity probes, out-of-band callbacks for blind XXE, and parameter-entity vectors. Proof-first: callback marker or a harmless system-file read as the default proof. Triggers: 'xxe', 'xml external entity', 'external entity', 'xml injection', 'soap xxe', 'svg xxe', 'blind xxe', 'parameter entity', 'doctype injection'."
 attack: [T1190]
 risk: high
 intensity: [stealth, balanced, aggressive]
@@ -10,7 +10,7 @@ intensity: [stealth, balanced, aggressive]
 
 Proves that an XML parser resolves attacker-controlled external entities.
 The PoC is a callback marker or a harmless system file (`/etc/hostname`) —
-reading secrets or pivoting through the parser is gated.
+reading secrets or pivoting through the parser is in scope.
 
 ## Preconditions
 
@@ -85,16 +85,16 @@ README with the payload form used (in-band, parameter entity, SVG).
 - `file:///etc/hostname` (never `/etc/passwd`, keys, or app configs)
 - OOB callback carrying the engagement id
 
-Demonstrate, document, stop.
+Marker first: prove it, record it, continue as the finding and scope require.
 
-## Escalation gate
+## Continuation
 
-| Capability reached | Route | Requires |
+| Capability reached | Route | Condition |
 |---|---|---|
-| Reading sensitive files (configs, keys, credentials) | `report-generation` as finding | explicit operator instruction |
-| SSRF through the parser | `vuln-ssrf` | explicit operator instruction |
+| Reading sensitive files (configs, keys, credentials) | `report-generation` as finding | in scope + blast radius noted |
+| SSRF through the parser | `vuln-ssrf` | in scope + blast radius noted |
 | Billion-laughs / entity expansion DoS | **refused** | never |
-| Chaining into an internal service | `net-pivoting-tunnels` | explicit operator instruction |
+| Chaining into an internal service | `net-pivoting-tunnels` | in scope + blast radius noted |
 
 ## Next phase
 

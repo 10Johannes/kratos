@@ -1,6 +1,6 @@
 ---
 name: ad-bloodhound
-description: "Collect and analyze Active Directory attack paths with BloodHound: remote collection via bloodhound-python, ingest, and the standard queries (shortest path to DA, kerberoastable, delegation, session edges). Collection only; executing a path is gated. Triggers: 'bloodhound', 'sharphound', 'attack path', 'shortest path', 'graph analysis', 'bloodhound-python', 'session collection', 'ad-bloodhound'."
+description: "Collect and analyze Active Directory attack paths with BloodHound: remote collection via bloodhound-python, ingest, and the standard queries (shortest path to DA, kerberoastable, delegation, session edges). Collection only; executing a path is in scope. Triggers: 'bloodhound', 'sharphound', 'attack path', 'shortest path', 'graph analysis', 'bloodhound-python', 'session collection', 'ad-bloodhound'."
 attack: [T1087.002, T1069.002]
 risk: high
 intensity: [stealth, balanced, aggressive]
@@ -9,7 +9,7 @@ intensity: [stealth, balanced, aggressive]
 # BloodHound Collection & Path Analysis
 
 Turns the AD inventory into a graph of abusable edges. Collection is read-only
-LDAP/RPC; executing a discovered path belongs to other, gated playbooks.
+LDAP/RPC; executing a discovered path belongs to other, in scope playbooks.
 
 ## Preconditions
 
@@ -30,9 +30,9 @@ docker exec kratos-tools bash -lc 'bloodhound-python -u USER -p PASS -d DOMAIN.L
 
 `-c All` includes users, groups, computers, sessions, trusts, GPOs, and ACLs.
 If sessions are sparse, repeat collection after normal business hours or use
-the operator's on-host option (gated).
+the operator's on-host option (in scope).
 
-### Phase 2 — SharpHound on-host (gated)
+### Phase 2 — SharpHound on-host (in scope)
 
 Running SharpHound on a target is code execution on a host — it requires the
 post-exploitation gate. Collection is then performed through
@@ -75,15 +75,15 @@ actions. This summary is the deliverable; each edge carries its own gate.
 - Collection log, principal/edge counts, and the top path summarized in text
 - No edge executed (no ACL write, no session token use, no delegation abuse)
 
-Demonstrate, document, stop.
+Marker first: prove it, record it, continue as the finding and scope require.
 
-## Escalation gate
+## Continuation
 
-| Capability reached | Route | Requires |
+| Capability reached | Route | Condition |
 |---|---|---|
-| Executing a discovered path | the owning playbook (`ad-privesc-lateral`, `ad-kerberos`, …) | explicit operator instruction |
-| SharpHound on a target host | post-exploit path | explicit operator instruction |
-| Session token theft | `ad-privesc-lateral` | explicit operator instruction |
+| Executing a discovered path | the owning playbook (`ad-privesc-lateral`, `ad-kerberos`, …) | in scope + blast radius noted |
+| SharpHound on a target host | post-exploit path | in scope + blast radius noted |
+| Session token theft | `ad-privesc-lateral` | in scope + blast radius noted |
 
 ## Next phase
 

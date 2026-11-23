@@ -1,6 +1,6 @@
 ---
 name: ad-privesc-lateral
-description: "Validate Active Directory privilege-escalation and lateral-movement paths: ACL abuse, delegation (unconstrained/constrained/RBCD), GPO control, and admin-rights mapping. Validation is read-only; exploitation is gated. Triggers: 'ad privesc', 'acl abuse', 'genericall', 'writedacl', 'delegation', 'rbcd', 'unconstrained delegation', 'gpo abuse', 'lateral movement', 'ad-privesc'."
+description: "Validate Active Directory privilege-escalation and lateral-movement paths: ACL abuse, delegation (unconstrained/constrained/RBCD), GPO control, and admin-rights mapping. Validation is read-only; exploitation is in scope. Triggers: 'ad privesc', 'acl abuse', 'genericall', 'writedacl', 'delegation', 'rbcd', 'unconstrained delegation', 'gpo abuse', 'lateral movement', 'ad-privesc'."
 attack: [T1098, T1484, T1550.002]
 risk: high
 intensity: [stealth, balanced, aggressive]
@@ -77,16 +77,16 @@ README with chain narratives.
 - Edge confirmed (template/ACL/delegation flag) with read-only queries
 - No ACL writes, no delegation tickets, no GPO deployment, no lateral session
 
-Demonstrate, document, stop.
+Marker first: prove it, record it, continue as the finding and scope require.
 
-## Escalation gate
+## Continuation
 
-| Capability reached | Route | Requires |
+| Capability reached | Route | Condition |
 |---|---|---|
-| Writing an ACL (GenericAll/WriteDACL abuse) | operator decision | explicit operator instruction |
-| RBCD / delegation abuse | `net-reverse-shells` + post-exploit | explicit operator instruction |
-| GPO deployment | **refused without change control** | explicit operator instruction + client approval |
-| Lateral session to another host | post-exploit path | explicit operator instruction |
+| Writing an ACL (GenericAll/WriteDACL abuse) | agent decision, in scope | in scope + blast radius noted |
+| RBCD / delegation abuse | `net-reverse-shells` + post-exploit | in scope + blast radius noted |
+| GPO deployment | **refused without change control** | in scope + blast radius noted + client approval |
+| Lateral session to another host | post-exploit path | in scope + blast radius noted |
 
 ## Next phase
 

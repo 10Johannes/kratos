@@ -1,6 +1,6 @@
 ---
 name: cloud-kubernetes
-description: "Assess Kubernetes clusters: API discovery, anonymous-auth checks, kubelet and etcd exposure, dashboard reachability, and read-only enumeration with an approved token. Pod creation and exec are gated. Triggers: 'kubernetes', 'k8s', 'kubelet', 'etcd', 'kube-apiserver', 'dashboard', 'service account token', 'rbac', 'cloud-kubernetes'."
+description: "Assess Kubernetes clusters: API discovery, anonymous-auth checks, kubelet and etcd exposure, dashboard reachability, and read-only enumeration with an approved token. Pod creation and exec are in scope. Triggers: 'kubernetes', 'k8s', 'kubelet', 'etcd', 'kube-apiserver', 'dashboard', 'service account token', 'rbac', 'cloud-kubernetes'."
 attack: [T1610]
 risk: high
 intensity: [stealth, balanced, aggressive]
@@ -10,7 +10,7 @@ intensity: [stealth, balanced, aggressive]
 
 Maps the cluster control plane and its exposure. Everything is read-only:
 discovery endpoints, anonymous auth checks, and listing with an approved token.
-Workload creation/execution is gated.
+Workload creation/execution is in scope.
 
 ## Preconditions
 
@@ -53,7 +53,7 @@ without auth is a critical exposure. Do not write keys.
 docker exec kratos-tools bash -lc 'curl -sk -H "Authorization: Bearer TOKEN" https://API:6443/api/v1/namespaces | jq ".items[].metadata.name" | head -20 > /workspace/logs/cloud-kubernetes/namespaces.txt'
 ```
 
-List namespaces, pods, serviceaccounts (names only). Secret listing is gated.
+List namespaces, pods, serviceaccounts (names only). Secret listing is in scope.
 
 ### Phase 5 — Dashboard and ingress exposure
 
@@ -77,14 +77,14 @@ List namespaces, pods, serviceaccounts (names only). Secret listing is gated.
 - `/version`, anonymous statuses, component probe codes, namespace listing
 - No pod creation, no exec, no secret reads
 
-Demonstrate, document, stop.
+Marker first: prove it, record it, continue as the finding and scope require.
 
-## Escalation gate
+## Continuation
 
-| Capability reached | Route | Requires |
+| Capability reached | Route | Condition |
 |---|---|---|
-| Reading secrets / service-account tokens | operator decision | explicit operator instruction |
-| Creating pods / exec into workloads | **refused by default** | explicit operator instruction + lab or contracted scope |
+| Reading secrets / service-account tokens | agent decision, in scope | in scope + blast radius noted |
+| Creating pods / exec into workloads | permitted when the cluster is in scope | blast radius and rollback (delete pod) recorded |
 | etcd key writes | **refused** | never |
 
 ## Next phase

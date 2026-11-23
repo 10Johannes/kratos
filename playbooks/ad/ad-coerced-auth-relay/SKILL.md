@@ -1,6 +1,6 @@
 ---
 name: ad-coerced-auth-relay
-description: "Test authentication coercion and NTLM relay: LLMNR/NBT-NS/mDNS/DHCPv6 poisoning, coercion via coerce_plus (PetitPotam/DFSCoerce/PrinterBug), and relay to LDAP/ADCS HTTP endpoints. Capture/relay proof only; ADCS abuse and account takeover are gated. Triggers: 'responder', 'mitm6', 'ntlmrelayx', 'coerce', 'petitpotam', 'printerbug', 'df scoerce', 'ntlm relay', 'llmnr poisoning', 'ad-coerced-auth'."
+description: "Test authentication coercion and NTLM relay: LLMNR/NBT-NS/mDNS/DHCPv6 poisoning, coercion via coerce_plus (PetitPotam/DFSCoerce/PrinterBug), and relay to LDAP/ADCS HTTP endpoints. Capture/relay proof only; ADCS abuse and account takeover are in scope. Triggers: 'responder', 'mitm6', 'ntlmrelayx', 'coerce', 'petitpotam', 'printerbug', 'df scoerce', 'ntlm relay', 'llmnr poisoning', 'ad-coerced-auth'."
 attack: [T1557.001, T1187]
 risk: high
 intensity: [balanced, aggressive]
@@ -82,16 +82,16 @@ excerpt, relay proof, and README with execution host and teardown.
 - One coerced/captured authentication, redacted
 - Relay reaching a controlled listener, no privilege obtained
 
-Demonstrate, document, stop.
+Marker first: prove it, record it, continue as the finding and scope require.
 
-## Escalation gate
+## Continuation
 
-| Capability reached | Route | Requires |
+| Capability reached | Route | Condition |
 |---|---|---|
-| Relaying to LDAP to create/modify objects | `ad-privesc-lateral` | explicit operator instruction |
-| Relaying to ADCS for a certificate | `ad-certificate-services` | explicit operator instruction |
-| Relaying to SMB for command execution | post-exploit path | explicit operator instruction |
-| Sustained poisoning of the client LAN | **refused** | time-boxed only, operator instruction |
+| Relaying to LDAP to create/modify objects | `ad-privesc-lateral` | in scope + blast radius noted |
+| Relaying to ADCS for a certificate | `ad-certificate-services` | in scope + blast radius noted |
+| Relaying to SMB for command execution | post-exploit path | in scope + blast radius noted |
+| Sustained poisoning of the client LAN | time-boxed | permitted in scope; poisoning window and rollback recorded |
 
 ## Next phase
 

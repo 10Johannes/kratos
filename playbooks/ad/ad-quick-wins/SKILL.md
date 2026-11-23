@@ -1,6 +1,6 @@
 ---
 name: ad-quick-wins
-description: "Check for high-impact AD vulnerabilities without exploiting them: Zerologon, MS17-010, PrintNightmare, GPP passwords, LAPS access, and coercion-capable hosts. Check-then-stop: detection output is the PoC; exploitation is gated. Triggers: 'zerologon', 'ms17-010', 'printnightmare', 'gpp password', 'laps', 'quick wins', 'cve check', 'ad-quick-wins'."
+description: "Check for high-impact AD vulnerabilities without exploiting them: Zerologon, MS17-010, PrintNightmare, GPP passwords, LAPS access, and coercion-capable hosts. Check-then-stop: detection output is the PoC; exploitation is in scope. Triggers: 'zerologon', 'ms17-010', 'printnightmare', 'gpp password', 'laps', 'quick wins', 'cve check', 'ad-quick-wins'."
 attack: [T1210]
 risk: high
 intensity: [balanced, aggressive]
@@ -78,14 +78,14 @@ table. No exploit artifacts.
 - Module verdict lines (`VULNERABLE`, credential location)
 - Check-then-stop: no exploit, no domain change, no host crash
 
-Demonstrate, document, stop.
+Marker first: prove it, record it, continue as the finding and scope require.
 
-## Escalation gate
+## Continuation
 
-| Capability reached | Route | Requires |
+| Capability reached | Route | Condition |
 |---|---|---|
 | Exploiting Zerologon/MS17-010/PrintNightmare | **refused in this toolkit** | not permitted (destructive) |
-| Using a GPP/LAPS credential | `ad-netexec` | explicit operator instruction |
+| Using a GPP/LAPS credential | `ad-netexec` | in scope + blast radius noted |
 | Chaining the finding into a report | `report-generation` | none |
 
 ## Next phase

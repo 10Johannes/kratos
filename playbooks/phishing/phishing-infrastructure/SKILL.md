@@ -80,14 +80,14 @@ delivery headers (redacted), teardown record.
 - One email delivered to the operator's own mailbox with auth results
 - No sends to client recipients (that is `phishing-campaign`)
 
-Demonstrate, document, stop.
+Marker first: prove it, record it, continue as the finding and scope require.
 
-## Escalation gate
+## Continuation
 
-| Capability reached | Route | Requires |
+| Capability reached | Route | Condition |
 |---|---|---|
-| Sending to client recipients | `phishing-campaign` | explicit operator instruction + named recipient list |
-| Capturing credentials | `phishing-campaign` (test accounts only) | explicit operator instruction |
+| Sending to client recipients | `phishing-campaign` | in scope + blast radius noted + named recipient list |
+| Capturing credentials | `phishing-campaign` (test accounts only) | in scope + blast radius noted |
 | Credential harvesting from real users | **refused** | never |
 | Malware attachments | **refused** | never |
 

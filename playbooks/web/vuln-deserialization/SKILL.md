@@ -10,7 +10,7 @@ intensity: [stealth, balanced, aggressive]
 
 Finds endpoints that deserialize attacker-controlled objects and proves the
 parser is reachable — **without running a gadget chain**. PoC is a format
-fingerprint plus a parser-behavior signature; RCE via gadgets is gated.
+fingerprint plus a parser-behavior signature; RCE via gadgets is in scope.
 
 ## Preconditions
 
@@ -84,15 +84,15 @@ a README with format, parser signature, and why no gadget was executed.
 - A valid/malformed pair demonstrating parser reachability
 - No gadget chain, no command execution, no file read
 
-Demonstrate, document, stop.
+Marker first: prove it, record it, continue as the finding and scope require.
 
-## Escalation gate
+## Continuation
 
-| Capability reached | Route | Requires |
+| Capability reached | Route | Condition |
 |---|---|---|
-| Gadget-chain generation and execution (ysoserial-style) | `vuln-rce` | explicit operator instruction |
-| File read/write via deserialization | `vuln-rce` file-operations path | explicit operator instruction |
-| Queue/broker payload injection | `net-pivoting-tunnels` scope | explicit operator instruction |
+| Gadget-chain generation and execution (ysoserial-style) | `vuln-rce` | in scope + blast radius noted |
+| File read/write via deserialization | `vuln-rce` file-operations path | in scope + blast radius noted |
+| Queue/broker payload injection | `net-pivoting-tunnels` scope | in scope + blast radius noted |
 
 ## Next phase
 

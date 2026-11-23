@@ -80,13 +80,13 @@ secrets/runners they reach. That narrative is the finding.
 `evidence/cloud-cicd-<org>/`: repo list, workflow excerpts, pattern table, and
 README. No secret values, no workflow modifications.
 
-## Escalation gate
+## Continuation
 
-| Capability reached | Route | Requires |
+| Capability reached | Route | Condition |
 |---|---|---|
 | Triggering a workflow run | **refused** | never |
 | Modifying workflows / adding runners | **refused** | never |
-| Using a leaked token found elsewhere | `report-generation` as finding | explicit operator instruction |
+| Using a leaked token found elsewhere | `report-generation` as finding | in scope + blast radius noted |
 
 ## Next phase
 

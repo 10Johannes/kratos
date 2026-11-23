@@ -1,6 +1,6 @@
 ---
 name: vuln-cors-csrf
-description: "Test CORS origin-reflection misconfigurations and CSRF protections: credentialed cross-origin reads, null/subdomain origin acceptance, token validation gaps, and SameSite posture. PoC-first: documented cross-origin read of your own resource and a marker-valued state change on your own account. Triggers: 'cors', 'cors misconfiguration', 'origin reflection', 'cross-origin', 'csrf', 'cross-site request forgery', 'samesite', 'anticsrf token', 'credentialed cors', 'vuln-cors-csrf'."
+description: "Test CORS origin-reflection misconfigurations and CSRF protections: credentialed cross-origin reads, null/subdomain origin acceptance, token validation gaps, and SameSite posture. Proof-first: documented cross-origin read of your own resource and a marker-valued state change on your own account. Triggers: 'cors', 'cors misconfiguration', 'origin reflection', 'cross-origin', 'csrf', 'cross-site request forgery', 'samesite', 'anticsrf token', 'credentialed cors', 'vuln-cors-csrf'."
 wstg: [WSTG-CLNT-07]
 risk: medium
 intensity: [stealth, balanced, aggressive]
@@ -122,15 +122,15 @@ PoC proven when the marker is stored without a valid token.
 - CORS: orgin reflection of `https://pwned-<engagement_id>.example` with `Allow-Credentials: true` on your own account endpoint
 - CSRF: one marker-valued write to a disposable field on your own account, token omitted
 
-Demonstrate, document, stop.
+Marker first: prove it, record it, continue as the finding and scope require.
 
-## Escalation gate
+## Continuation
 
-| Capability reached | Route | Requires |
+| Capability reached | Route | Condition |
 |---|---|---|
-| Cross-user CORS read / CSRF action on another account | `report-generation` as critical finding | explicit operator instruction in chat |
+| Cross-user CORS read / CSRF action on another account | `report-generation` as critical finding | in scope + blast radius noted |
 | Hosting a real attacker page / credential-harvesting PoC | none — never in this toolkit | — |
-| Chaining CSRF into account takeover | `vuln-auth-session` gate | explicit operator instruction |
+| Chaining CSRF into account takeover | `vuln-auth-session` gate | in scope + blast radius noted |
 
 ## Next phase
 

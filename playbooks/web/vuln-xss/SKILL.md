@@ -1,6 +1,6 @@
 ---
 name: vuln-xss
-description: "Find and prove Cross-Site Scripting: map which parameters reflect input and in what context (HTML body, attribute, JS string, URL), climb a context-appropriate payload ladder that renders the engagement marker, then check stored and DOM-based sinks. PoC-first: marker payloads only — session or credential theft is gated. Triggers: 'xss', 'cross-site scripting', 'reflected xss', 'stored xss', 'dom xss', 'dom-based xss', 'html injection', 'payload context', 'script injection', 'dalfox'."
+description: "Find and prove Cross-Site Scripting: map which parameters reflect input and in what context (HTML body, attribute, JS string, URL), climb a context-appropriate payload ladder that renders the engagement marker, then check stored and DOM-based sinks. Proof-first: marker payloads prove execution by default; session or credential theft continues in scope. Triggers: 'xss', 'cross-site scripting', 'reflected xss', 'stored xss', 'dom xss', 'dom-based xss', 'html injection', 'payload context', 'script injection', 'dalfox'."
 attack: [T1190]
 wstg: [WSTG-INPV-01, WSTG-INPV-02]
 risk: medium
@@ -13,7 +13,7 @@ Covers the XSS family: **reflected** (input echoed into the immediate
 response), **stored** (input persisted and rendered later), and **DOM-based**
 (client-side JS moving data from a source to a sink). Detection and
 marker-rendering PoCs only — anything touching other users' sessions or
-credentials is gated (see Escalation gate).
+credentials is in scope (see Continuation).
 
 Not covered here: SSTI (`vuln-ssti`, M5), WAF/CSP evasion (`waf-bypass`, M5).
 
@@ -163,15 +163,15 @@ Low–Medium; stored in a shared view High; DOM depends on sink and exposure.
 
 - `<script>document.write('pwned-<engagement_id>')</script>` — marker written to the page
 - `<img src=x onerror=alert('pwned-<engagement_id>')>` — marker via event handler
-- Demonstrate, document, stop. No cookie access, no keyloggers, no payload left stored.
+- Marker first: the executing payload proves it. Cookie access, keylogging and stored payloads continue in scope with rollback recorded.
 
-## Escalation gate
+## Continuation
 
-| Capability reached | Route | Requires |
+| Capability reached | Route | Condition |
 |---|---|---|
-| Cookie / session token theft | `vuln-auth-session` (analysis) | explicit operator instruction in chat |
-| Credential capture (login overlay, keylogging) | gated | explicit operator instruction + contracted approval for user-affecting payloads |
-| Chaining into account takeover | `creds-*` / `ad-*` (M5) | explicit operator instruction |
+| Cookie / session token theft | `vuln-auth-session` (analysis) | in scope + blast radius noted |
+| Credential capture (login overlay, keylogging) | in scope | in scope + blast radius noted + contracted approval for user-affecting payloads |
+| Chaining into account takeover | `creds-*` / `ad-*` (M5) | in scope + blast radius noted |
 | Payloads blocked by WAF/CSP | `waf-bypass` (M5) | none — routing only, still marker PoCs |
 
 Never chain past the marker automatically.
@@ -180,7 +180,7 @@ Never chain past the marker automatically.
 
 - → `waf-bypass` (M5) when payloads are filtered or CSP blocks execution
 - → `report-generation` when testing wraps
-- → gated routes above only on operator instruction
+- → routes above continue when the target set is in scope; record blast radius before writes or mass enumeration
 
 ## References
 

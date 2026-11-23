@@ -15,7 +15,7 @@ each finding routes to the playbook that owns it, behind a gate.
 ## Preconditions
 
 - Engagement initialized; the service's host/port is in `scope.txt`
-- Operator approval for authenticated checks (if any account is used)
+- Authenticated checks in scope (if any account is used)
 - `kratos-tools` sandbox available
 
 ## Phases
@@ -37,7 +37,7 @@ docker exec kratos-tools bash -lc 'nxc smb TARGETHOST 2>&1 | tee /workspace/logs
 ```
 
 Check: signing required, null-session share listing, guest access, SMBv1
-presence. Null-session share **listing** is the PoC; opening shares is gated.
+presence. Null-session share **listing** is the PoC; opening shares is in scope.
 
 ### Phase 3 — LDAP (389/636)
 
@@ -95,15 +95,15 @@ belong to `cred-bruteforce`.
 - Null-session share *listing*, anonymous bind result, zone-transfer first records, banner/version lines
 - No share contents, no directory dumps, no mail delivery
 
-Demonstrate, document, stop.
+Marker first: prove it, record it, continue as the finding and scope require.
 
-## Escalation gate
+## Continuation
 
-| Capability reached | Route | Requires |
+| Capability reached | Route | Condition |
 |---|---|---|
-| Share access / directory dump | `ad-recon-enum` / `ad-*` (M5) | explicit operator instruction |
-| Authentication attempts | `cred-bruteforce` (M5) | explicit operator instruction + lockout policy checked |
-| Service exploitation (known CVEs) | the matching vuln playbook, PoC-first | explicit operator instruction |
+| Share access / directory dump | `ad-recon-enum` / `ad-*` (M5) | in scope + blast radius noted |
+| Authentication attempts | `cred-bruteforce` (M5) | in scope + blast radius noted + lockout policy checked |
+| Service exploitation (known CVEs) | the matching vuln playbook, proof-first | in scope + blast radius noted |
 | Mail sending / relay abuse | **refused** | not permitted |
 
 ## Next phase

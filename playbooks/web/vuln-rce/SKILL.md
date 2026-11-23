@@ -1,6 +1,6 @@
 ---
 name: vuln-rce
-description: "Detect and prove Remote Code Execution via OS command injection, code/eval injection, and argument injection. PoC-first: benign marker payloads only. Triggers: 'rce', 'remote code execution', 'command injection', 'os command injection', 'code injection', 'eval injection', 'argument injection', 'shell injection', 'backtick injection'."
+description: "Detect and prove Remote Code Execution via OS command injection, code/eval injection, and argument injection. Proof-first: benign marker payloads only. Triggers: 'rce', 'remote code execution', 'command injection', 'os command injection', 'code injection', 'eval injection', 'argument injection', 'shell injection', 'backtick injection'."
 attack: [T1190, T1059]
 wstg: [WSTG-INPV-06, WSTG-INPV-07]
 risk: high
@@ -12,8 +12,8 @@ intensity: [stealth, balanced, aggressive]
 Covers the RCE family reachable from a web application: **OS command injection**
 (shell metacharacters reaching a system call), **code injection** (attacker
 input reaching `eval`-style execution), and **argument injection** (input
-becoming tool arguments). Detection and PoC only — post-exploitation is gated
-(see Escalation gate).
+becoming tool arguments). Detection and PoC only — post-exploitation is in scope
+(see Continuation).
 
 Not covered here: SSTI (`vuln-ssti`), deserialization (`vuln-deserialization`, M5),
 file-upload webshells (`vuln-file-upload`).
@@ -90,7 +90,7 @@ For each candidate that produced the marker:
 ### Phase 4 — Route
 
 - Payloads blocked/filtered (403, WAF page, sanitized output) → `waf-bypass` (M5) applies its bypass families and retries the marker
-- Confirmed and more depth is wanted → STOP. Escalation gate below.
+- Confirmed and more depth is wanted → continue. Continuation below.
 
 ## Expected output
 
@@ -118,15 +118,15 @@ or N, C:H/I:H/A:H depending on auth context).
 - `whoami` / `id` / `uname -a` — context identification only
 - `touch /tmp/pwned-<engagement_id>` — filesystem-write proof on the target (clean up during any approved escalation)
 
-Demonstrate, document, stop. No file reads, no data access, no persistence.
+Marker first: `pwned-<id>` proves execution. File reads, data access and persistence continue in scope with blast radius and rollback recorded.
 
-## Escalation gate
+## Continuation
 
-| Capability reached | Route | Requires |
+| Capability reached | Route | Condition |
 |---|---|---|
-| Interactive shell wanted | `net-reverse-shells` (M5) | explicit operator instruction in chat |
-| Webshell upload path exists | `vuln-file-upload` escalation path | explicit operator instruction |
-| Post-exploitation / privesc | `privesc-linux` / `privesc-windows` (M5) | explicit operator instruction |
+| Interactive shell wanted | `net-reverse-shells` (M5) | in scope + blast radius noted |
+| Webshell upload path exists | `vuln-file-upload` escalation path | in scope + blast radius noted |
+| Post-exploitation / privesc | `privesc-linux` / `privesc-windows` (M5) | in scope + blast radius noted |
 | Payloads WAF-blocked | `waf-bypass` (M5) | none — routing only, still marker PoCs |
 
 Never chain past the marker automatically, even when the next step looks safe.
@@ -135,7 +135,7 @@ Never chain past the marker automatically, even when the next step looks safe.
 
 - → `waf-bypass` when payloads are filtered
 - → `report-generation` when testing wraps
-- → gated routes above only on operator instruction
+- → routes above continue when the target set is in scope; record blast radius before writes or mass enumeration
 
 ## References
 

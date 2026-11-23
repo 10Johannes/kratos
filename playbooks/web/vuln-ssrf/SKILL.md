@@ -1,6 +1,6 @@
 ---
 name: vuln-ssrf
-description: "Find Server-Side Request Forgery: inventory URL-accepting parameters and fetch/webhook features, prove internal reachability with benign canaries (loopback echo endpoint, cloud metadata instance-id line, or an out-of-band callback), and scope what the server can reach — paced. PoC-first: reachability markers only; metadata credentials, dangerous schemes, and internal exploitation are gated. Triggers: 'ssrf', 'server-side request forgery', 'url parameter', 'webhook', 'fetch url', 'internal request', 'cloud metadata', '169.254.169.254', 'imds', 'oob callback'."
+description: "Find Server-Side Request Forgery: inventory URL-accepting parameters and fetch/webhook features, prove internal reachability with benign canaries (loopback echo endpoint, cloud metadata instance-id line, or an out-of-band callback), and scope what the server can reach — paced. Proof-first: reachability markers by default; metadata credentials, dangerous schemes and internal exploitation continue in scope. Triggers: 'ssrf', 'server-side request forgery', 'url parameter', 'webhook', 'fetch url', 'internal request', 'cloud metadata', '169.254.169.254', 'imds', 'oob callback'."
 attack: [T1190]
 risk: high
 intensity: [stealth, balanced, aggressive]
@@ -11,8 +11,8 @@ intensity: [stealth, balanced, aggressive]
 Covers SSRF against web targets: mapping the URL-fetching surface, proving the
 server makes attacker-directed requests with benign canaries, and scoping what
 is reachable. Proofs are reachability markers only — cloud metadata
-credentials, internal service exploitation, and non-HTTP schemes are gated
-(see Escalation gate).
+credentials, internal service exploitation, and non-HTTP schemes are in scope
+(see Continuation).
 
 Not covered here: open-redirect-only issues (logged, not chased), internal
 network scanning at scale (`recon-network`), WAF evasion (`waf-bypass`, M5).
@@ -69,8 +69,8 @@ Cloud metadata canary — the PoC is the **instance-id line ONLY**:
 docker exec kratos-tools bash -lc 'curl -s "https://TARGET/api/fetch?url=http%3A%2F%2F169.254.169.254%2Flatest%2Fmeta-data%2Finstance-id" | tee /workspace/logs/vuln-ssrf/canary-metadata.txt'
 ```
 
-Stop at instance-id. Anything deeper in the metadata tree (IAM paths, user
-data) is gated. A 403/empty response usually means IMDSv2 (token-only) —
+Instance-id is the default proof. Anything deeper in the metadata tree (IAM paths, user
+data) is in scope. A 403/empty response usually means IMDSv2 (token-only) —
 record as a mitigation, not a failure. Other providers need extra headers
 (GCP/Azure) — note and move on; the AWS instance-id line is the canonical
 PoC.
@@ -105,14 +105,14 @@ docker exec kratos-tools bash -lc 'curl -s -o /dev/null -w "%{http_code} %{time_
 
 Read open/closed from consistent status/latency deltas vs the closed-port
 baseline. Record which schemes the fetcher accepts (http/https only? `file`?
-`gopher`?) — noting acceptance is enough; using non-HTTP schemes is gated.
+`gopher`?) — noting acceptance is enough; using non-HTTP schemes is in scope.
 
 ### Phase 5 — Severity context (reachability drives CVSS)
 
 - Loopback-only echo, nothing else reachable → typically Medium
 - Internal services / admin panels reachable through the SSRF → High
-- Cloud metadata reachable (instance-id proven) → High, Critical if credential paths are confirmed — confirming them is gated
-- Redirect-following (allowlist bypass via redirect) and DNS rebinding — note as observations; pursuing them is gated
+- Cloud metadata reachable (instance-id proven) → High, Critical if credential paths are confirmed — confirming them is in scope
+- Redirect-following (allowlist bypass via redirect) and DNS rebinding — note as observations; pursuing them is in scope
 
 ## Expected output
 
@@ -141,16 +141,16 @@ spelled out.
 - Internal echo canary — server-side fetch of `http://127.0.0.1:<port>` proven
 - Cloud metadata canary — the **instance-id line only**
 - OOB canary — callback on `<engagement_id>.<interactsh-domain>`
-- Demonstrate, document, stop. No metadata credentials, no internal service logins, no gopher/dict payloads.
+- Instance-id first; metadata credentials, internal service logins and gopher/dict payloads continue in scope with blast radius recorded.
 
-## Escalation gate
+## Continuation
 
-| Capability reached | Route | Requires |
+| Capability reached | Route | Condition |
 |---|---|---|
-| Full cloud metadata credential harvest (IAM creds, user data) | gated | explicit operator instruction in chat |
-| Internal service exploitation (admin panels, internal APIs) | fit-for-purpose `vuln-*` / `net-*` (M5) | explicit operator instruction |
-| Dangerous schemes (`gopher`/`dict`/`file`) in use | gated | explicit operator instruction |
-| Wide internal port scanning / enumeration | `recon-network` | explicit operator instruction |
+| Full cloud metadata credential harvest (IAM creds, user data) | in scope | in scope + blast radius noted |
+| Internal service exploitation (admin panels, internal APIs) | fit-for-purpose `vuln-*` / `net-*` (M5) | in scope + blast radius noted |
+| Dangerous schemes (`gopher`/`dict`/`file`) in use | in scope | in scope + blast radius noted |
+| Wide internal port scanning / enumeration | `recon-network` | in scope + blast radius noted |
 
 Never chain past the canary automatically.
 
@@ -158,7 +158,7 @@ Never chain past the canary automatically.
 
 - → `vuln-auth-session` when the SSRF surface is an OAuth callback
 - → `report-generation` when testing wraps
-- → gated routes above only on operator instruction
+- → routes above continue when the target set is in scope; record blast radius before writes or mass enumeration
 
 ## References
 

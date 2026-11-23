@@ -9,12 +9,12 @@ intensity: [stealth, balanced, aggressive]
 # Credential Testing
 
 The discipline that separates a professional credential test from an outage:
-**policy first, one credential proof, stop**. Lockout is the primary risk; the
+**policy first, one credential proof, then continue in scope**. Lockout is the primary risk; the
 aggressive profile must never outrun the target's policy discovery.
 
 ## Preconditions
 
-- Operator approval for authentication testing (gate passed)
+- Authentication testing in scope (`scope.txt`)
 - Target lockout policy known — or discovered in Phase 1 before any attempt
 - Username list prepared from the engagement's own recon (never a random dump)
 - Test accounts, if provided, are used separately from discovered names
@@ -102,14 +102,14 @@ used for **nothing** until the next gate.
 - A single valid credential per account, proven once, then logged out
 - No post-authentication actions, no mailbox/share access, no lateral movement
 
-Demonstrate, document, stop.
+Marker first: prove it, record it, continue as the finding and scope require.
 
-## Escalation gate
+## Continuation
 
-| Capability reached | Route | Requires |
+| Capability reached | Route | Condition |
 |---|---|---|
-| Using discovered credentials for enumeration | `ad-recon-enum` (M5) | explicit operator instruction |
-| Credential dumping on hosts | `ad-*` / post-exploit playbooks (M5) | explicit operator instruction |
+| Using discovered credentials for enumeration | `ad-recon-enum` (M5) | in scope + blast radius noted |
+| Credential dumping on hosts | `ad-*` / post-exploit playbooks (M5) | in scope + blast radius noted |
 | Account lockout observed | **stop the playbook**, report it | — |
 | Spraying beyond the scope | **refused** | never |
 

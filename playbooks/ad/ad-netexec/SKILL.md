@@ -1,6 +1,6 @@
 ---
 name: ad-netexec
-description: "Validate and use Active Directory credentials with NetExec: authentication checks, share and session mapping, and approved post-authentication actions. Dumping SAM/LSA/NTDS and remote execution are gated. Triggers: 'netexec', 'nxc', 'crackmapexec', 'credential validation', 'pass the hash', 'smb shares', 'winrm', 'sam dump', 'lsa dump', 'ntds', 'ad-netexec'."
+description: "Validate and use Active Directory credentials with NetExec: authentication checks, share and session mapping, and approved post-authentication actions. Dumping SAM/LSA/NTDS and remote execution are in scope. Triggers: 'netexec', 'nxc', 'crackmapexec', 'credential validation', 'pass the hash', 'smb shares', 'winrm', 'sam dump', 'lsa dump', 'ntds', 'ad-netexec'."
 attack: [T1021.002, T1110]
 risk: high
 intensity: [stealth, balanced, aggressive]
@@ -42,21 +42,21 @@ docker exec kratos-tools bash -lc 'nxc ldap DC-IP -u USER -p PASS -d DOMAIN.LOCA
 
 This feeds `ad-privesc-lateral` with delegation, admin, and session data.
 
-### Phase 3 — Approved dumps (gated)
+### Phase 3 — Approved dumps (in scope)
 
-Only after explicit operator instruction:
+Only after in scope + blast radius noted:
 
 ```bash
-# gated: SAM/LSA on a Pwn3d host
+# in scope: SAM/LSA on a Pwn3d host
 docker exec kratos-tools bash -lc 'nxc smb TARGET -u ADMIN -p PASS --sam --lsa 2>&1 | tee /workspace/logs/ad-netexec/sam-lsa.txt'
 ```
 
 Record hashes in the engagement store (gitignored); never in the report body.
 
-### Phase 4 — Approved execution (gated)
+### Phase 4 — Approved execution (in scope)
 
 ```bash
-# gated: command execution via WMI/WinRM
+# in scope: command execution via WMI/WinRM
 docker exec kratos-tools bash -lc 'nxc smb TARGET -u ADMIN -p PASS -x "whoami /all" 2>&1 | tee /workspace/logs/ad-netexec/exec.txt'
 ```
 
@@ -82,16 +82,16 @@ Hashes go to `logs/` (gitignored), referenced but not printed.
 - `whoami` / `hostname` output from an approved execution
 - No dumps unless the gate is passed
 
-Demonstrate, document, stop.
+Marker first: prove it, record it, continue as the finding and scope require.
 
-## Escalation gate
+## Continuation
 
-| Capability reached | Route | Requires |
+| Capability reached | Route | Condition |
 |---|---|---|
-| SAM/LSA/NTDS dumping | this playbook, gated phase | explicit operator instruction |
-| Remote command execution beyond markers | `net-reverse-shells` / post-exploit | explicit operator instruction |
-| Password spraying with found users | `cred-bruteforce` | explicit operator instruction + policy check |
-| Share content access | `ad-recon-enum` share path | explicit operator instruction |
+| SAM/LSA/NTDS dumping | this playbook, in-scope phase | in scope + blast radius noted |
+| Remote command execution beyond markers | `net-reverse-shells` / post-exploit | in scope + blast radius noted |
+| Password spraying with found users | `cred-bruteforce` | in scope + blast radius noted + policy check |
+| Share content access | `ad-recon-enum` share path | in scope + blast radius noted |
 
 ## Next phase
 

@@ -122,4 +122,4 @@ target against `scope.txt`.
 
 ## References
 
-- Internal: `playbooks/_meta/engagement-conventions/SKILL.md` — artifact layout, PoC-first policy, intensity profiles
+- Internal: `playbooks/_meta/engagement-conventions/SKILL.md` — artifact layout, proof-first policy, intensity profiles

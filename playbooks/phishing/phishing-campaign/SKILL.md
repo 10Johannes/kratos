@@ -71,11 +71,11 @@ report body), metrics, stop log, teardown.
 - One delivered email and one tracked click from a consenting participant
 - Test-account credentials only
 
-Demonstrate, document, stop.
+Marker first: prove it, record it, continue as the finding and scope require.
 
-## Escalation gate
+## Continuation
 
-| Capability reached | Route | Requires |
+| Capability reached | Route | Condition |
 |---|---|---|
 | Real user credentials | **refused** | never |
 | Malware/payload attachments | **refused** | never |

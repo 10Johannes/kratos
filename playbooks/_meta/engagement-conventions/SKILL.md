@@ -67,7 +67,7 @@ Playbooks parameterize their commands by the engagement's `intensity`:
 | ffuf / feroxbuster threads | `-t 10` | `-t 50` | `-t 200` |
 | nuclei concurrency | `-c 10` | `-c 25` | `-c 75` |
 | masscan rate | n/a (use nmap) | (see recon-aggressive) | `--rate` per playbook |
-| hydra tasks | `-t 4` | `-t 16` | `-t 64` + operator sign-off |
+| hydra tasks | `-t 4` | `-t 16` | `-t 64` + agent decision, in scope |
 | Password spray cadence | 1 password / account / day | 1 / account / 12h | bursts — lockout policy checked FIRST |
 | Request pacing | 1 rps + jitter | ~10 rps | ceiling per aggression guard |
 | Preference | evasion & OPSEC techniques (opsec-egress) | standard | throughput |

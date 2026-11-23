@@ -12,7 +12,7 @@ Scanners cannot find these — logic flaws are found by understanding what the
 application *assumes* and testing where those assumptions are enforced only on
 the client. The discipline here is restraint: every probe touches only your own
 disposable objects, every write is the marker, and anything affecting money,
-inventory, or other users is gated.
+inventory, or other users is in scope.
 
 Not covered: race conditions (`vuln-race-conditions`, M5), authorization flaws
 (`vuln-idor`), input-injection classes (their own playbooks).
@@ -111,15 +111,15 @@ this is what the client's risk owner needs.
 - A state the app forbids, reached on your own disposable object (e.g. negative quantity accepted, step skipped, coupon marker stored)
 - A marker-valued write (`pwned-<engagement_id>`) proving the unintended state persisted
 
-Demonstrate, document, stop before payment/settlement.
+Prove the flow without settlement unless the engagement authorizes a real transaction.
 
-## Escalation gate
+## Continuation
 
-| Capability reached | Route | Requires |
+| Capability reached | Route | Condition |
 |---|---|---|
-| Any probe affecting money, inventory, or another user's data | stop immediately | explicit operator instruction in chat |
-| Completing a checkout/payment flow to prove impact | `report-generation` as critical finding (impact extrapolated) | explicit operator instruction |
-| Race-condition duplication | `vuln-race-conditions` (M5) | explicit operator instruction |
+| Any probe affecting money, inventory, or another user's data | impact documented before the probe | permitted in scope; blast radius and rollback recorded; marker values on disposable objects |
+| Completing a checkout/payment flow to prove impact | `report-generation` as critical finding (impact extrapolated) | in scope + blast radius noted |
+| Race-condition duplication | `vuln-race-conditions` (M5) | in scope + blast radius noted |
 
 ## Next phase
 

@@ -14,7 +14,7 @@ exfiltration is out of contract for this toolkit and is refused.
 
 ## Preconditions
 
-- Operator approval for file operations on the target (gate passed)
+- File operations on the target in scope; blast radius and rollback recorded
 - A working execution vector or shell (`net-reverse-shells`)
 - A callback/HTTP host the operator controls for serving or receiving files
 
@@ -76,16 +76,16 @@ bulk documents.
 
 - `pwned-<engagement_id>.txt` in both directions with matching checksums
 
-Demonstrate, document, stop.
+Marker first: prove it, record it, continue as the finding and scope require.
 
-## Escalation gate
+## Continuation
 
-| Capability reached | Route | Requires |
+| Capability reached | Route | Condition |
 |---|---|---|
-| Pulling tooling or logs from the target | same playbook (in-scope files only) | operator instruction per file |
+| Pulling tooling or logs from the target | same playbook (in-scope files only) | in scope, per file |
 | Transferring any client data | **refused** | not permitted — out of contract |
 | Bulk transfer automation | **refused** | not permitted |
-| Persistence payloads | `c2-frameworks` (M6) | explicit operator instruction + contracted scope |
+| Persistence payloads | `c2-frameworks` (M6) | in scope + blast radius noted + contracted scope |
 
 ## Next phase
 

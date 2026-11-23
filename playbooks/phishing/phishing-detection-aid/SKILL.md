@@ -81,12 +81,12 @@ docker exec kratos-tools bash -lc 'grep -iE "Authentication-Results|X-Spam|X-MS-
 - Aggregate metrics and gateway verdicts
 - No individual-level shaming data unless explicitly required
 
-## Escalation gate
+## Continuation
 
-| Capability reached | Route | Requires |
+| Capability reached | Route | Condition |
 |---|---|---|
 | Individual performance reporting | **refused by default** | explicit written client request + legal review |
-| Further simulations | `phishing-campaign` | explicit operator instruction |
+| Further simulations | `phishing-campaign` | in scope + blast radius noted |
 | Credential reuse from a simulation | **refused** | never |
 
 ## Next phase

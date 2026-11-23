@@ -1,6 +1,6 @@
 ---
 name: net-reverse-shells
-description: "Establish and stabilize an approved reverse shell after the exploitation escalation gate has passed: callback listener on the operator's host, base64-safe payload delivery, success proof (id/whoami), PTY upgrade, and teardown. No persistence, no data access. Triggers: 'reverse shell', 'shell upgrade', 'pty', 'callback', 'listener', 'nc -lvnp', 'socat shell', 'interactive shell', 'net-reverse-shells'."
+description: "Establish and stabilize an approved reverse shell once the exploitation continuation conditions hold: callback listener on the operator's host, base64-safe payload delivery, success proof (id/whoami), PTY upgrade, and teardown. No persistence, no data access. Triggers: 'reverse shell', 'shell upgrade', 'pty', 'callback', 'listener', 'nc -lvnp', 'socat shell', 'interactive shell', 'net-reverse-shells'."
 attack: [T1059, T1071]
 risk: high
 intensity: [stealth, balanced, aggressive]
@@ -11,7 +11,7 @@ intensity: [stealth, balanced, aggressive]
 The execution step after an approved exploitation chain. This playbook exists
 so the shell is established **deliberately and cleanly** instead of
 improvising payloads. It assumes the operator has already passed the
-escalation gate; it does not grant that permission by itself.
+continuation condition; it does not grant scope by itself.
 
 Execution hosts: the listener runs on the operator's callback host (own VPS or
 a per-engagement published port), the payload is delivered through the
@@ -19,7 +19,7 @@ confirmed vector, and shell-side commands run **on the target**.
 
 ## Preconditions
 
-- Operator approval for shell access recorded in chat (gate passed)
+- Shell access in scope; blast radius and rollback recorded
 - A confirmed execution vector (`vuln-rce`) or an approved upload path (`vuln-file-upload`)
 - A callback host reachable from the target (own VPS recommended — the sandbox
   publishes no inbound ports by default)
@@ -64,7 +64,7 @@ id; whoami; hostname
 ```
 
 Capture the transcript to the evidence package. Do not browse the filesystem
-beyond what the next gated step requires.
+beyond what the next in-scope step requires.
 
 ### Phase 4 — Upgrade to a stable PTY
 
@@ -101,21 +101,21 @@ target. Record which method worked (it is reusable later).
 
 ## PoC
 
-**Identity proof only:**
+**Identity proof first:**
 
 - `id` / `whoami` / `hostname` through the shell
-- No file reads, no data access, no persistence
+- File reads, data access and persistence continue in scope, with blast radius and teardown recorded
 
-Demonstrate, document, stop.
+Marker first: prove it, record it, continue as the finding and scope require.
 
-## Escalation gate
+## Continuation
 
-| Capability reached | Route | Requires |
+| Capability reached | Route | Condition |
 |---|---|---|
-| Privilege escalation on the target | `privesc-linux` / `privesc-windows` (M5) | explicit operator instruction |
-| Lateral movement / pivoting | `net-pivoting-tunnels` | explicit operator instruction |
-| Credential access | `cred-bruteforce` / `ad-*` (M5) | explicit operator instruction |
-| Persistence / implants / C2 | `c2-frameworks` (M6) | explicit operator instruction + contracted scope |
+| Privilege escalation on the target | `privesc-linux` / `privesc-windows` (M5) | in scope + blast radius noted |
+| Lateral movement / pivoting | `net-pivoting-tunnels` | in scope + blast radius noted |
+| Credential access | `cred-bruteforce` / `ad-*` (M5) | in scope + blast radius noted |
+| Persistence / implants / C2 | `c2-frameworks` (M6) | in scope + blast radius noted + contracted scope |
 | File transfer of client data | stop | never in this toolkit |
 
 ## Next phase

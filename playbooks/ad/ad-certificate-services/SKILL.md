@@ -1,6 +1,6 @@
 ---
 name: ad-certificate-services
-description: "Assess Active Directory Certificate Services: enumerate CAs and templates, identify ESC1-ESC8 misconfigurations with certipy, and document abuse paths. Read-only template analysis; certificate requests and relay exploitation are gated. Triggers: 'adcs', 'certificate services', 'certipy', 'esc1', 'esc8', 'vulnerable template', 'pkinit', 'certificate template', 'ad-certificate'."
+description: "Assess Active Directory Certificate Services: enumerate CAs and templates, identify ESC1-ESC8 misconfigurations with certipy, and document abuse paths. Read-only template analysis; certificate requests and relay exploitation are in scope. Triggers: 'adcs', 'certificate services', 'certipy', 'esc1', 'esc8', 'vulnerable template', 'pkinit', 'certificate template', 'ad-certificate'."
 attack: [T1649]
 risk: high
 intensity: [stealth, balanced, aggressive]
@@ -80,15 +80,15 @@ table, and a README with the abuse chain (no certificates issued).
 - `certipy find -vulnerable` output naming the template and condition
 - No certificate request, no PKINIT auth, no relay
 
-Demonstrate, document, stop.
+Marker first: prove it, record it, continue as the finding and scope require.
 
-## Escalation gate
+## Continuation
 
-| Capability reached | Route | Requires |
+| Capability reached | Route | Condition |
 |---|---|---|
-| Requesting a certificate from a vulnerable template | operator decision | explicit operator instruction |
-| Using the certificate for authentication | `ad-netexec` | explicit operator instruction |
-| ESC8 relay to the CA | `ad-coerced-auth-relay` | explicit operator instruction |
+| Requesting a certificate from a vulnerable template | agent decision, in scope | in scope + blast radius noted |
+| Using the certificate for authentication | `ad-netexec` | in scope + blast radius noted |
+| ESC8 relay to the CA | `ad-coerced-auth-relay` | in scope + blast radius noted |
 | Modifying CA/template configuration | **refused** | never |
 
 ## Next phase

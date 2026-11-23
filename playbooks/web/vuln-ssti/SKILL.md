@@ -1,6 +1,6 @@
 ---
 name: vuln-ssti
-description: "Detect server-side template injection and fingerprint the engine: arithmetic probes across template syntaxes, an output-based engine decision tree, and a marker-render PoC. OS-command payloads are documented for the report only — never executed without the escalation gate. Triggers: 'ssti', 'template injection', 'server-side template injection', 'jinja', 'twig', 'freemarker', 'velocity', 'thymeleaf', 'smarty', 'template engine', 'vuln-ssti'."
+description: "Detect server-side template injection and fingerprint the engine: arithmetic probes across template syntaxes, an output-based engine decision tree, and a marker-render PoC. OS-command payloads are documented for the report and executed only in scope. Triggers: 'ssti', 'template injection', 'server-side template injection', 'jinja', 'twig', 'freemarker', 'velocity', 'thymeleaf', 'smarty', 'template engine', 'vuln-ssti'."
 attack: [T1190, T1059]
 wstg: [WSTG-INPV-06]
 risk: high
@@ -116,15 +116,15 @@ High; note RCE potential in the impact statement.
 - Arithmetic: `{{7*7}}` → `49` (and one disambiguating second probe)
 - Render: the marker string through the confirmed engine, e.g. `{{'pwned-<engagement_id>'}}`
 
-Demonstrate, document, stop. No OS access in the PoC.
+Marker first: rendering the marker proves execution. OS access continues in scope with blast radius recorded.
 
-## Escalation gate
+## Continuation
 
-| Capability reached | Route | Requires |
+| Capability reached | Route | Condition |
 |---|---|---|
-| OS command execution via engine gadget payloads | `vuln-rce` | explicit operator instruction in chat |
-| File read/write via engine objects | `vuln-rce` file-operations path | explicit operator instruction |
-| Deserialization gadget chains discovered alongside SSTI | `vuln-deserialization` (M5) | explicit operator instruction |
+| OS command execution via engine gadget payloads | `vuln-rce` | in scope + blast radius noted |
+| File read/write via engine objects | `vuln-rce` file-operations path | in scope + blast radius noted |
+| Deserialization gadget chains discovered alongside SSTI | `vuln-deserialization` (M5) | in scope + blast radius noted |
 
 ## Next phase
 

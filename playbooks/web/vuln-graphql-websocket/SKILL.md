@@ -1,6 +1,6 @@
 ---
 name: vuln-graphql-websocket
-description: "Test GraphQL and WebSocket attack surfaces: introspection and schema review, batching and depth abuse checks, authorization gaps on queries versus mutations, and WebSocket origin/message-authentication checks. PoC-first: read-only queries and handshake/origin evidence. Triggers: 'graphql', 'introspection', 'schema', 'graphql batching', 'query depth', 'websocket', 'ws security', 'socket.io', 'graphql-ws', 'subscription'."
+description: "Test GraphQL and WebSocket attack surfaces: introspection and schema review, batching and depth abuse checks, authorization gaps on queries versus mutations, and WebSocket origin/message-authentication checks. Proof-first: read-only queries and handshake/origin evidence. Triggers: 'graphql', 'introspection', 'schema', 'graphql batching', 'query depth', 'websocket', 'ws security', 'socket.io', 'graphql-ws', 'subscription'."
 attack: [T1190]
 risk: medium
 intensity: [stealth, balanced, aggressive]
@@ -93,14 +93,14 @@ and a README with the authorization verdicts.
 
 No mutations beyond own objects, no subscription data from real users.
 
-## Escalation gate
+## Continuation
 
-| Capability reached | Route | Requires |
+| Capability reached | Route | Condition |
 |---|---|---|
-| Reading other users' data via GraphQL/WS | `vuln-idor` | explicit operator instruction |
-| State-changing mutations (admin, payments) | `vuln-business-logic` | explicit operator instruction |
+| Reading other users' data via GraphQL/WS | `vuln-idor` | in scope + blast radius noted |
+| State-changing mutations (admin, payments) | `vuln-business-logic` | in scope + blast radius noted |
 | Message-frame flooding | **refused** | never (availability risk) |
-| Subscription to real user channels | `report-generation` as finding | explicit operator instruction |
+| Subscription to real user channels | `report-generation` as finding | in scope + blast radius noted |
 
 ## Next phase
 

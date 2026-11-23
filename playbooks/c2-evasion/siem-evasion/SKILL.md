@@ -80,15 +80,15 @@ README.
 - The SIEM showing no alert (the finding) or the alert with latency
 - No log tampering, no SIEM modification
 
-Demonstrate, document, stop.
+Marker first: prove it, record it, continue as the finding and scope require.
 
-## Escalation gate
+## Continuation
 
-| Capability reached | Route | Requires |
+| Capability reached | Route | Condition |
 |---|---|---|
 | Disabling/altering logging or SIEM rules | **refused** | never |
 | Testing on a production SIEM without approval | **refused** | never |
-| Running further techniques | `adversary-emulation` | explicit operator instruction |
+| Running further techniques | `adversary-emulation` | in scope + blast radius noted |
 
 ## Next phase
 

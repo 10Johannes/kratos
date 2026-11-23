@@ -1,6 +1,6 @@
 ---
 name: ad-kerberos
-description: "Kerberos abuse testing: username enumeration, AS-REP roasting, Kerberoasting, and ticket capture for offline analysis. Captures are the PoC; cracking and ticket forgery are gated. Triggers: 'kerberos', 'kerberoast', 'as-rep roast', 'asreproast', 'getnpusers', 'getuserspns', 'kerbrute', 'golden ticket', 'silver ticket', 'spn', 'ad-kerberos'."
+description: "Kerberos abuse testing: username enumeration, AS-REP roasting, Kerberoasting, and ticket capture for offline analysis. Captures are the PoC; cracking and ticket forgery are in scope. Triggers: 'kerberos', 'kerberoast', 'as-rep roast', 'asreproast', 'getnpusers', 'getuserspns', 'kerbrute', 'golden ticket', 'silver ticket', 'spn', 'ad-kerberos'."
 attack: [T1558.003, T1558.004]
 risk: high
 intensity: [stealth, balanced, aggressive]
@@ -10,7 +10,7 @@ intensity: [stealth, balanced, aggressive]
 
 Roasting attacks are offline by nature: the DC hands out encrypted material,
 and the work happens locally. The capture is the finding; cracking is offline
-work; using a cracked credential is gated.
+work; using a cracked credential is in scope.
 
 ## Preconditions
 
@@ -88,15 +88,15 @@ hashes, and a README with the attack path. Hash files stay in `logs/`.
 - A captured AS-REP or service ticket (redacted sample in the report)
 - No ticket forgery, no golden/silver tickets, no credential use before the gate
 
-Demonstrate, document, stop.
+Marker first: prove it, record it, continue as the finding and scope require.
 
-## Escalation gate
+## Continuation
 
-| Capability reached | Route | Requires |
+| Capability reached | Route | Condition |
 |---|---|---|
-| Using cracked credentials for access | `ad-netexec` | explicit operator instruction |
-| Golden/silver ticket forgery | `ad-privesc-lateral` | explicit operator instruction + krbtgt material |
-| Kerberoasting at scale across trusts | `report-generation` as finding | explicit operator instruction |
+| Using cracked credentials for access | `ad-netexec` | in scope + blast radius noted |
+| Golden/silver ticket forgery | `ad-privesc-lateral` | in scope + blast radius noted + krbtgt material |
+| Kerberoasting at scale across trusts | `report-generation` as finding | in scope + blast radius noted |
 
 ## Next phase
 

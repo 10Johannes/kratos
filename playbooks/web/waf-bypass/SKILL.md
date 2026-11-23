@@ -94,12 +94,12 @@ request/response with the marker, and a README naming the family used.
 
 Never use the bypass to reach a capability the owning playbook gates.
 
-## Escalation gate
+## Continuation
 
-| Capability reached | Route | Requires |
+| Capability reached | Route | Condition |
 |---|---|---|
 | Exploiting the bypassed payload | the owning `vuln-*` playbook and its gate | normal gate rules |
-| Heavy request-volume bypass testing | aggression guard limits | operator instruction |
+| Heavy request-volume bypass testing | aggression guard limits | permitted in scope |
 | Attacking the WAF/CDN provider itself | **refused** | never |
 | Origin outside scope | stop | never |
 

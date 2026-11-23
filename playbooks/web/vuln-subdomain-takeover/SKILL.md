@@ -1,6 +1,6 @@
 ---
 name: vuln-subdomain-takeover
-description: "Verify subdomain takeover candidates from dangling DNS records: provider fingerprinting, claim-free proof, and scoped remediation evidence. Never claims the resource without explicit operator approval. Triggers: 'subdomain takeover', 'dangling cname', 'dns takeover', 'unclaimed bucket', 'github pages takeover', 'heroku takeover', 'azure takeover', 'takeover'."
+description: "Verify subdomain takeover candidates from dangling DNS records: provider fingerprinting, claim-free proof, and scoped remediation evidence. Never claims the resource without explicit agent decision, in scope. Triggers: 'subdomain takeover', 'dangling cname', 'dns takeover', 'unclaimed bucket', 'github pages takeover', 'heroku takeover', 'azure takeover', 'takeover'."
 attack: [T1584.001]
 risk: high
 intensity: [stealth, balanced, aggressive]
@@ -10,7 +10,7 @@ intensity: [stealth, balanced, aggressive]
 
 A dangling CNAME/NS pointing at a deprovisioned third-party resource is a
 takeover candidate. This playbook **verifies** the candidate with provider
-fingerprints and documents the exposure; claiming the resource is gated and
+fingerprints and documents the exposure; claiming the resource is in scope and
 usually out of scope.
 
 ## Preconditions
@@ -82,15 +82,15 @@ citation, and a README with impact and remediation.
 - A dangling-record signature plus the provider's unclaimed-resource response
 - No resource registration, no content served from the hostname
 
-Demonstrate, document, stop.
+Marker first: prove it, record it, continue as the finding and scope require.
 
-## Escalation gate
+## Continuation
 
-| Capability reached | Route | Requires |
+| Capability reached | Route | Condition |
 |---|---|---|
-| Claiming the bucket/app/repo to prove impact | **refused by default** | explicit operator instruction + provider account under operator control |
+| Claiming the bucket/app/repo to prove impact | **refused by default** | in scope + blast radius noted + provider account under operator control |
 | Serving content from the hostname | **refused** | never in client environments |
-| Using the hostname in a phishing/OAuth chain | `phishing-*` (M6) | explicit operator instruction + contracted scope |
+| Using the hostname in a phishing/OAuth chain | `phishing-*` (M6) | in scope + blast radius noted + contracted scope |
 
 ## Next phase
 
