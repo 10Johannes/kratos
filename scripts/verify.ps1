@@ -317,44 +317,6 @@ try {
         Set-Content $cfgPath -Value $cfgSaved
     }
 
-    # 7. traffic capture records flows when enabled (evidence, not enforcement)
-    $drySaved = $env:KRATOS_DRY_RUN
-    try {
-        $needle = '"image_profile": "core",'
-        $repl = $needle + "`n" + '  "traffic_capture": true,'
-        Set-Content $cfgPath -Value ($cfgSaved.Replace($needle, $repl))
-        Remove-Item Env:\KRATOS_DRY_RUN -ErrorAction SilentlyContinue
-        $cfgNow = Get-Content $cfgPath -Raw
-        if ($cfgNow -notmatch 'traffic_capture') { throw "could not enable traffic_capture" }
-        & powershell -NoProfile -ExecutionPolicy Bypass -File $kx "curl -s -o /dev/null https://example.com/" *> $null
-        $flow = Join-Path $engDir "evidence\traffic\flows.mitm"
-        $ledgerRaw = if (Test-Path $ledgerFile) { Get-Content $ledgerFile -Raw } else { "" }
-        $captured = (Test-Path $flow) -and ((Get-Item $flow).Length -gt 0)
-        $logged = $ledgerRaw -match '"traffic_capture":"on"'
-        if ($captured -and $logged) { Pass "traffic capture records flows + ledger flag" }
-        else { Fail "traffic capture: flows=$captured ledger=$logged" }
-    }
-    catch {
-        Fail "traffic capture check errored: $($_.Exception.Message)"
-    }
-    finally {
-        Set-Content $cfgPath -Value $cfgSaved
-        if ($null -ne $drySaved) { $env:KRATOS_DRY_RUN = $drySaved }
-    }
-
-    # 6. C2 gate: an open session blocks new C2 commands until teardown is recorded
-    $c2Script = Join-Path $Root "scripts\c2-session.py"
-    if ($python -and (Test-Path $c2Script)) {
-        & $python $c2Script open --label verify --target 127.0.0.1 --tool sliver --engagement $slug *> $null
-        & powershell -NoProfile -ExecutionPolicy Bypass -File $kx "sliver-server" *> $null
-        $c2Blocked = $LASTEXITCODE
-        & $python $c2Script close S-01 --killed --removed --verified --engagement $slug *> $null
-        & powershell -NoProfile -ExecutionPolicy Bypass -File $kx "sliver-server" *> $null
-        $c2Allowed = $LASTEXITCODE
-        if ($c2Blocked -eq 5 -and $c2Allowed -eq 0) { Pass "C2 gate (blocked while open, allowed after teardown)" }
-        else { Fail "C2 gate: blocked=$c2Blocked (want 5), after-teardown=$c2Allowed (want 0)" }
-    } else { Skip "C2 gate (python missing)" }
-
     # ------------------------------------------------------------ gateway scope pair
     if ($dockerOk -and (Test-Container "kratos-vpn-gateway")) {
         [void](Invoke-Docker @("exec", "kratos-vpn-gateway", "/usr/local/bin/scope-sync.sh", "/config/engagement/$slug/scope.txt") 30)

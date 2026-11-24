@@ -17,10 +17,10 @@ Last updated: 2026-11-23, branch `doctrine/flat-authority`.
 | Ledger | `.pentest/engagement/<slug>/ledger.jsonl` — every exec and every bypass, with scope/egress flags |
 | State model | `scripts/kratos-state.py` → `findings.json` + `graph.db` (assets, scope coverage, runs) |
 | C2 sessions | `scripts/c2-session.py` + `sessions.json`; `kx` refuses new C2 actions while a session is open (exit 5) |
-| Traffic capture | `traffic_capture: true` → mitmdump per engagement, CA exported, flows in `evidence/traffic/flows.mitm` |
+| Traffic capture | **not implemented** — mitmproxy is in the image, but per-command wiring proved unstable (see limitations) |
 | Report | `scripts/kratos-report.py`, `kratos.ps1 report`, MCP `kratos_report` — works in any harness |
 | MCP | `adapters/mcp/kratos_mcp.py` — stdio server, 11 tools, untrusted-output framing |
-| Harness | `scripts/verify.ps1` — 26 checks: **26 pass / 0 fail / 0 skip** |
+| Harness | `scripts/verify.ps1` — 24 checks: **24 pass / 0 fail / 0 skip** |
 | OpenCode | plugin `kratos`: 7 tools, 3 commands, 3 agents, skills auto-registered |
 | Cline + Freebuff | `sync-playbooks` adapters, `.clinerules`, `AGENTS.md`, tutorials |
 | Intel / coverage | `coverage.md` (48 ATT&CK / 24 WSTG), 18 chains, `intel/cve-families.json` (15 CVEs, dated), 25 ports, 17 technologies |
@@ -94,6 +94,9 @@ Rotating the key in the provider dashboard is what revokes the old one — delet
 - **31 `refused` rows remain** in playbooks by decision: DoS/availability, real third-party users, and client-defence destruction. They are hazard exclusions, not permission gates
 - OSINT breadth is bounded by `docker/services.txt` (add domains deliberately; keep it tight)
 - Reverse-shell/C2 callbacks need an operator-owned callback host; `service:<fqdn>` in `scope.txt` is the per-engagement mechanism
+- **Traffic capture is not wired.** mitmproxy is installed and a persistent daemon captured flows correctly once, but the lifecycle is not safe: a daemon started for one engagement writes into that engagement's directory, keeps running after the directory is deleted, and a `docker exec`-started process dies with the session. Four wiring attempts failed (stale daemon, wrong engagement, dead capture, a request hanging for 5 minutes); the code was reverted rather than shipped. Evidence still relies on `tee`/`-o` per command.
+- **No token/turn budgets.** Accounting counts commands and duration, not model spend.
+- **No per-tool output parsers.** `kratos-state.py` extracts URLs/hosts with generic patterns; nuclei JSONL and ffuf JSON are not parsed.
 - MCP server is exercised by OpenCode; other clients (Cline, Claude Code) remain untested
 - **Full profile not built** — sliver/metasploit/set/gophish/evilginx3 live only in `full-v1`, so the C2 playbooks are not executable here; the session/teardown harness is tool-agnostic and enforced already
 - **C2 session establishment untested** — needs a listener on operator-owned infrastructure; the loopback lab proved the harness, not a real callback path

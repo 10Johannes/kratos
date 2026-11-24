@@ -41,7 +41,6 @@ Within the engagement scope you have full operational authority. Use it.
   killed/removed/verified prints what is unconfirmed. The listener lives on operator-owned
   infrastructure; `kx` never assumes it can receive inbound connections.
 - **Report:** `.\kratos.ps1 report` (or the MCP `kratos_report` tool) assembles the deliverable from findings, evidence, coverage gaps and C2 sessions; a missing section is stated as missing, never invented.
-- **Traffic capture:** set `"traffic_capture": true` in `pentest.json` and `kx` runs mitmdump for the engagement, exports its CA, and records every HTTP(S) flow to `evidence/traffic/flows.mitm` (ledger records `traffic_capture: on`).
 - **State:** `.\kratos.ps1 state` rebuilds `findings.json` + `graph.db` from the ledger, scope file
   and tool logs; `coverage` lists in-scope assets never observed; `accounting` reports command
   counts and bypass events; `resume` prints what a fresh session needs to continue.

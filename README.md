@@ -88,7 +88,6 @@ Config (`pentest.json`, honored from M2):
 ```jsonc
 {
   "image_profile": "core",            // core | full
-  "traffic_capture": false,            // true: mitmproxy records flows into evidence/traffic
   "scope_enforcement": "strict",      // strict | off  (off skips kx's pre-check; the network allowlist still governs)
   "intensity": "balanced",            // stealth | balanced | aggressive — read by kx.sh and kx.ps1
   "aggression_guard": { "enabled": true, "max_rate": null },
