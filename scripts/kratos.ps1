@@ -356,6 +356,7 @@ Kratos CLI
   .\kratos.ps1 report              assemble the engagement report from artifacts on disk
   .\kratos.ps1 shell               shell inside kratos-tools
   .\kratos.ps1 logs [gateway|tools]
+  .\kratos.ps1 c2                  C2 sessions: python scripts/c2-session.py open|close|list
 
 Flags: -SkipBuild  -NoInstall  -RequireEgress  -Profile core|full
 "@

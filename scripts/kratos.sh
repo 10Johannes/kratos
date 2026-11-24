@@ -200,6 +200,7 @@ Kratos CLI
   ./kratos.sh resume              everything a fresh session needs to continue
   ./kratos.sh shell               shell inside kratos-tools
   ./kratos.sh logs [gateway|tools]
+  ./kratos.sh c2                  C2 sessions: python scripts/c2-session.py open|close|list
 EOF
     ;;
   *) bad "unknown command: $CMD (try: ./kratos.sh help)"; exit 1 ;;
