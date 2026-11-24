@@ -144,6 +144,25 @@ do_engagement() {
   echo "  next:  open OpenCode and say: continue the engagement for $slug"
 }
 
+# python3 first (Linux/macOS), then a real interpreter from a Windows install: `python3` on
+# Git-Bash can be the Microsoft Store stub, which exits non-zero instead of running anything.
+find_python() {
+  local c
+  for c in python3 python py; do
+    if command -v "$c" >/dev/null 2>&1 && "$c" -c "" >/dev/null 2>&1; then
+      printf '%s' "$c"; return 0
+    fi
+  done
+  for c in "$LOCALAPPDATA"/Programs/Python/Python*/python.exe /c/Python3*/python.exe; do
+    if [ -x "$c" ] && "$c" -c "" >/dev/null 2>&1; then
+      printf '%s' "$c"; return 0
+    fi
+  done
+  return 1
+}
+PYBIN="$(find_python)" || true
+
+
 case "$(echo "$CMD" | tr '[:upper:]' '[:lower:]')" in
   up)         do_up ;;
   full)       do_profile full ;;
@@ -154,11 +173,11 @@ case "$(echo "$CMD" | tr '[:upper:]' '[:lower:]')" in
   build)      "$ROOT/scripts/build-image.sh" "$PROFILE" ;;
   install)    "$ROOT/scripts/install.sh" ;;
   engagement) do_engagement "$ARG" ;;
-  state)      python3 "$ROOT/scripts/kratos-state.py" build ;;
-  coverage)   python3 "$ROOT/scripts/kratos-state.py" coverage ;;
-  accounting) python3 "$ROOT/scripts/kratos-state.py" accounting ;;
-  resume)     python3 "$ROOT/scripts/kratos-state.py" resume ;;
-  report)     python3 "$ROOT/scripts/kratos-report.py" ;;
+  state)      [ -n "$PYBIN" ] && "$PYBIN" "$ROOT/scripts/kratos-state.py" build || { echo "python 3 required"; exit 1; } ;;
+  coverage)   [ -n "$PYBIN" ] && "$PYBIN" "$ROOT/scripts/kratos-state.py" coverage || { echo "python 3 required"; exit 1; } ;;
+  accounting) [ -n "$PYBIN" ] && "$PYBIN" "$ROOT/scripts/kratos-state.py" accounting || { echo "python 3 required"; exit 1; } ;;
+  resume)     [ -n "$PYBIN" ] && "$PYBIN" "$ROOT/scripts/kratos-state.py" resume || { echo "python 3 required"; exit 1; } ;;
+  report)     [ -n "$PYBIN" ] && "$PYBIN" "$ROOT/scripts/kratos-report.py" || { echo "python 3 required"; exit 1; } ;;
   shell)      docker exec -it kratos-tools bash ;;
   logs)       which="${ARG:-gateway}"; [[ "$which" == "tools" ]] && docker logs --tail 80 kratos-tools || docker logs --tail 80 kratos-vpn-gateway ;;
   help)

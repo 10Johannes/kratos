@@ -353,6 +353,7 @@ Kratos CLI
   .\kratos.ps1 coverage            in-scope entries never observed
   .\kratos.ps1 accounting          command counts, failures, bypass events
   .\kratos.ps1 resume              everything a fresh session needs to continue
+  .\kratos.ps1 report              assemble the engagement report from artifacts on disk
   .\kratos.ps1 shell               shell inside kratos-tools
   .\kratos.ps1 logs [gateway|tools]
 

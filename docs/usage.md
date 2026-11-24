@@ -131,6 +131,8 @@ python scripts/kratos-state.py build       # ledger + scope + logs -> findings.j
 python scripts/kratos-state.py coverage    # in-scope entries never observed
 python scripts/kratos-state.py accounting  # command counts, failures, bypass events
 python scripts/kratos-state.py resume      # context to continue without chat history
+python scripts/kratos-report.py            # assemble the deliverable
+python scripts/c2-session.py open|close|list   # C2 session records (`kx` enforces teardown)
 ```
 
 The same is reachable through the CLI: `.\kratos.ps1 state | coverage | accounting | resume`.

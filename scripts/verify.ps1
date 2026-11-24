@@ -317,6 +317,40 @@ try {
         Set-Content $cfgPath -Value $cfgSaved
     }
 
+    # 6. engagement enumeration (a dangling link in .pentest used to break state and report)
+    $stateScript = Join-Path $Root "scripts\kratos-state.py"
+    if ($python -and (Test-Path $stateScript)) {
+        & $python $stateScript build --engagement $slug *> $null
+        $buildCode = $LASTEXITCODE
+        $stray = @(Get-ChildItem (Join-Path $Root ".pentest\engagement") -Force |
+                   Where-Object { $_.Name -ne $slug -and $_.Name -ne "current" })
+        if ($buildCode -eq 0) { Pass "engagement state builds (enumeration clean)" }
+        else { Fail "engagement state build (exit $buildCode) - check .pentest/engagement for dangling links" }
+    } else { Skip "engagement state build (python missing)" }
+
+    # 7. C2 gate: an open session blocks new C2 commands until teardown is recorded
+    $c2Script = Join-Path $Root "scripts\c2-session.py"
+    if ($python -and (Test-Path $c2Script)) {
+        & $python $c2Script open --label verify --target 127.0.0.1 --tool sliver --engagement $slug *> $null
+        & powershell -NoProfile -ExecutionPolicy Bypass -File $kx "sliver-server" *> $null
+        $c2Blocked = $LASTEXITCODE
+        & $python $c2Script close S-01 --killed --removed --verified --engagement $slug *> $null
+        & powershell -NoProfile -ExecutionPolicy Bypass -File $kx "sliver-server" *> $null
+        $c2Allowed = $LASTEXITCODE
+        if ($c2Blocked -eq 5 -and $c2Allowed -eq 0) { Pass "C2 gate (blocked while open, allowed after teardown)" }
+        else { Fail "C2 gate: blocked=$c2Blocked (want 5), after-teardown=$c2Allowed (want 0)" }
+    } else { Skip "C2 gate (python missing)" }
+
+    # 8. destructive precondition: exit 4 without a blast radius, 0 with one
+    & powershell -NoProfile -ExecutionPolicy Bypass -File $kx "sqlmap -u http://example.com/a?id=1 --dump" *> $null
+    $noBlast = $LASTEXITCODE
+    $env:KRATOS_BLAST_RADIUS = "reads one table"
+    & powershell -NoProfile -ExecutionPolicy Bypass -File $kx "sqlmap -u http://example.com/a?id=1 --dump" *> $null
+    $withBlast = $LASTEXITCODE
+    Remove-Item Env:\KRATOS_BLAST_RADIUS -ErrorAction SilentlyContinue
+    if ($noBlast -eq 4 -and $withBlast -eq 0) { Pass "destructive precondition (exit 4 without blast radius)" }
+    else { Fail "destructive precondition: noBlast=$noBlast (want 4), withBlast=$withBlast (want 0)" }
+
     # ------------------------------------------------------------ gateway scope pair
     if ($dockerOk -and (Test-Container "kratos-vpn-gateway")) {
         [void](Invoke-Docker @("exec", "kratos-vpn-gateway", "/usr/local/bin/scope-sync.sh", "/config/engagement/$slug/scope.txt") 30)

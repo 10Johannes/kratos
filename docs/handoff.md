@@ -20,7 +20,7 @@ Last updated: 2026-11-23, branch `doctrine/flat-authority`.
 | Traffic capture | **not implemented** — mitmproxy is in the image, but per-command wiring proved unstable (see limitations) |
 | Report | `scripts/kratos-report.py`, `kratos.ps1 report`, MCP `kratos_report` — works in any harness |
 | MCP | `adapters/mcp/kratos_mcp.py` — stdio server, 11 tools, untrusted-output framing |
-| Harness | `scripts/verify.ps1` — 24 checks: **24 pass / 0 fail / 0 skip** |
+| Harness | `scripts/verify.ps1` — 27 checks: **27 pass / 0 fail / 0 skip** |
 | OpenCode | plugin `kratos`: 7 tools, 3 commands, 3 agents, skills auto-registered |
 | Cline + Freebuff | `sync-playbooks` adapters, `.clinerules`, `AGENTS.md`, tutorials |
 | Intel / coverage | `coverage.md` (48 ATT&CK / 24 WSTG), 18 chains, `intel/cve-families.json` (15 CVEs, dated), 25 ports, 17 technologies |
@@ -105,7 +105,7 @@ Rotating the key in the provider dashboard is what revokes the old one — delet
 
 ## 7. Next session TODO
 
-1. ~~**Build the stack**~~ — done: images built, stack running, `verify.ps1` **24/0/0**, egress healthy.
+1. ~~**Build the stack**~~ — done: images built, stack running, `verify.ps1` **27/0/0**, egress healthy.
 2. ~~**First real validation**~~ — done: Juice Shop lab target, `vuln-sqli` pre-auth bypass, evidence + ledger + state all recorded.
 3. ~~**MCP client smoke**~~ — done: OpenCode connects and calls the kratos tools.
 4. **Refresh `intel/cve-families.json`** — check for advisories after 2026-11-23 before using `vuln-shell-cves`.
