@@ -55,7 +55,13 @@ def engagement_slug(explicit=None):
         return env
     if not ENGAGEMENTS.is_dir():
         return None
-    dirs = [p.name for p in ENGAGEMENTS.iterdir() if p.is_dir()]
+    dirs = []
+    for p in ENGAGEMENTS.iterdir():
+        try:
+            if p.is_dir():
+                dirs.append(p.name)
+        except OSError:
+            continue  # dangling symlink (a stale /engagements/current) must not break discovery
     return dirs[0] if len(dirs) == 1 else None
 
 
@@ -272,6 +278,18 @@ def tool_egress(_args):
     return f"exit={code}\n{out.strip()}"
 
 
+def tool_report(args):
+    """Assemble the engagement report from artifacts on disk."""
+    argv = [python_exe(), str(SCRIPTS / "kratos-report.py")]
+    slug = engagement_slug(args.get("engagement"))
+    if slug:
+        argv += ["--engagement", slug]
+    if args.get("title"):
+        argv += ["--title", str(args["title"])]
+    code, out = run(argv, 120)
+    return f"exit={code}\n{out.strip()}"
+
+
 def tool_c2(args):
     """Open/close/list C2 session records. `kx` enforces the gate from the same file."""
     action = args.get("action")
@@ -354,8 +372,7 @@ TOOLS = {
         },
         "handler": tool_playbook,
     },
-    "kratos_note_finding": {
-        "description": "Append a finding to findings.md in the conventions format (heading plus Class/CVSS/Tags, Target/Evidence, Summary, PoC).",
+    "kratos_note_finding": {        "description": "Append a finding to findings.md in the conventions format (heading plus Class/CVSS/Tags, Target/Evidence, Summary, PoC).",
         "inputSchema": {
             "type": "object",
             "properties": {
@@ -374,6 +391,14 @@ TOOLS = {
             "required": ["title", "severity"],
         },
         "handler": tool_note_finding,
+    },
+    "kratos_report": {
+        "description": "Assemble the engagement report (executive summary, findings, evidence index, coverage gaps, C2 sessions) from the artifacts on disk.",
+        "inputSchema": {
+            "type": "object",
+            "properties": {"title": {"type": "string"}, "engagement": {"type": "string"}},
+        },
+        "handler": tool_report,
     },
     "kratos_state": {
         "description": "Build or read the engagement state model: findings.json, graph.db, coverage, accounting, resume.",

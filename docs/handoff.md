@@ -17,8 +17,10 @@ Last updated: 2026-11-23, branch `doctrine/flat-authority`.
 | Ledger | `.pentest/engagement/<slug>/ledger.jsonl` — every exec and every bypass, with scope/egress flags |
 | State model | `scripts/kratos-state.py` → `findings.json` + `graph.db` (assets, scope coverage, runs) |
 | C2 sessions | `scripts/c2-session.py` + `sessions.json`; `kx` refuses new C2 actions while a session is open (exit 5) |
-| MCP | `adapters/mcp/kratos_mcp.py` — stdio server, 10 tools, untrusted-output framing |
-| Harness | `scripts/verify.ps1` — 24 checks: **24 pass / 0 fail / 0 skip** |
+| Traffic capture | `traffic_capture: true` → mitmdump per engagement, CA exported, flows in `evidence/traffic/flows.mitm` |
+| Report | `scripts/kratos-report.py`, `kratos.ps1 report`, MCP `kratos_report` — works in any harness |
+| MCP | `adapters/mcp/kratos_mcp.py` — stdio server, 11 tools, untrusted-output framing |
+| Harness | `scripts/verify.ps1` — 26 checks: **26 pass / 0 fail / 0 skip** |
 | OpenCode | plugin `kratos`: 7 tools, 3 commands, 3 agents, skills auto-registered |
 | Cline + Freebuff | `sync-playbooks` adapters, `.clinerules`, `AGENTS.md`, tutorials |
 | Intel / coverage | `coverage.md` (48 ATT&CK / 24 WSTG), 18 chains, `intel/cve-families.json` (15 CVEs, dated), 25 ports, 17 technologies |

@@ -1,0 +1,168 @@
+#!/usr/bin/env python3
+"""kratos-report -- assemble the engagement report from the artifacts on disk.
+
+The OpenCode plugin already had a report tool; Freebuff and Cline users had none,
+and the deliverable is not a harness feature. This reads what the engagement
+actually contains and writes Markdown. It invents nothing: a missing section is
+stated as missing.
+
+Usage:
+  python scripts/kratos-report.py [--engagement <slug>] [--title "..."]
+"""
+import argparse
+import json
+import os
+import sys
+from datetime import datetime, timezone
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parent.parent
+ENGAGEMENTS = ROOT / ".pentest" / "engagement"
+
+
+def now():
+    return datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
+
+
+def engagement_slug(explicit=None):
+    slug = explicit or os.environ.get("KRATOS_ENGAGEMENT")
+    if slug:
+        return slug
+    if not ENGAGEMENTS.is_dir():
+        return None
+    dirs = []
+    for p in ENGAGEMENTS.iterdir():
+        try:
+            if p.is_dir():
+                dirs.append(p.name)
+        except OSError:
+            continue  # dangling symlink (a stale /engagements/current) must not break discovery
+    return dirs[0] if len(dirs) == 1 else None
+
+
+def read_json(path, default):
+    try:
+        return json.loads(path.read_text(encoding="utf-8-sig"))
+    except (OSError, json.JSONDecodeError):
+        return default
+
+
+def build(slug, title=None):
+    eng = ENGAGEMENTS / slug
+    if not eng.is_dir():
+        raise SystemExit(f"engagement not found: {slug}")
+
+    meta = read_json(eng / "metadata.json", {})
+    findings_md = (eng / "findings.md").read_text(encoding="utf-8", errors="replace") \
+        if (eng / "findings.md").is_file() else ""
+    state = read_json(eng / "findings.json", {"findings": []})
+    sessions = read_json(eng / "sessions.json", {"sessions": []}).get("sessions", [])
+
+    evidence_root = eng / "evidence"
+    evidence = sorted(p.name for p in evidence_root.iterdir() if p.is_dir()) \
+        if evidence_root.is_dir() else []
+
+    runs = 0
+    ledger = eng / "ledger.jsonl"
+    if ledger.is_file():
+        for line in ledger.read_text(encoding="utf-8-sig", errors="replace").splitlines():
+            try:
+                if json.loads(line).get("event") == "exec":
+                    runs += 1
+            except json.JSONDecodeError:
+                continue
+
+    untested = []
+    db_path = eng / "graph.db"
+    if db_path.is_file():
+        import sqlite3
+        try:
+            db = sqlite3.connect(db_path)
+            untested = [f"{k}:{v}" for k, v in
+                        db.execute("SELECT kind, value FROM scope WHERE tested=0 ORDER BY value")]
+            db.close()
+        except sqlite3.Error:
+            untested = []
+
+    counts = {"critical": 0, "high": 0, "medium": 0, "low": 0, "info": 0}
+    for f in state.get("findings", []):
+        sev = str(f.get("severity", "")).lower()
+        if sev in counts:
+            counts[sev] += 1
+
+    total = sum(counts.values())
+    head = title or f"Engagement Report - {meta.get('target', slug)}"
+    lines = [
+        f"# {head}",
+        "",
+        f"- Engagement: `{meta.get('engagement_id', 'n/a')}`",
+        f"- Target: `{meta.get('target', slug)}`",
+        f"- Intensity: {meta.get('intensity', 'n/a')}",
+        f"- Generated: {now()}",
+        f"- Commands executed: {runs}",
+        "",
+        "## Executive summary",
+        "",
+        (f"{total} finding(s): "
+         + ", ".join(f"{k} {v}" for k, v in counts.items() if v)) if total else
+        "No findings recorded in `findings.md`.",
+        "",
+        "## Findings",
+        "",
+        findings_md.strip() or "_No findings recorded._",
+        "",
+        "## Evidence index",
+        "",
+        "\n".join(f"- `evidence/{e}/`" for e in evidence) if evidence else "_No evidence packages recorded._",
+        "",
+        "## Coverage gaps",
+        "",
+        "\n".join(f"- untested: `{u}`" for u in untested) if untested else
+        "_Scope fully observed, or no graph.db yet (run `kratos.ps1 state`)._",
+        "",
+    ]
+
+    if sessions:
+        lines += ["## C2 sessions", ""]
+        for s in sessions:
+            teardown = s.get("teardown") or {}
+            flags = ", ".join(k for k in ("killed", "removed", "verified") if teardown.get(k)) or "none"
+            lines.append(f"- `{s.get('id')}` {s.get('tool')} -> {s.get('target')}: "
+                         f"**{s.get('status')}** (teardown: {flags})")
+        lines.append("")
+
+    if any("log-lines.txt" in str(p.name) for p in evidence_root.rglob("*")) if evidence_root.is_dir() else False:
+        lines += ["## Client action required",
+                  "",
+                  "Log-injection evidence was recorded with injected entries deliberately left in place. "
+                  "Purge the lines listed in the `log-lines.txt` files after review.",
+                  ""]
+
+    lines += ["---",
+              "Generated by Kratos. Proof-first: findings are proven with benign markers by default; "
+              "continuation beyond the marker is recorded with blast radius and evidence."]
+
+    out_dir = eng / "report"
+    out_dir.mkdir(exist_ok=True)
+    stamp = now().replace(":", "").replace("-", "")
+    out = out_dir / f"report-{stamp}.md"
+    out.write_text("\n".join(lines) + "\n", encoding="utf-8", newline="\n")
+    return out, total, len(evidence), runs
+
+
+def main():
+    ap = argparse.ArgumentParser()
+    ap.add_argument("--engagement", default=None)
+    ap.add_argument("--title", default=None)
+    args = ap.parse_args()
+    slug = engagement_slug(args.engagement)
+    if not slug:
+        raise SystemExit("no engagement: set KRATOS_ENGAGEMENT or pass --engagement")
+    out, total, evidence, runs = build(slug, args.title)
+    print(f"report written: {out}")
+    print(f"  findings: {total}  evidence packages: {evidence}  commands: {runs}")
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

@@ -35,7 +35,13 @@ def engagement_slug(explicit=None):
         return slug
     if not ENGAGEMENTS.is_dir():
         return None
-    dirs = [p.name for p in ENGAGEMENTS.iterdir() if p.is_dir()]
+    dirs = []
+    for p in ENGAGEMENTS.iterdir():
+        try:
+            if p.is_dir():
+                dirs.append(p.name)
+        except OSError:
+            continue  # dangling symlink (a stale /engagements/current) must not break discovery
     return dirs[0] if len(dirs) == 1 else None
 
 

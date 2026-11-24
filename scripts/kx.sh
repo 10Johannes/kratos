@@ -322,10 +322,40 @@ if [[ "$EGRESS_ENFORCE" != "false" && ( "$EGRESS_PROFILE" == "wireguard" || "$EG
 fi
 
 docker exec kratos-vpn-gateway /usr/local/bin/scope-sync.sh "/config/engagement/$SLUG/scope.txt" >/dev/null 2>&1 || true
-docker exec kratos-tools ln -sfn "/engagements/$SLUG" /engagements/current >/dev/null
+# Relative target: the link lives on the host-mounted engagement directory, so an
+# absolute /engagements/... target would dangle on the host and break enumeration.
+docker exec kratos-tools ln -sfn "$SLUG" /engagements/current >/dev/null
+
+# Traffic capture (optional): mitmproxy records every HTTP(S) request the tools make and exports
+# its CA so TLS interception works. Capture is evidence, not enforcement, so a failure to start
+# degrades to a warning rather than blocking the command.
+TRAFFIC_CAPTURE="$(conf_scalar traffic_capture)"; TRAFFIC_CAPTURE="${TRAFFIC_CAPTURE:-false}"
+PROXY_ENV=""
+if [[ "$TRAFFIC_CAPTURE" == "true" ]]; then
+  MPORT="${KRATOS_TRAFFIC_PORT:-8081}"
+  FLOW="/engagements/${SLUG}/evidence/traffic/flows.mitm"
+  # The capture process is scoped to one engagement's flow file. If the running instance is
+  # writing elsewhere (another engagement), replace it: otherwise capture silently lands in the
+  # wrong engagement directory.
+  if ! docker exec kratos-tools bash -lc "pgrep -f 'mitmdump.*${SLUG}' >/dev/null 2>&1" 2>/dev/null; then
+    docker exec kratos-tools bash -lc 'pkill -f mitmdump >/dev/null 2>&1 || true'
+    docker exec -d kratos-tools bash -lc "mkdir -p /engagements/${SLUG}/evidence/traffic /workspace/.mitm /workspace/logs && nohup mitmdump --listen-port ${MPORT} --set confdir=/workspace/.mitm -w ${FLOW} >/workspace/logs/mitmdump.log 2>&1 &" >/dev/null 2>&1 || true
+    for _ in $(seq 1 12); do
+      docker exec kratos-tools bash -lc "exec 3<>/dev/tcp/127.0.0.1/${MPORT}" >/dev/null 2>&1 && break
+      sleep 0.25 2>/dev/null || true
+    done
+  fi
+  if docker exec kratos-tools bash -lc "exec 3<>/dev/tcp/127.0.0.1/${MPORT}" >/dev/null 2>&1; then
+    CA=/workspace/.mitm/mitmproxy-ca-cert.pem
+    PROXY_ENV="HTTP_PROXY=http://127.0.0.1:${MPORT} HTTPS_PROXY=http://127.0.0.1:${MPORT} http_proxy=http://127.0.0.1:${MPORT} https_proxy=http://127.0.0.1:${MPORT} REQUESTS_CA_BUNDLE=${CA} SSL_CERT_FILE=${CA} CURL_CA_BUNDLE=${CA}"
+  else
+    echo "WARNING: traffic capture requested but mitmdump is not listening - continuing without capture" >&2
+  fi
+fi
+CAPTURE_STATE=$([[ -n "$PROXY_ENV" ]] && echo on || echo off)
 
 START_EPOCH=$(date +%s)
-docker exec kratos-tools bash -lc "cd /workspace && $CMD"
+docker exec kratos-tools bash -lc "cd /workspace && $PROXY_ENV $CMD"
 RC=$?
 END_EPOCH=$(date +%s)
 
@@ -345,6 +375,6 @@ if [[ -f "$META_FILE" ]]; then
   [[ "$EGRESS_IP" == "null" ]] && EGRESS_IP=""
 fi
 
-ledger "{\"ts\":\"$(now_iso)\",\"event\":\"exec\",\"cmd\":\"$(json_escape "$CMD")\",\"class\":\"$CMD_CLASS\",\"targets\":\"$(json_escape "$TARGETS")\",\"scope_check\":\"$([[ $SCOPE_BYPASS -eq 1 ]] && echo skipped || echo enforced)\",\"egress_bypass\":$([[ $EGRESS_BYPASS -eq 1 ]] && echo true || echo false),\"egress_ip\":\"$(json_escape "$EGRESS_IP")\",\"blast_radius\":\"$(json_escape "$BLAST_RADIUS")\",\"rollback\":\"$(json_escape "$ROLLBACK")\",\"exit\":$RC,\"duration_s\":$((END_EPOCH - START_EPOCH))}"
+ledger "{\"ts\":\"$(now_iso)\",\"event\":\"exec\",\"cmd\":\"$(json_escape "$CMD")\",\"class\":\"$CMD_CLASS\",\"targets\":\"$(json_escape "$TARGETS")\",\"scope_check\":\"$([[ $SCOPE_BYPASS -eq 1 ]] && echo skipped || echo enforced)\",\"egress_bypass\":$([[ $EGRESS_BYPASS -eq 1 ]] && echo true || echo false),\"egress_ip\":\"$(json_escape "$EGRESS_IP")\",\"traffic_capture\":\"$CAPTURE_STATE\",\"blast_radius\":\"$(json_escape "$BLAST_RADIUS")\",\"rollback\":\"$(json_escape "$ROLLBACK")\",\"exit\":$RC,\"duration_s\":$((END_EPOCH - START_EPOCH))}"
 
 exit $RC

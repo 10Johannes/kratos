@@ -90,7 +90,15 @@ def find_engagement(root: Path, slug: str | None) -> Path:
         if not d.is_dir():
             sys.exit(f"engagement not found: {d}")
         return d
-    dirs = sorted(p for p in base.iterdir() if p.is_dir()) if base.is_dir() else []
+    dirs = []
+    if base.is_dir():
+        for p in base.iterdir():
+            try:
+                if p.is_dir():
+                    dirs.append(p)
+            except OSError:
+                continue  # dangling symlink (a stale /engagements/current) must not break discovery
+        dirs.sort()
     if len(dirs) == 1:
         return dirs[0]
     if not dirs:

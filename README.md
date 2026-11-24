@@ -17,7 +17,7 @@ One canonical playbook library + a Docker Kali tool sandbox + thin per-harness a
 | OPSEC egress — WireGuard/ProtonVPN gateway, fail-closed kill-switch, tunneled DNS | ✅ M2 |
 | Scope enforcement + `kx` host wrapper (network-layer, bypass-resistant) | ✅ M2/M3 (aggression guard added) |
 | OpenCode plugin (`/pentest-scan`, `/pentest-recon`, `/pentest-report`) | ✅ M3 (dogfooded) |
-| MCP server (stdio, 10 tools, any MCP client) | ✅ `adapters/mcp/` |
+| MCP server (stdio, 11 tools, any MCP client) | ✅ `adapters/mcp/` |
 | Cline + Freebuff adapters (skills sync, rules, AGENTS.md) | ✅ M4 |
 | Coverage matrix (MITRE ATT&CK / OWASP WSTG tagged playbooks) | ✅ M7 — see `coverage.md` |
 | Intel layer (attack chains, port/tech correlations) | ✅ M7 — `intel/` |
@@ -88,6 +88,7 @@ Config (`pentest.json`, honored from M2):
 ```jsonc
 {
   "image_profile": "core",            // core | full
+  "traffic_capture": false,            // true: mitmproxy records flows into evidence/traffic
   "scope_enforcement": "strict",      // strict | off  (off skips kx's pre-check; the network allowlist still governs)
   "intensity": "balanced",            // stealth | balanced | aggressive — read by kx.sh and kx.ps1
   "aggression_guard": { "enabled": true, "max_rate": null },

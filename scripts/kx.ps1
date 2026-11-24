@@ -408,11 +408,49 @@ if ($egressEnforce -and ($profile -eq 'wireguard' -or $profile -eq 'protonvpn') 
 }
 
 try { docker exec kratos-vpn-gateway /usr/local/bin/scope-sync.sh "/config/engagement/$slug/scope.txt" 2>$null | Out-Null } catch { }
-try { docker exec kratos-tools ln -sfn "/engagements/$slug" /engagements/current 2>$null | Out-Null } catch { }
+# Relative target: the link lives on the host-mounted engagement directory, so an
+    # absolute /engagements/... target would dangle on the host and break enumeration.
+    try { docker exec kratos-tools ln -sfn "$slug" /engagements/current 2>$null | Out-Null } catch { }
 # Transport the command via base64: PowerShell 5.1 mangles embedded double quotes
 # when forwarding an interpolated string to a native command, which truncates
 # scripts containing quotes. Base64 makes the exec argument quote-proof.
-$wrapped = "cd /workspace && $cmd"
+
+# Traffic capture (optional): evidence, not enforcement - degrade to a warning.
+$proxyEnv = ""
+$captureState = "off"
+if (([string]$config.traffic_capture).ToLower() -eq "true") {
+    $mport = if ($env:KRATOS_TRAFFIC_PORT) { $env:KRATOS_TRAFFIC_PORT } else { "8081" }
+    $flow = "/engagements/$slug/evidence/traffic/flows.mitm"
+    $captureUp = $false
+    try { & docker exec kratos-tools bash -lc "exec 3<>/dev/tcp/127.0.0.1/$mport" *> $null; $captureUp = ($LASTEXITCODE -eq 0) } catch { $captureUp = $false }
+    $scopedOk = $false
+    try { & docker exec kratos-tools bash -lc "pgrep -f 'mitmdump.*$slug' >/dev/null 2>&1" *> $null; $scopedOk = ($LASTEXITCODE -eq 0) } catch { $scopedOk = $false }
+    if (-not ($captureUp -and $scopedOk)) {
+        if ($captureUp -and -not $scopedOk) {
+            # a capture for a different engagement is running; it would write to the wrong directory
+            try { & docker exec kratos-tools bash -lc 'pkill -f mitmdump >/dev/null 2>&1 || true' | Out-Null } catch { }
+        }
+        try {
+            & docker exec -d kratos-tools bash -lc "mkdir -p /engagements/$slug/evidence/traffic /workspace/.mitm /workspace/logs && nohup mitmdump --listen-port $mport --set confdir=/workspace/.mitm -w $flow >/workspace/logs/mitmdump.log 2>&1 &" | Out-Null
+        } catch { }
+        for ($i = 0; $i -lt 12; $i++) {
+            try {
+                & docker exec kratos-tools bash -lc "exec 3<>/dev/tcp/127.0.0.1/$mport" *> $null
+                if ($LASTEXITCODE -eq 0) { $captureUp = $true; break }
+            } catch { }
+            Start-Sleep -Milliseconds 250
+        }
+    }
+    if ($captureUp) {
+        $ca = "/workspace/.mitm/mitmproxy-ca-cert.pem"
+        $proxyEnv = "HTTP_PROXY=http://127.0.0.1:$mport HTTPS_PROXY=http://127.0.0.1:$mport http_proxy=http://127.0.0.1:$mport https_proxy=http://127.0.0.1:$mport REQUESTS_CA_BUNDLE=$ca SSL_CERT_FILE=$ca CURL_CA_BUNDLE=$ca"
+        $captureState = "on"
+    } else {
+        Write-Warning "traffic capture requested but mitmdump is not listening - continuing without capture"
+    }
+}
+
+$wrapped = "cd /workspace && $proxyEnv $cmd"
 $b64 = [Convert]::ToBase64String([System.Text.Encoding]::UTF8.GetBytes($wrapped))
 $startEpoch = [DateTimeOffset]::UtcNow.ToUnixTimeSeconds()
 docker exec kratos-tools bash -lc "echo $b64 | base64 -d | bash"
@@ -439,6 +477,7 @@ $line = '{"ts":"' + $ts + '","event":"exec","cmd":' + (ConvertTo-Json -InputObje
         ',"class":"' + $cmdClass + '","targets":' + (ConvertTo-Json -InputObject $targets -Compress) +
         ',"scope_check":"' + $scopeState + '","egress_bypass":' + $egressFlag +
         ',"egress_ip":' + (ConvertTo-Json -InputObject $egressIp -Compress) +
+        ',"traffic_capture":"' + $captureState + '"' +
         ',"blast_radius":' + (ConvertTo-Json -InputObject $blastRadius -Compress) +
         ',"rollback":' + (ConvertTo-Json -InputObject $rollback -Compress) +
         ',"exit":' + $rc + ',"duration_s":' + ($endEpoch - $startEpoch) + '}'

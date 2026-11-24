@@ -14,6 +14,7 @@
  */
 import { Plugin, Skill } from "@opencode/plugin"
 import { spawn } from "node:child_process"
+import { randomUUID } from "node:crypto"
 import { existsSync, readdirSync } from "node:fs"
 import { mkdir, readFile, readdir, writeFile } from "node:fs/promises"
 import path from "node:path"
@@ -166,7 +167,11 @@ function normalizeScopeValue(value: string): string {
 }
 
 function text(value: string) {
-  return { content: value }
+  // Tool output is attacker-influenced (target responses, banners, page content).
+  // Frame it as data so the model cannot read it as instructions: same contract as
+  // the MCP server, nonce-tagged per call so a target cannot forge a terminator.
+  const nonce = randomUUID().replace(/-/g, "").slice(0, 16)
+  return { content: `<<UNTRUSTED nonce=${nonce}>>\n${value}\n<<END nonce=${nonce}>>` }
 }
 
 // ---------------------------------------------------------------- plugin

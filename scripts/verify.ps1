@@ -317,6 +317,31 @@ try {
         Set-Content $cfgPath -Value $cfgSaved
     }
 
+    # 7. traffic capture records flows when enabled (evidence, not enforcement)
+    $drySaved = $env:KRATOS_DRY_RUN
+    try {
+        $needle = '"image_profile": "core",'
+        $repl = $needle + "`n" + '  "traffic_capture": true,'
+        Set-Content $cfgPath -Value ($cfgSaved.Replace($needle, $repl))
+        Remove-Item Env:\KRATOS_DRY_RUN -ErrorAction SilentlyContinue
+        $cfgNow = Get-Content $cfgPath -Raw
+        if ($cfgNow -notmatch 'traffic_capture') { throw "could not enable traffic_capture" }
+        & powershell -NoProfile -ExecutionPolicy Bypass -File $kx "curl -s -o /dev/null https://example.com/" *> $null
+        $flow = Join-Path $engDir "evidence\traffic\flows.mitm"
+        $ledgerRaw = if (Test-Path $ledgerFile) { Get-Content $ledgerFile -Raw } else { "" }
+        $captured = (Test-Path $flow) -and ((Get-Item $flow).Length -gt 0)
+        $logged = $ledgerRaw -match '"traffic_capture":"on"'
+        if ($captured -and $logged) { Pass "traffic capture records flows + ledger flag" }
+        else { Fail "traffic capture: flows=$captured ledger=$logged" }
+    }
+    catch {
+        Fail "traffic capture check errored: $($_.Exception.Message)"
+    }
+    finally {
+        Set-Content $cfgPath -Value $cfgSaved
+        if ($null -ne $drySaved) { $env:KRATOS_DRY_RUN = $drySaved }
+    }
+
     # 6. C2 gate: an open session blocks new C2 commands until teardown is recorded
     $c2Script = Join-Path $Root "scripts\c2-session.py"
     if ($python -and (Test-Path $c2Script)) {

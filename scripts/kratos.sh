@@ -158,6 +158,7 @@ case "$(echo "$CMD" | tr '[:upper:]' '[:lower:]')" in
   coverage)   python3 "$ROOT/scripts/kratos-state.py" coverage ;;
   accounting) python3 "$ROOT/scripts/kratos-state.py" accounting ;;
   resume)     python3 "$ROOT/scripts/kratos-state.py" resume ;;
+  report)     python3 "$ROOT/scripts/kratos-report.py" ;;
   shell)      docker exec -it kratos-tools bash ;;
   logs)       which="${ARG:-gateway}"; [[ "$which" == "tools" ]] && docker logs --tail 80 kratos-tools || docker logs --tail 80 kratos-vpn-gateway ;;
   help)

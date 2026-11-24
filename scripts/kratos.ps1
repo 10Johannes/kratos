@@ -308,6 +308,13 @@ function Invoke-State {
     return $LASTEXITCODE
 }
 
+function Invoke-Report {
+    $py = Get-PythonExe
+    if (-not $py) { Write-Host "python 3 is required for 'report'"; return 1 }
+    & $py (Join-Path $PSScriptRoot "kratos-report.py") | Out-Host
+    return $LASTEXITCODE
+}
+
 switch ($Command.ToLower()) {
     "up"         { exit (Invoke-Up) }
     "full"       { exit (Invoke-Profile "full") }
@@ -322,6 +329,7 @@ switch ($Command.ToLower()) {
     "coverage"   { exit (Invoke-State "coverage") }
     "accounting" { exit (Invoke-State "accounting") }
     "resume"     { exit (Invoke-State "resume") }
+    "report"     { exit (Invoke-Report) }
     "shell"      { docker exec -it kratos-tools bash; exit $LASTEXITCODE }
     "logs" {
         $which = if ($Argument -eq "tools") { "kratos-tools" } else { "kratos-vpn-gateway" }
