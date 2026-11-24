@@ -26,7 +26,7 @@ condition; the chain is a plan, and the engagement scope is what authorizes it.
 
 ```bash
 # host level: list chains and their techniques
-docker exec kratos-tools bash -lc 'jq -r ".chains[] | \"\(.id) :: \(.name) :: \(.path | join(\" -> \"))\"" /engagements/current/intel/attack-chains.json 2>/dev/null || jq -r ".chains[].id" /workspace/intel/attack-chains.json 2>/dev/null || echo "copy intel/ into the engagement or read it from the toolkit"'
+docker exec kratos-tools bash -lc 'jq -r ".chains[] | \"\(.id) :: \(.name) :: \(.path | join(\" -> \"))\"" /workspace/intel/attack-chains.json 2>/dev/null || echo "copy intel/ into the engagement or read it from the toolkit"'
 ```
 
 Pick one chain; write the explicit step list and, for each step, its precondition

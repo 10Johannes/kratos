@@ -322,7 +322,10 @@ if [[ "$EGRESS_ENFORCE" != "false" && ( "$EGRESS_PROFILE" == "wireguard" || "$EG
 fi
 
 docker exec kratos-vpn-gateway /usr/local/bin/scope-sync.sh "/config/engagement/$SLUG/scope.txt" >/dev/null 2>&1 || true
-docker exec kratos-tools ln -sfn "/engagements/$SLUG" /engagements/current >/dev/null
+# /workspace is container-local (created at build), so pointing it at the engagement keeps the
+# shared host mount clean: writing a symlink into the bind-mounted engagement root produced a
+# reparse point Windows cannot follow and broke directory enumeration on the host.
+docker exec kratos-tools ln -sfn "/engagements/$SLUG" /workspace >/dev/null
 
 START_EPOCH=$(date +%s)
 docker exec kratos-tools bash -lc "cd /workspace && $CMD"

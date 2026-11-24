@@ -408,7 +408,9 @@ if ($egressEnforce -and ($profile -eq 'wireguard' -or $profile -eq 'protonvpn') 
 }
 
 try { docker exec kratos-vpn-gateway /usr/local/bin/scope-sync.sh "/config/engagement/$slug/scope.txt" 2>$null | Out-Null } catch { }
-try { docker exec kratos-tools ln -sfn "/engagements/$slug" /engagements/current 2>$null | Out-Null } catch { }
+# /workspace is container-local; pointing it straight at the engagement keeps the shared host
+# mount clean (a symlink there is a reparse point Windows cannot follow).
+try { docker exec kratos-tools ln -sfn "/engagements/$slug" /workspace 2>$null | Out-Null } catch { }
 # Transport the command via base64: PowerShell 5.1 mangles embedded double quotes
 # when forwarding an interpolated string to a native command, which truncates
 # scripts containing quotes. Base64 makes the exec argument quote-proof.

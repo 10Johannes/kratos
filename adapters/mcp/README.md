@@ -69,6 +69,8 @@ The command and args are the invariant part; key names differ slightly per clien
 | `kratos_ledger` | tail the action ledger |
 | `kratos_assets` | list assets from `graph.db` |
 | `kratos_egress` | egress health check |
+| `kratos_c2` | open / close / list C2 session records (close records killed/removed/verified) |
+| `kratos_report` | assemble the engagement report from artifacts on disk |
 
 `kratos_exec` accepts `blast_radius` and `rollback`. A destructive command without a blast-radius
 note is refused by `kx` with exit 4 — the precondition is enforced in the wrapper, not in the server,
@@ -83,5 +85,5 @@ printf '%s\n' \
   | python adapters/mcp/kratos_mcp.py
 ```
 
-Expect a `serverInfo` object and nine tool definitions. `scripts/verify.ps1` runs the initialize half
+Expect a `serverInfo` object and eleven tool definitions. `scripts/verify.ps1` runs the initialize half
 of this as a PASS/FAIL check.
