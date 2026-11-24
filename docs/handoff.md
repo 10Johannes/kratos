@@ -17,7 +17,7 @@ Last updated: 2026-11-23, branch `doctrine/flat-authority`.
 | Ledger | `.pentest/engagement/<slug>/ledger.jsonl` — every exec and every bypass, with scope/egress flags |
 | State model | `scripts/kratos-state.py` → `findings.json` + `graph.db` (assets, scope coverage, runs) |
 | C2 sessions | `scripts/c2-session.py` + `sessions.json`; `kx` refuses new C2 actions while a session is open (exit 5) |
-| MCP | `adapters/mcp/kratos_mcp.py` — stdio server, 9 tools, untrusted-output framing |
+| MCP | `adapters/mcp/kratos_mcp.py` — stdio server, 10 tools, untrusted-output framing |
 | Harness | `scripts/verify.ps1` — 24 checks: **24 pass / 0 fail / 0 skip** |
 | OpenCode | plugin `kratos`: 7 tools, 3 commands, 3 agents, skills auto-registered |
 | Cline + Freebuff | `sync-playbooks` adapters, `.clinerules`, `AGENTS.md`, tutorials |
