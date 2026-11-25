@@ -6,10 +6,16 @@ Kratos host wrapper (kx) - the sanctioned entry point for target-touching comman
   - adapts flags under proxychains egress (SOCKS cannot carry raw sockets)
   - syncs the gateway scope allowlist for this engagement (best effort)
   - points /workspace at the current engagement and runs the command in the sandbox
+  - refuses when the engagement's command budget (pentest.json budgets.max_commands) is spent
 
 Usage:
   .\scripts\kx.ps1 'nmap -Pn -sV in-scope-host'
   .\scripts\kx.ps1 -DryRun 'nmap -Pn -sV in-scope-host'
+
+Exit codes:
+  1 usage/engagement error   2 target out of scope   3 egress unavailable
+  4 destructive without blast radius   5 C2 action while a session is open
+  6 command budget exhausted
 
 Env:
   KRATOS_ENGAGEMENT  engagement slug override (when several exist)
@@ -31,6 +37,17 @@ $ServiceAllowlist = @(
     'crt.sh', 'github.com', 'raw.githubusercontent.com', 'api.github.com',
     'objects.githubusercontent.com', 'ifconfig.me', 'ipinfo.io', 'ip-api.com'
 )
+
+function Count-ExecLedger {
+    param([string]$Slug)
+    $p = Join-Path $Root ".pentest\engagement\$Slug\ledger.jsonl"
+    if (-not (Test-Path $p)) { return 0 }
+    $n = 0
+    foreach ($line in [System.IO.File]::ReadLines($p)) {
+        if ($line -match '"event"\s*:\s*"exec"') { $n++ }
+    }
+    return $n
+}
 
 function Get-KratosConfig {
     $p = Join-Path $Root "pentest.json"
@@ -246,6 +263,20 @@ if (-not $slug) { throw "No engagement found - run engagement-start first (creat
 
 $cmd = ($Command -join ' ').Trim()
 if (-not $cmd) { throw 'usage: kx "<command to run inside kratos-tools>"' }
+
+# Command budget (a turn budget): an optional per-engagement ceiling on executed commands,
+# counted from the ledger. 0 or absent means unlimited. This is not a token budget -- kx cannot
+# see model usage; it bounds how many target-touching commands an engagement may spend.
+$maxCommands = 0
+if ($config.budgets -and $config.budgets.max_commands) { $maxCommands = [int]$config.budgets.max_commands }
+if ($maxCommands -gt 0) {
+    $execUsed = Count-ExecLedger -Slug $slug
+    if ($execUsed -ge $maxCommands) {
+        Write-Host "REFUSED: command budget exhausted for '$slug' ($execUsed/$maxCommands)."
+        Write-Host "  raise budgets.max_commands in pentest.json, or start a new engagement"
+        exit 6
+    }
+}
 
 # State-changing commands require a recorded precondition: blast radius and,
 # where reversible, a rollback plan.

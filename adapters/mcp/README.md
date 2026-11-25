@@ -16,6 +16,10 @@ Two design choices worth knowing:
   (`REFUSED:` / `BLOCKED by scope enforcement`), a non-zero `kratos-state` / `kratos-report` /
   `c2-session` / egress exit, or a timeout. The wrapped command's own exit code is *not* treated as
   a tool error: `curl` 22 or `nmap` 1 is a finding, not a broken invocation.
+- **Turn budget.** `pentest.json` → `budgets.max_mcp_calls` (0 = unlimited) caps tool calls per
+  server process, i.e. per session. The call after the ceiling is refused with `isError: true`; an
+  unknown tool name is rejected before the budget is charged. This bounds turns, not tokens — the
+  server cannot see model usage.
 
 ## Requirements
 

@@ -29,7 +29,11 @@ Within the engagement scope you have full operational authority. Use it.
 - `kx` (`scripts/kx.ps1`, `scripts/kx.sh`) is the only sanctioned entry point. It validates scope,
   injects rate limits, gates on egress health, and runs the command inside the sandbox.
   Exit codes: **1** usage/engagement error, **2** target out of scope (including a missing or
-  empty `scope.txt`), **3** egress unavailable, **4** destructive command without a blast-radius note, **5** C2 action while a session is open.
+  empty `scope.txt`), **3** egress unavailable, **4** destructive command without a blast-radius note, **5** C2 action while a session is open, **6** command budget exhausted.
+- **Budgets** (turn budgets, not token budgets) live in `pentest.json`: `budgets.max_commands` is
+  enforced by `kx` from the ledger (exit 6), `budgets.max_mcp_calls` is enforced per session by the
+  MCP server. `0` means unlimited. Neither can see model token usage — that needs harness
+  cooperation the toolkit does not have.
 - State-changing commands carry `KRATOS_BLAST_RADIUS` (and `KRATOS_ROLLBACK` where reversible);
   every invocation is appended to `.pentest/engagement/<slug>/ledger.jsonl`.
 - `KRATOS_DRY_RUN=1` validates and prints the command without executing it.

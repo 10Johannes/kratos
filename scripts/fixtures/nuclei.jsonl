@@ -1,0 +1,4 @@
+{"template-id":"CVE-2021-41773","info":{"name":"Apache Path Traversal","severity":"critical","tags":["cve","apache"]},"type":"http","host":"https://app.example.test","matched-at":"https://app.example.test/cgi-bin/.%2e/.%2e/etc/passwd","timestamp":"2026-11-25T10:01:00Z"}
+this line is not json and must be skipped
+{"template-id":"tech-detect","info":{"name":"Nginx Detection","severity":"info"},"type":"http","host":"https://app.example.test","matched-at":"https://app.example.test/","timestamp":"2026-11-25T10:01:02Z"}
+[WRN] something the tool printed on stderr

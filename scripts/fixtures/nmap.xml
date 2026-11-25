@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE nmaprun>
+<nmaprun scanner="nmap" args="nmap -sV -oX - 10.0.0.5" start="1700000000" version="7.94">
+<host starttime="1700000000" endtime="1700000010">
+<status state="up" reason="echo-reply"/>
+<address addr="10.0.0.5" addrtype="ipv4"/>
+<hostnames><hostname name="app.example.test" type="PTR"/></hostnames>
+<ports>
+<port protocol="tcp" portid="22"><state state="open" reason="syn-ack"/><service name="ssh" product="OpenSSH" version="8.9p1" extrainfo="Ubuntu 3ubuntu0.4"/></port>
+<port protocol="tcp" portid="443"><state state="open" reason="syn-ack"/><service name="https" product="nginx" version="1.18.0"/></port>
+<port protocol="tcp" portid="8080"><state state="filtered" reason="no-response"/><service name="http"/></port>
+</ports>
+</host>
+</nmaprun>

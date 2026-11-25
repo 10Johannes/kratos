@@ -1,0 +1,2 @@
+https://app.example.test [200] [Login] [Angular]
+https://app.example.test/admin [403] [Forbidden]

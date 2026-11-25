@@ -106,6 +106,7 @@ def build(slug, title=None):
                 continue
 
     untested = []
+    tool_hits = []
     db_path = eng / "graph.db"
     if db_path.is_file():
         import sqlite3
@@ -113,9 +114,17 @@ def build(slug, title=None):
             db = sqlite3.connect(db_path)
             untested = [f"{k}:{v}" for k, v in
                         db.execute("SELECT kind, value FROM scope WHERE tested=0 ORDER BY value")]
+            # Recorded by the state build from scanner output. Unreviewed by definition: they are
+            # not findings.md entries and must never be presented as triaged results.
+            tool_hits = [tuple(r) for r in db.execute(
+                "SELECT tool, severity, template, matched_at FROM tool_findings"
+                " ORDER BY CASE LOWER(severity)"
+                "   WHEN 'critical' THEN 0 WHEN 'high' THEN 1 WHEN 'medium' THEN 2"
+                "   WHEN 'low' THEN 3 ELSE 4 END, template")]
             db.close()
         except sqlite3.Error:
             untested = []
+            tool_hits = []
 
     findings_section, notes_section = split_findings_md(findings_md)
 
@@ -165,6 +174,18 @@ def build(slug, title=None):
 
     if notes_section:
         lines += ["## Observations and notes", "", demote(notes_section), ""]
+
+    if tool_hits:
+        lines += [
+            "## Tool detections (unreviewed)",
+            "",
+            "Structured scanner output recorded by the state build. None of these are in",
+            "`findings.md` and none have been triaged — they are leads, not confirmed findings.",
+            "",
+        ]
+        for tool, severity, template, matched in tool_hits:
+            lines.append(f"- `{severity or 'unknown'}` {tool} `{template}` — {matched}")
+        lines.append("")
 
     lines += [
         "## Evidence index",

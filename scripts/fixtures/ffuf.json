@@ -1,0 +1,1 @@
+{"results":[{"input":{"FUZZ":"admin"},"position":1,"status":200,"length":1234,"words":56,"lines":12,"url":"https://app.example.test/admin","redirectlocation":""},{"input":{"FUZZ":"login"},"position":1,"status":200,"length":1496,"words":120,"lines":30,"url":"https://app.example.test/login","redirectlocation":""}],"config":{"url":"https://app.example.test/FUZZ"}}

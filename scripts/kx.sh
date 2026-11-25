@@ -1,6 +1,10 @@
 #!/usr/bin/env bash
 # Kratos host wrapper (kx) --- sanctioned entry point for target-touching commands.
 # Validates scope, adapts SOCKS flags, syncs the gateway allowlist, runs in sandbox.
+# Refuses when the engagement's command budget (pentest.json budgets.max_commands) is spent.
+#
+# Exit: 1 usage/engagement, 2 out of scope, 3 egress down, 4 destructive without blast radius,
+#       5 C2 session open, 6 command budget exhausted
 #
 # Usage: ./scripts/kx.sh 'nmap -Pn -sV in-scope-host'
 # Env:   KRATOS_ENGAGEMENT    slug override
@@ -51,6 +55,31 @@ ledger() { # append one JSON object to the engagement ledger
   printf '%s\n' "$1" >> "$lf" 2>/dev/null || true
 }
 now_iso() { date -u +%Y-%m-%dT%H:%M:%SZ; }
+
+# Command budget (a turn budget), counted from the ledger: 0 or absent means unlimited. Set
+# budgets.max_commands in pentest.json to cap how many target-touching commands an engagement
+# may spend. Not a token budget -- the wrapper cannot see model usage.
+MAX_COMMANDS=0
+if [[ -f "$ROOT/pentest.json" ]]; then
+  if command -v jq >/dev/null 2>&1; then
+    MAX_COMMANDS="$(jq -r '.budgets.max_commands // 0' "$ROOT/pentest.json" 2>/dev/null || echo 0)"
+  else
+    MAX_COMMANDS="$(sed -n 's/.*"max_commands"[[:space:]]*:[[:space:]]*\([0-9][0-9]*\).*/\1/p' "$ROOT/pentest.json" | head -1)"
+  fi
+fi
+MAX_COMMANDS="${MAX_COMMANDS:-0}"
+if [[ "$MAX_COMMANDS" =~ ^[0-9]+$ ]] && (( MAX_COMMANDS > 0 )); then
+  EXEC_USED=0
+  LEDGER_FILE="$ROOT/.pentest/engagement/$SLUG/ledger.jsonl"
+  if [[ -f "$LEDGER_FILE" ]]; then
+    EXEC_USED="$(grep -c '"event":"exec"' "$LEDGER_FILE" 2>/dev/null)" || EXEC_USED=0
+  fi
+  if (( EXEC_USED >= MAX_COMMANDS )); then
+    echo "REFUSED: command budget exhausted for '$SLUG' ($EXEC_USED/$MAX_COMMANDS)." >&2
+    echo "  raise budgets.max_commands in pentest.json, or start a new engagement" >&2
+    exit 6
+  fi
+fi
 
 # Commands that change state on the target require a recorded precondition:
 # a blast-radius note and (where reversible) a rollback plan.

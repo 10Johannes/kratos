@@ -32,6 +32,22 @@ ENGAGEMENTS = ROOT / ".pentest" / "engagement"
 IS_WIN = os.name == "nt"
 
 SERVER_NAME = "kratos"
+
+
+def load_budgets():
+    """Per-session call ceiling from pentest.json (`budgets.max_mcp_calls`; 0 = unlimited).
+
+    A turn budget, not a token budget: the server sees calls, not model usage.
+    """
+    try:
+        data = json.loads((ROOT / "pentest.json").read_text(encoding="utf-8-sig"))
+        return int(((data.get("budgets") or {}).get("max_mcp_calls")) or 0)
+    except (OSError, ValueError, json.JSONDecodeError):
+        return 0
+
+
+MAX_MCP_CALLS = load_budgets()
+_MCP_CALLS = 0
 SERVER_VERSION = "0.1.0"
 PROTOCOL_VERSION = "2024-11-05"
 MAX_OUTPUT = 120_000
@@ -273,7 +289,12 @@ def tool_assets(args):
     kind = args.get("kind")
     db = sqlite3.connect(db_path)
     try:
-        if kind:
+        if kind in ("tool_finding", "tool_findings"):
+            # Scanner detections recorded by the state build. Unreviewed: not findings.md entries.
+            rows = db.execute(
+                "SELECT severity, tool || ' ' || template, matched_at FROM tool_findings"
+                " ORDER BY severity, template").fetchall()
+        elif kind:
             rows = db.execute("SELECT kind, value FROM assets WHERE kind=? ORDER BY value", (kind,)).fetchall()
         else:
             rows = db.execute("SELECT kind, value FROM assets ORDER BY kind, value").fetchall()
@@ -432,7 +453,7 @@ TOOLS = {
         "handler": tool_ledger,
     },
     "kratos_assets": {
-        "description": "List assets recorded in graph.db, optionally filtered by kind (root_domain, subdomain, ip, service, endpoint).",
+        "description": "List assets recorded in graph.db, optionally filtered by kind (root_domain, subdomain, ip, service, endpoint, or tool_finding for unreviewed scanner detections).",
         "inputSchema": {
             "type": "object",
             "properties": {"kind": {"type": "string"}, "engagement": {"type": "string"}},
@@ -507,6 +528,16 @@ def handle(msg):
         if not spec:
             return {"jsonrpc": "2.0", "id": msg_id,
                     "error": {"code": -32601, "message": f"unknown tool: {name}"}}
+        # Turn budget: bound how many tool calls one session may spend. Counted only for real
+        # tools, so a typo in a tool name does not consume the budget.
+        global _MCP_CALLS
+        _MCP_CALLS += 1
+        if MAX_MCP_CALLS and _MCP_CALLS > MAX_MCP_CALLS:
+            return {"jsonrpc": "2.0", "id": msg_id,
+                    "result": text_result(framed(
+                        f"REFUSED: MCP call budget exhausted ({MAX_MCP_CALLS}/{MAX_MCP_CALLS})."
+                        " Raise budgets.max_mcp_calls in pentest.json to continue."),
+                        is_error=True)}
         try:
             out = spec["handler"](params.get("arguments") or {})
             # A handler may return (text, is_error): a command that ran but failed (kx refusal,

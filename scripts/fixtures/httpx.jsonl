@@ -1,0 +1,2 @@
+{"url":"https://app.example.test/login","status_code":200,"title":"Login","tech":["Angular"]}
+{"url":"https://api.example.test/health","status_code":200,"title":"ok","tech":["Express"]}

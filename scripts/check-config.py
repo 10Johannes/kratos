@@ -39,9 +39,12 @@ warnings = []
 
 def code_text():
     parts = []
+    # adapters/ reads config too (the MCP server honours budgets.max_mcp_calls), so a key that is
+    # only read there is not a dead key.
     for pattern in ("scripts/*.ps1", "scripts/*.sh", "scripts/*.py",
                     "docker/*.ps1", "docker/*.sh", "docker/*.py", "docker/*.yml",
-                    "docker/Dockerfile", "kratos.ps1", "kratos.sh"):
+                    "docker/Dockerfile", "adapters/*/*.py", "adapters/*/*.ps1",
+                    "kratos.ps1", "kratos.sh"):
         for path in ROOT.glob(pattern):
             if path.is_file():
                 parts.append(path.read_text(encoding="utf-8", errors="replace"))

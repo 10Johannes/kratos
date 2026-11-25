@@ -42,6 +42,10 @@ Flags: `-SkipBuild`, `-NoInstall`, `-RequireEgress`, `-Profile core|full`.
   "scope_enforcement": "strict",      // strict | off  (off needs KRATOS_LAB_MODE=1)
   "intensity": "balanced",            // stealth | balanced | aggressive
   "aggression_guard": { "enabled": true, "max_rate": null },
+  "budgets": {
+    "max_commands": 0,                // kx refuses (exit 6) past this many ledgered execs
+    "max_mcp_calls": 0                // MCP server refuses past this many tool calls per session
+  },
   "egress": {
     "enforce": true,
     "profile": "wireguard",           // wireguard | protonvpn | proxychains | direct
@@ -54,6 +58,10 @@ Flags: `-SkipBuild`, `-NoInstall`, `-RequireEgress`, `-Profile core|full`.
 `aggression_guard` injects/clamps rate and concurrency flags (ffuf, feroxbuster,
 nuclei, masscan, hydra) per intensity, so one command cannot exceed the agreed
 traffic profile.
+
+`budgets` are **turn** budgets, not token budgets: `0` means unlimited, and neither layer can see
+model token usage. `max_commands` is counted from the engagement ledger, so it covers every wrapper
+(`kx.ps1`, `kx.sh`, MCP `kratos_exec`); `max_mcp_calls` is per MCP server process, i.e. per session.
 
 ## 4. Engagements & artifacts
 
@@ -80,8 +88,8 @@ All target-touching commands go through the wrapper:
 
 It: validates targets against `scope.txt` (strict mode), applies the SOCKS
 adaptation when the egress profile is proxychains, applies the aggression guard,
-checks tunnel health (exit 3 when unhealthy), syncs the gateway allowlist, and
-runs the command inside `kratos-tools`.
+checks tunnel health (exit 3 when unhealthy), enforces the command budget (exit 6
+when spent), syncs the gateway allowlist, and runs the command inside `kratos-tools`.
 
 Diagnostics: `-DryRun` (or `KRATOS_DRY_RUN=1`) shows the final command without
 executing. `KRATOS_EGRESS_OFFLINE=1` is a lab-only override.
@@ -143,6 +151,13 @@ than one engagement exists on disk.
 `graph.db` holds assets (`root_domain` → `subdomain` / `ip` → `service` / `endpoint`), the scope
 denominator with a tested flag, and the run history from `ledger.jsonl`. Rebuilding is idempotent
 and never overwrites findings already recorded in `findings.json`.
+
+Structured tool output is parsed rather than regex-scanned (`scripts/kratos_parsers.py`): nmap XML
+and text (open ports, product/version), nuclei JSONL (template, severity, matched-at), httpx JSONL
+and text, ffuf JSON. Nuclei-style detections land in a `tool_findings` table and appear in the report
+under **Tool detections (unreviewed)** — they are leads, never findings, until triaged into
+`findings.md`. Golden fixtures live in `scripts/fixtures/`; `python scripts/test-parsers.py` asserts
+them.
 
 ## 10. Safety model
 

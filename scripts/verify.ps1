@@ -551,6 +551,107 @@ try {
         finally { Remove-Item $scratch4 -Recurse -Force -ErrorAction SilentlyContinue }
     } else { Skip "BOM tolerance (python missing)" }
 
+    # 14. tool parsers: golden fixtures must yield the expected graph nodes
+    $parserTest = Join-Path $Root "scripts\test-parsers.py"
+    if ($python -and (Test-Path $parserTest)) {
+        $pout = (& $python $parserTest 2>&1 | Out-String)
+        $pcode = $LASTEXITCODE
+        if ($pcode -eq 0) { Pass "tool parsers (nmap xml+text, nuclei, httpx, ffuf fixtures)" }
+        else {
+            $lastLine = ($pout.Trim() -split "`n" | Where-Object { $_ -match '\S' } | Select-Object -Last 1)
+            Fail "tool parsers: $lastLine"
+        }
+    } else { Skip "tool parsers (python or fixtures missing)" }
+
+    # 15. parsers are wired into the state build, not just importable
+    if ($python -and (Test-Path $stateScript)) {
+        $scratch5 = Join-Path $Root ".pentest\engagement\t-parsers-check"
+        Remove-Item $scratch5 -Recurse -Force -ErrorAction SilentlyContinue
+        New-Item -ItemType Directory -Force -Path (Join-Path $scratch5 "logs\recon") | Out-Null
+        Set-Content (Join-Path $scratch5 "scope.txt") -Value "host:app.example.test"
+        Copy-Item (Join-Path $Root "scripts\fixtures\*") (Join-Path $scratch5 "logs\recon") -Force
+        try {
+            $bout = (& $python $stateScript build --engagement "t-parsers-check" 2>&1 | Out-String)
+            $hitsOk = $bout -match "tool detections \(unreviewed\): 2"
+            $svcOk = $bout -match "'service': 2"
+            if ($hitsOk -and $svcOk) { Pass "state build consumes parsed output (services + tool detections)" }
+            else { Fail "state build wiring: hits=$hitsOk services=$svcOk" }
+        }
+        finally { Remove-Item $scratch5 -Recurse -Force -ErrorAction SilentlyContinue }
+    } else { Skip "state build wiring (python missing)" }
+
+    # 16. command budget: kx refuses with exit 6 once the ledger reaches budgets.max_commands
+    $cfgPath = Join-Path $Root "pentest.json"
+    $cfgSaved = [System.IO.File]::ReadAllText($cfgPath)
+    $oldEng = $env:KRATOS_ENGAGEMENT
+    $budgetEng = Join-Path $Root ".pentest\engagement\t-budget"
+    Remove-Item $budgetEng -Recurse -Force -ErrorAction SilentlyContinue
+    New-Item -ItemType Directory -Force -Path $budgetEng | Out-Null
+    Set-Content (Join-Path $budgetEng "scope.txt") -Value "host:example.com"
+    try {
+        [System.IO.File]::WriteAllText($cfgPath,
+            ($cfgSaved -replace '"max_commands"\s*:\s*0', '"max_commands": 2'),
+            (New-Object System.Text.UTF8Encoding($false)))
+        $seed = @(
+            '{"ts":"2026-01-01T00:00:00Z","event":"exec","cmd":"one","class":"exploit"}',
+            '{"ts":"2026-01-01T00:00:01Z","event":"exec","cmd":"two","class":"exploit"}')
+        [System.IO.File]::WriteAllLines((Join-Path $budgetEng "ledger.jsonl"), $seed,
+            (New-Object System.Text.UTF8Encoding($false)))
+        $env:KRATOS_ENGAGEMENT = "t-budget"
+        & powershell -NoProfile -ExecutionPolicy Bypass -File $kx "curl -s https://example.com/" *> $null
+        $budgetPs = $LASTEXITCODE
+        $budgetSh = 6
+        if ($bash) {
+            & $bash (Join-Path $Root "scripts\kx.sh") "curl -s https://example.com/" *> $null
+            $budgetSh = $LASTEXITCODE
+        }
+        if ($budgetPs -eq 6 -and $budgetSh -eq 6) {
+            Pass "command budget (exit 6 at the ceiling, both wrappers)"
+        }
+        else { Fail "command budget: ps1=$budgetPs sh=$budgetSh (want 6,6, pre-seeded ledger, no traffic)" }
+    }
+    finally {
+        [System.IO.File]::WriteAllText($cfgPath, $cfgSaved, (New-Object System.Text.UTF8Encoding($false)))
+        if ($null -ne $oldEng) { $env:KRATOS_ENGAGEMENT = $oldEng }
+        else { Remove-Item Env:\KRATOS_ENGAGEMENT -ErrorAction SilentlyContinue }
+        Remove-Item $budgetEng -Recurse -Force -ErrorAction SilentlyContinue
+    }
+
+    # 17. MCP turn budget: the call after the ceiling is refused, a bad tool name costs nothing
+    if ($python -and (Test-Path $mcpServer)) {
+        $cfgSaved2 = [System.IO.File]::ReadAllText($cfgPath)
+        try {
+            [System.IO.File]::WriteAllText($cfgPath,
+                ($cfgSaved2 -replace '"max_mcp_calls"\s*:\s*0', '"max_mcp_calls": 2'),
+                (New-Object System.Text.UTF8Encoding($false)))
+            $calls = @(
+                '{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":"2024-11-05","capabilities":{}}}',
+                '{"jsonrpc":"2.0","id":2,"method":"tools/call","params":{"name":"kratos_playbook","arguments":{"name":"vuln-sqli"}}}',
+                '{"jsonrpc":"2.0","id":3,"method":"tools/call","params":{"name":"kratos_no_such_tool","arguments":{}}}',
+                '{"jsonrpc":"2.0","id":4,"method":"tools/call","params":{"name":"kratos_playbook","arguments":{"name":"vuln-xss"}}}',
+                '{"jsonrpc":"2.0","id":5,"method":"tools/call","params":{"name":"kratos_playbook","arguments":{"name":"vuln-idor"}}}'
+            ) -join "`n"
+            # engagement-free tools: the fixture engagement is not what this check is about
+            $raw = $calls | & $python $mcpServer 2>$null
+            $byId = @{}
+            foreach ($line in $raw) {
+                $reply = $line | ConvertFrom-Json
+                if ($reply.id) { $byId[[int]$reply.id] = $reply }
+            }
+            $firstOk = ($null -ne $byId[2]) -and (-not $byId[2].result.isError)
+            $secondOk = ($null -ne $byId[4]) -and (-not $byId[4].result.isError)
+            $typoFree = ($null -ne $byId[3]) -and ($null -ne $byId[3].error)
+            $thirdBlocked = ($null -ne $byId[5]) -and ($byId[5].result.isError -eq $true)
+            if ($firstOk -and $secondOk -and $typoFree -and $thirdBlocked) {
+                Pass "MCP turn budget (two calls served, third refused, typo not charged)"
+            }
+            else { Fail "MCP turn budget: call1=$firstOk call2=$secondOk typo=$typoFree blocked=$thirdBlocked keys=$(($byId.Keys | Sort-Object) -join '|')" }
+        }
+        finally {
+            [System.IO.File]::WriteAllText($cfgPath, $cfgSaved2, (New-Object System.Text.UTF8Encoding($false)))
+        }
+    } else { Skip "MCP turn budget (python or mcp server missing)" }
+
     # ------------------------------------------------------------ gateway scope pair
     if ($dockerOk -and (Test-Container "kratos-vpn-gateway")) {
         [void](Invoke-Docker @("exec", "kratos-vpn-gateway", "/usr/local/bin/scope-sync.sh", "/config/engagement/$slug/scope.txt") 30)

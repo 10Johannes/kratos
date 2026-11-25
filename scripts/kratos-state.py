@@ -66,7 +66,21 @@ CREATE TABLE IF NOT EXISTS scope (
 CREATE TABLE IF NOT EXISTS runs (
   ts TEXT, cmd TEXT, class TEXT, exit INTEGER, targets TEXT
 );
+CREATE TABLE IF NOT EXISTS tool_findings (
+  tool TEXT NOT NULL,              -- nuclei|... (structured output, unreviewed)
+  template TEXT NOT NULL,
+  severity TEXT,
+  name TEXT,
+  host TEXT,
+  matched_at TEXT,
+  seen TEXT,
+  UNIQUE (tool, template, matched_at)
+);
 """
+
+# Structured tool output lives beside this script so the parsers are importable.
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+import kratos_parsers as kp  # noqa: E402  (path is set up first)
 
 
 def read_sessions(eng: Path):
@@ -167,9 +181,14 @@ def classify_host(host: str):
 
 
 def collect(eng: Path, runs):
-    """Return (observations, services) where observations is a set of (kind, value)."""
+    """Return (observations, services, hits).
+
+    observations is a set of (kind, value) pairs; services is a list of
+    (host, port, proto, name, product, version); hits are structured tool detections.
+    """
     obs = set()
-    services = []  # (host, port, proto, name)
+    services = []  # (host, port, proto, name, product, version)
+    hits = []
 
     for run in runs:
         for target in str(run.get("targets", "")).split(","):
@@ -182,6 +201,14 @@ def collect(eng: Path, runs):
                 obs.add((classify_host(target), target.lower()))
 
     for path, text in iter_log_text(eng):
+        # Structured output first: nmap XML/text, nuclei JSONL, httpx, ffuf. The generic scan
+        # below still runs, so an unrecognised format degrades to what it always did.
+        parsed = kp.parse(text)
+        obs |= parsed.hosts
+        obs |= {("endpoint", e) for e in parsed.endpoints}
+        services.extend(parsed.services)
+        hits.extend(parsed.hits)
+
         for url in URL_RE.findall(text):
             m = re.match(r"https?://([^/:]+)(:\d+)?(/[^?#\s]*)?", url, re.I)
             if not m:
@@ -192,18 +219,6 @@ def collect(eng: Path, runs):
         for ip in IP_RE.findall(text):
             obs.add(("ip", ip))
 
-        current = None
-        for line in text.splitlines():
-            hm = NMAP_HOST_RE.match(line.strip())
-            if hm:
-                current = (hm.group(2) or hm.group(1) or "").lower()
-                if current:
-                    obs.add(("ip", current) if IP_RE.fullmatch(current) else (classify_host(current), current))
-                continue
-            pm = NMAP_PORT_RE.match(line.strip())
-            if pm and current:
-                services.append((current, pm.group(1), pm.group(2).lower(), (pm.group(3) or "").strip()))
-
         for host in HOSTLABEL_RE.findall(text):
             host = host.lower().strip(".")
             tld = host.rsplit(".", 1)[-1]
@@ -211,7 +226,7 @@ def collect(eng: Path, runs):
                 continue
             obs.add((classify_host(host), host))
 
-    return obs, services
+    return obs, services, hits
 
 
 def build(root: Path, slug: str | None):
@@ -219,10 +234,18 @@ def build(root: Path, slug: str | None):
     slug = eng.name
     scope = read_scope(eng)
     runs = read_runs(eng)
-    obs, services = collect(eng, runs)
+    obs, services, hits = collect(eng, runs)
 
-    for host, port, proto, name in services:
-        obs.add(("service", f"{host}:{port}/{proto}" + (f" {name}" if name else "")))
+    # One node per service identity (host:port/proto); keep the richest detail string, since nmap
+    # XML and nmap text describe the same service with different amounts of information.
+    best = {}
+    for host, port, proto, name, product, version in services:
+        detail = " ".join(x for x in (name, product, version) if x)
+        key = (host, port, proto)
+        if len(detail) > len(best.get(key, "")):
+            best[key] = detail
+    for (host, port, proto), detail in best.items():
+        obs.add(("service", f"{host}:{port}/{proto}" + (f" {detail}" if detail else "")))
 
     if not obs and not scope:
         print("nothing to build: no scope entries, ledger runs, or logs")
@@ -234,6 +257,7 @@ def build(root: Path, slug: str | None):
     db.execute("DELETE FROM edges")
     db.execute("DELETE FROM scope")
     db.execute("DELETE FROM runs")
+    db.execute("DELETE FROM tool_findings")
 
     stamp = now()
     ids = {}
@@ -295,11 +319,22 @@ def build(root: Path, slug: str | None):
     for run in runs:
         db.execute("INSERT INTO runs (ts,cmd,class,exit,targets) VALUES (?,?,?,?,?)",
                    (run.get("ts"), run.get("cmd"), run.get("class"), run.get("exit"), run.get("targets")))
+
+    # Structured tool detections are recorded as unreviewed observations, never as findings:
+    # a nuclei hit still needs operator triage before it belongs in findings.md.
+    for hit in hits:
+        db.execute(
+            "INSERT OR IGNORE INTO tool_findings (tool,template,severity,name,host,matched_at,seen)"
+            " VALUES (?,?,?,?,?,?,?)",
+            (hit.get("tool"), hit.get("template"), hit.get("severity"), hit.get("name"),
+             hit.get("host"), hit.get("matched_at"), now()))
     db.commit()
 
     counts = dict(db.execute("SELECT kind, COUNT(*) FROM assets GROUP BY kind").fetchall())
     tested = db.execute("SELECT COUNT(*) FROM scope WHERE tested=1").fetchone()[0]
     total_scope = db.execute("SELECT COUNT(*) FROM scope").fetchone()[0]
+    hit_counts = dict(db.execute(
+        "SELECT severity, COUNT(*) FROM tool_findings GROUP BY severity").fetchall())
     db.close()
 
     write_findings(eng, slug)
@@ -307,6 +342,9 @@ def build(root: Path, slug: str | None):
     print(f"engagement: {slug}")
     print(f"  assets: {sum(counts.values())} {counts}")
     print(f"  scope coverage: {tested}/{total_scope} entries observed")
+    if hit_counts:
+        pretty = ", ".join(f"{k or 'unknown'} {v}" for k, v in sorted(hit_counts.items()))
+        print(f"  tool detections (unreviewed): {sum(hit_counts.values())} [{pretty}]")
     print(f"  runs: {len(runs)}")
     print(f"  wrote: {eng / 'graph.db'}")
     return 0
@@ -537,6 +575,21 @@ def resume(root: Path, slug: str | None):
         except json.JSONDecodeError:
             print("- findings.json is not valid JSON")
 
+    db_path = eng / "graph.db"
+    if db_path.is_file():
+        try:
+            db = sqlite3.connect(db_path)
+            hits = db.execute(
+                "SELECT severity, tool, template, matched_at FROM tool_findings"
+                " ORDER BY severity, template").fetchall()
+            db.close()
+            if hits:
+                print(f"- tool detections (unreviewed, not findings): {len(hits)}")
+                for sev, tool, template, matched in hits[:5]:
+                    print(f"    [{sev or 'unknown'}] {tool} {template} {matched}")
+        except sqlite3.Error:
+            pass
+
     sessions = read_sessions(eng)
     open_sessions = [s for s in sessions if s.get("status") == "open"]
     if open_sessions:
@@ -544,7 +597,6 @@ def resume(root: Path, slug: str | None):
         for s in open_sessions:
             sid, stool, stgt = s.get("id"), s.get("tool"), s.get("target")
             print(f"    {sid} {stool} -> {stgt} (teardown not recorded)")
-
     runs = read_runs(eng)
     if runs:
         print(f"- last commands ({min(5, len(runs))}):")
