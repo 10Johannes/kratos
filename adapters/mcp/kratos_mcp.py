@@ -130,7 +130,7 @@ def tool_scope(args):
     action = args.get("action", "show")
 
     if action == "show":
-        return path.read_text(encoding="utf-8") if path.is_file() else f"no scope.txt in {eng}"
+        return path.read_text(encoding="utf-8-sig") if path.is_file() else f"no scope.txt in {eng}"
 
     value = args.get("value")
     if not value:
@@ -150,6 +150,14 @@ def tool_scope(args):
     raise RuntimeError(f"unknown action: {action}")
 
 
+def denied(out):
+    """True when kx refused to run the command (scope, egress, blast radius, C2 gate).
+
+    The wrapped tool's own exit code is not a failure here: curl 22 or nmap 1 are findings.
+    """
+    return "REFUSED:" in out or "BLOCKED by scope enforcement" in out
+
+
 def tool_exec(args):
     command = args.get("command")
     if not command:
@@ -165,7 +173,7 @@ def tool_exec(args):
     timeout = int(args.get("timeout_seconds") or 120)
     timeout = max(5, min(timeout, 900))
     code, out = run(kx_argv(command), timeout, env)
-    return f"exit={code}\n{out.strip() or '(no output)'}"
+    return f"exit={code}\n{out.strip() or '(no output)'}", code == -1 or denied(out)
 
 
 def tool_http(args):
@@ -185,7 +193,7 @@ def tool_http(args):
     slug = engagement_slug(args.get("engagement"))
     env = {"KRATOS_ENGAGEMENT": slug} if slug else {}
     code, out = run(kx_argv(command), 120, env)
-    return f"exit={code}\n{out.strip() or '(no output)'}"
+    return f"exit={code}\n{out.strip() or '(no output)'}", code == -1 or denied(out)
 
 
 def tool_playbook(args):
@@ -201,10 +209,14 @@ def tool_playbook(args):
 def tool_note_finding(args):
     title = args.get("title")
     severity = (args.get("severity") or "medium").lower()
+    # The conventions and findings.md write "Informational"; the state model stores "info".
+    # Accept both so a model does not have to guess which vocabulary this layer uses.
+    if severity == "informational":
+        severity = "info"
     if not title:
         raise RuntimeError("title is required")
     if severity not in {"low", "medium", "high", "critical", "info"}:
-        raise RuntimeError("severity must be low|medium|high|critical|info")
+        raise RuntimeError("severity must be informational|low|medium|high|critical")
 
     slug = engagement_slug(args.get("engagement"))
     eng = engagement_dir(slug)
@@ -240,7 +252,7 @@ def tool_state(args):
     if slug:
         argv += ["--engagement", slug]
     code, out = run(argv, 120)
-    return f"exit={code}\n{out.strip()}"
+    return f"exit={code}\n{out.strip()}", code != 0
 
 
 def tool_ledger(args):
@@ -275,7 +287,7 @@ def tool_egress(_args):
     argv = (["powershell", "-NoProfile", "-ExecutionPolicy", "Bypass", "-File", str(script)]
             if IS_WIN else ["bash", str(script)])
     code, out = run(argv, 180)
-    return f"exit={code}\n{out.strip()}"
+    return f"exit={code}\n{out.strip()}", code != 0
 
 
 def tool_report(args):
@@ -287,7 +299,7 @@ def tool_report(args):
     if args.get("title"):
         argv += ["--title", str(args["title"])]
     code, out = run(argv, 120)
-    return f"exit={code}\n{out.strip()}"
+    return f"exit={code}\n{out.strip()}", code != 0 or denied(out)
 
 
 def tool_c2(args):
@@ -314,7 +326,7 @@ def tool_c2(args):
     if slug:
         argv += ["--engagement", slug]
     code, out = run(argv, 60)
-    return f"exit={code}\n{out.strip()}"
+    return f"exit={code}\n{out.strip()}", code != 0
 
 
 TOOLS = {
@@ -377,7 +389,7 @@ TOOLS = {
             "type": "object",
             "properties": {
                 "title": {"type": "string"},
-                "severity": {"type": "string", "enum": ["info", "low", "medium", "high", "critical"]},
+                "severity": {"type": "string", "enum": ["informational", "info", "low", "medium", "high", "critical"]},
                 "class": {"type": "string"},
                 "target": {"type": "string"},
                 "evidence": {"type": "string"},
@@ -496,8 +508,12 @@ def handle(msg):
             return {"jsonrpc": "2.0", "id": msg_id,
                     "error": {"code": -32601, "message": f"unknown tool: {name}"}}
         try:
-            text = spec["handler"](params.get("arguments") or {})
-            return {"jsonrpc": "2.0", "id": msg_id, "result": text_result(framed(text))}
+            out = spec["handler"](params.get("arguments") or {})
+            # A handler may return (text, is_error): a command that ran but failed (kx refusal,
+            # non-zero state/report/c2 exit) must set isError, or the client treats it as success.
+            text, is_err = out if isinstance(out, tuple) else (out, False)
+            return {"jsonrpc": "2.0", "id": msg_id,
+                    "result": text_result(framed(text), is_error=is_err)}
         except Exception as exc:  # surfaced to the model, never raised to the transport
             return {"jsonrpc": "2.0", "id": msg_id, "result": text_result(f"error: {exc}", is_error=True)}
 

@@ -21,6 +21,7 @@ Exit codes: 0 ok, 1 usage/engagement error, 2 nothing to build.
 """
 import argparse
 import json
+import os
 import re
 import sqlite3
 import sys
@@ -85,6 +86,9 @@ def now():
 
 def find_engagement(root: Path, slug: str | None) -> Path:
     base = root / ".pentest" / "engagement"
+    # Same precedence as kx, the MCP server and the report: an explicit --engagement wins, then
+    # KRATOS_ENGAGEMENT (which kx exports on every call), then the single-engagement shortcut.
+    slug = slug or os.environ.get("KRATOS_ENGAGEMENT") or None
     if slug:
         d = base / slug
         if not d.is_dir():
@@ -111,7 +115,7 @@ def read_scope(eng: Path):
     out = []
     if not f.is_file():
         return out
-    for raw in f.read_text(encoding="utf-8").splitlines():
+    for raw in f.read_text(encoding="utf-8-sig").splitlines():
         line = raw.split("#", 1)[0].strip()
         if not line or line.startswith("!"):
             continue
@@ -378,7 +382,7 @@ def write_findings(eng: Path, slug: str):
     data = {"engagement": slug, "generated": now(), "findings": []}
     if path.is_file():
         try:
-            data = json.loads(path.read_text(encoding="utf-8"))
+            data = json.loads(path.read_text(encoding="utf-8-sig"))
         except json.JSONDecodeError:
             pass
 
@@ -387,8 +391,11 @@ def write_findings(eng: Path, slug: str):
 
     md = eng / "findings.md"
     if md.is_file():
-        text = md.read_text(encoding="utf-8", errors="replace")
+        # utf-8-sig: PowerShell's `Set-Content -Encoding UTF8` writes a BOM, and a strict utf-8
+        # read leaves it in front of the first heading so the first finding is silently dropped.
+        text = md.read_text(encoding="utf-8-sig", errors="replace")
         matches = list(FINDING_ENTRY_RE.finditer(text))
+        seen = {m.group(1) for m in matches}
         for i, m in enumerate(matches):
             fid = m.group(1)
             title = m.group(2).strip()
@@ -427,6 +434,11 @@ def write_findings(eng: Path, slug: str):
                     entry["tags"] = parsed["tags"]
                 entry.setdefault("title", title)
                 entry.setdefault("severity", severity)
+
+        # findings.md is the source of truth for whether a finding exists: a withdrawn finding
+        # must not linger in state and keep appearing in the report. Field edits on surviving
+        # entries are preserved above.
+        data["findings"] = [f for f in data.get("findings", []) if f.get("id") in seen]
 
     data["engagement"] = slug
     data["generated"] = now()
@@ -503,7 +515,7 @@ def resume(root: Path, slug: str | None):
     meta = eng / "metadata.json"
     if meta.is_file():
         try:
-            m = json.loads(meta.read_text(encoding="utf-8"))
+            m = json.loads(meta.read_text(encoding="utf-8-sig"))
             for key in ("engagement_id", "target", "intensity", "egress", "created"):
                 if key in m:
                     print(f"- {key}: {m[key]}")
@@ -516,7 +528,7 @@ def resume(root: Path, slug: str | None):
     fj = eng / "findings.json"
     if fj.is_file():
         try:
-            data = json.loads(fj.read_text(encoding="utf-8"))
+            data = json.loads(fj.read_text(encoding="utf-8-sig"))
             findings = data.get("findings", [])
             open_items = [f for f in findings if f.get("status", "open") == "open"]
             print(f"- findings: {len(findings)} ({len(open_items)} open)")

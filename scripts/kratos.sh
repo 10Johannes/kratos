@@ -162,6 +162,27 @@ find_python() {
 }
 PYBIN="$(find_python)" || true
 
+# state/coverage/accounting/resume/report accept an optional engagement as the second argument;
+# with KRATOS_ENGAGEMENT exported (kx sets it) the slug can be omitted entirely.
+run_state() {
+  local mode="$1"
+  [ -n "$PYBIN" ] || { echo "python 3 required"; exit 1; }
+  if [ -n "$ARG" ]; then
+    "$PYBIN" "$ROOT/scripts/kratos-state.py" "$mode" --engagement "$ARG"
+  else
+    "$PYBIN" "$ROOT/scripts/kratos-state.py" "$mode"
+  fi
+}
+
+run_report() {
+  [ -n "$PYBIN" ] || { echo "python 3 required"; exit 1; }
+  if [ -n "$ARG" ]; then
+    "$PYBIN" "$ROOT/scripts/kratos-report.py" --engagement "$ARG"
+  else
+    "$PYBIN" "$ROOT/scripts/kratos-report.py"
+  fi
+}
+
 
 case "$(echo "$CMD" | tr '[:upper:]' '[:lower:]')" in
   up)         do_up ;;
@@ -173,11 +194,11 @@ case "$(echo "$CMD" | tr '[:upper:]' '[:lower:]')" in
   build)      "$ROOT/scripts/build-image.sh" "$PROFILE" ;;
   install)    "$ROOT/scripts/install.sh" ;;
   engagement) do_engagement "$ARG" ;;
-  state)      [ -n "$PYBIN" ] && "$PYBIN" "$ROOT/scripts/kratos-state.py" build || { echo "python 3 required"; exit 1; } ;;
-  coverage)   [ -n "$PYBIN" ] && "$PYBIN" "$ROOT/scripts/kratos-state.py" coverage || { echo "python 3 required"; exit 1; } ;;
-  accounting) [ -n "$PYBIN" ] && "$PYBIN" "$ROOT/scripts/kratos-state.py" accounting || { echo "python 3 required"; exit 1; } ;;
-  resume)     [ -n "$PYBIN" ] && "$PYBIN" "$ROOT/scripts/kratos-state.py" resume || { echo "python 3 required"; exit 1; } ;;
-  report)     [ -n "$PYBIN" ] && "$PYBIN" "$ROOT/scripts/kratos-report.py" || { echo "python 3 required"; exit 1; } ;;
+  state)      run_state build ;;
+  coverage)   run_state coverage ;;
+  accounting) run_state accounting ;;
+  resume)     run_state resume ;;
+  report)     run_report ;;
   shell)      docker exec -it kratos-tools bash ;;
   logs)       which="${ARG:-gateway}"; [[ "$which" == "tools" ]] && docker logs --tail 80 kratos-tools || docker logs --tail 80 kratos-vpn-gateway ;;
   help)
@@ -194,10 +215,11 @@ Kratos CLI
   ./kratos.sh build               build images (PROFILE=core|full)
   ./kratos.sh install             register the OpenCode plugin
   ./kratos.sh engagement <target> scaffold an engagement (host or CIDR)
-  ./kratos.sh state               rebuild findings.json + graph.db from the ledger and logs
-  ./kratos.sh coverage            in-scope entries never observed
-  ./kratos.sh accounting          command counts, failures, bypass events
-  ./kratos.sh resume              everything a fresh session needs to continue
+  ./kratos.sh state [eng]        rebuild findings.json + graph.db from the ledger and logs
+  ./kratos.sh coverage [eng]     in-scope entries never observed
+  ./kratos.sh accounting [eng]   command counts, failures, bypass events
+  ./kratos.sh resume [eng]       everything a fresh session needs to continue
+  ./kratos.sh report [eng]       assemble the engagement report from artifacts on disk
   ./kratos.sh shell               shell inside kratos-tools
   ./kratos.sh logs [gateway|tools]
 

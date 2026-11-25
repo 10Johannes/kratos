@@ -135,7 +135,10 @@ python scripts/kratos-report.py            # assemble the deliverable
 python scripts/c2-session.py open|close|list   # C2 session records (`kx` enforces teardown)
 ```
 
-The same is reachable through the CLI: `.\kratos.ps1 state | coverage | accounting | resume`.
+The same is reachable through the CLI: `.\kratos.ps1 state | coverage | accounting | resume | report`.
+Each takes an optional engagement slug (`.\kratos.ps1 report e-sim-cloud`); with `KRATOS_ENGAGEMENT`
+exported — which `kx` does on every call — the slug can be omitted, and it is only required when more
+than one engagement exists on disk.
 
 `graph.db` holds assets (`root_domain` → `subdomain` / `ip` → `service` / `endpoint`), the scope
 denominator with a tested flag, and the run history from `ledger.jsonl`. Rebuilding is idempotent

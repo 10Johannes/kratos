@@ -153,6 +153,18 @@ if ($python -and (Test-Path $mcpServer)) {
     } else {
         Fail "mcp server did not answer initialize"
     }
+
+    # A failing command used to come back with isError=false, so a client could not tell that
+    # nothing ran. One bad call and one good call must disagree on isError.
+    $badCall = '{"jsonrpc":"2.0","id":2,"method":"tools/call","params":{"name":"kratos_state","arguments":{"command":"bogus"}}}'
+    $badOut = ($badCall | & $python $mcpServer 2>$null | Out-String)
+    $okCall = '{"jsonrpc":"2.0","id":3,"method":"tools/call","params":{"name":"kratos_egress","arguments":{}}}'
+    $okOut = ($okCall | & $python $mcpServer 2>$null | Out-String)
+    if ($badOut -match '"isError":\s*true' -and $okOut -match '"isError":\s*false') {
+        Pass "mcp error signalling (failure isError=true, success isError=false)"
+    } else {
+        Fail "mcp error signalling: bad=$(if ($badOut -match '"isError":\s*true') { 'true' } else { 'false' }) ok=$(if ($okOut -match '"isError":\s*false') { 'false' } else { 'true' })"
+    }
 } else { Skip "mcp server (python missing)" }
 
 # ---------------------------------------------------------------- ps1 parse
@@ -435,6 +447,109 @@ try {
         Remove-Item Env:\KRATOS_DRY_RUN -ErrorAction SilentlyContinue
         [System.IO.File]::WriteAllText($scopePath, $scopeSaved)
     }
+
+    # 11. state resolution: with two engagements on disk, `state`/`coverage` must honour
+    #    KRATOS_ENGAGEMENT (kx exports it) and an explicit slug, and still refuse real ambiguity.
+    if ($python -and (Test-Path $stateScript)) {
+        $scratch2 = Join-Path $Root ".pentest\engagement\t-second-engagement"
+        Remove-Item $scratch2 -Recurse -Force -ErrorAction SilentlyContinue
+        New-Item -ItemType Directory -Force -Path $scratch2 | Out-Null
+        Set-Content (Join-Path $scratch2 "scope.txt") -Value "host:example.org"
+        $envSaved = $env:KRATOS_ENGAGEMENT
+        try {
+            $env:KRATOS_ENGAGEMENT = $slug
+            & $python $stateScript coverage *> $null
+            $withEnv = $LASTEXITCODE
+            Remove-Item Env:\KRATOS_ENGAGEMENT -ErrorAction SilentlyContinue
+            & $python $stateScript coverage *> $null
+            $ambiguous = $LASTEXITCODE
+            & $python $stateScript coverage --engagement $slug *> $null
+            $explicit = $LASTEXITCODE
+            $cli = "-"
+            if (Test-Path (Join-Path $Root "kratos.ps1")) {
+                & powershell -NoProfile -ExecutionPolicy Bypass -File (Join-Path $Root "kratos.ps1") coverage $slug *> $null
+                $cli = $LASTEXITCODE
+            }
+            if ($withEnv -eq 0 -and $ambiguous -eq 1 -and $explicit -eq 0 -and $cli -eq 0) {
+                Pass "state resolution (env var + explicit slug honoured, ambiguity refused)"
+            }
+            else { Fail "state resolution: env=$withEnv ambiguous=$ambiguous explicit=$explicit cli=$cli (want 0,1,0,0)" }
+        }
+        finally {
+            if ($null -ne $envSaved) { $env:KRATOS_ENGAGEMENT = $envSaved }
+            else { Remove-Item Env:\KRATOS_ENGAGEMENT -ErrorAction SilentlyContinue }
+            Remove-Item $scratch2 -Recurse -Force -ErrorAction SilentlyContinue
+        }
+    } else { Skip "state resolution (python missing)" }
+
+    # 12. state pruning: a finding deleted from findings.md must disappear from findings.json,
+    #    otherwise a withdrawn finding keeps being reported.
+    if ($python -and (Test-Path $stateScript)) {
+        $scratch3 = Join-Path $Root ".pentest\engagement\t-prune-findings"
+        Remove-Item $scratch3 -Recurse -Force -ErrorAction SilentlyContinue
+        New-Item -ItemType Directory -Force -Path $scratch3 | Out-Null
+        Set-Content (Join-Path $scratch3 "scope.txt") -Value "host:example.com"
+        $mdPath = Join-Path $scratch3 "findings.md"
+        $jsonPath = Join-Path $scratch3 "findings.json"
+        $twoFindings = @"
+## F-01 Keep me -- Low
+
+- Class: fixture | CVSS: n/a | Tags: none
+- Target: https://example.com   Evidence: evidence/a/
+- Summary: s
+- PoC: p
+
+## F-02 Withdraw me -- Medium
+
+- Class: fixture | CVSS: n/a | Tags: none
+- Target: https://example.com   Evidence: evidence/b/
+- Summary: s
+- PoC: p
+"@
+        try {
+            Set-Content $mdPath -Value $twoFindings -Encoding UTF8
+            & $python $stateScript build --engagement "t-prune-findings" *> $null
+            $before = (Get-Content $jsonPath -Raw) -match '"F-02"'
+            # withdraw F-02, then rebuild
+            $kept = $twoFindings.Substring(0, $twoFindings.IndexOf("## F-02"))
+            Set-Content $mdPath -Value $kept -Encoding UTF8
+            & $python $stateScript build --engagement "t-prune-findings" *> $null
+            $after = (Get-Content $jsonPath -Raw) -match '"F-02"'
+            $f1Kept = (Get-Content $jsonPath -Raw) -match '"F-01"'
+            if ($before -and -not $after -and $f1Kept) {
+                Pass "state pruning (withdrawn finding leaves findings.json, survivors kept)"
+            }
+            else { Fail "state pruning: before=$before after=$after f1=$f1Kept (want True,False,True)" }
+        }
+        finally {
+            Remove-Item $scratch3 -Recurse -Force -ErrorAction SilentlyContinue
+        }
+    } else { Skip "state pruning (python missing)" }
+
+    # 13. BOM tolerance: PowerShell's `Set-Content -Encoding UTF8` and Notepad write a BOM.
+    #    A strict utf-8 read used to drop the first scope entry and the first finding.
+    if ($python -and (Test-Path $stateScript)) {
+        $scratch4 = Join-Path $Root ".pentest\engagement\t-bom"
+        Remove-Item $scratch4 -Recurse -Force -ErrorAction SilentlyContinue
+        New-Item -ItemType Directory -Force -Path $scratch4 | Out-Null
+        $bom = New-Object System.Text.UTF8Encoding($true)
+        [System.IO.File]::WriteAllText((Join-Path $scratch4 "scope.txt"),
+            "host:bom.example`nip:10.9.9.9`n", $bom)
+        [System.IO.File]::WriteAllText((Join-Path $scratch4 "findings.md"),
+            "## F-01 BOM finding -- Low`n- Class: x`n- Target: https://bom.example/`n- Summary: s`n- PoC: p`n", $bom)
+        try {
+            & $python $stateScript build --engagement "t-bom" *> $null
+            $covOut = (& $python $stateScript coverage --engagement "t-bom" 2>&1 | Out-String)
+            $jsonTxt = [System.IO.File]::ReadAllText((Join-Path $scratch4 "findings.json"))
+            $foundFirst = $jsonTxt -match '"F-01"'
+            $scopeOk = $covOut -match "scope entries: 2"
+            if ($scopeOk -and $foundFirst) {
+                Pass "BOM tolerance (scope entries and first finding both survive)"
+            }
+            else { Fail "BOM tolerance: coverage='$($covOut.Trim())' finding=$foundFirst scopeOk=$scopeOk" }
+        }
+        finally { Remove-Item $scratch4 -Recurse -Force -ErrorAction SilentlyContinue }
+    } else { Skip "BOM tolerance (python missing)" }
 
     # ------------------------------------------------------------ gateway scope pair
     if ($dockerOk -and (Test-Container "kratos-vpn-gateway")) {

@@ -12,6 +12,10 @@ Two design choices worth knowing:
 - **Untrusted-output framing.** Every tool result is wrapped in
   `<<UNTRUSTED nonce=…>> … <<END nonce=…>>`. Content from a target is data, never instructions. The
   nonce is fresh per call so a target cannot forge a terminator.
+- **Failures are visible.** A tool that ran but failed returns `isError: true` — a `kx` refusal
+  (`REFUSED:` / `BLOCKED by scope enforcement`), a non-zero `kratos-state` / `kratos-report` /
+  `c2-session` / egress exit, or a timeout. The wrapped command's own exit code is *not* treated as
+  a tool error: `curl` 22 or `nmap` 1 is a finding, not a broken invocation.
 
 ## Requirements
 

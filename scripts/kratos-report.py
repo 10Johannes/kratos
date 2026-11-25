@@ -86,7 +86,7 @@ def build(slug, title=None):
         raise SystemExit(f"engagement not found: {slug}")
 
     meta = read_json(eng / "metadata.json", {})
-    findings_md = (eng / "findings.md").read_text(encoding="utf-8", errors="replace") \
+    findings_md = (eng / "findings.md").read_text(encoding="utf-8-sig", errors="replace") \
         if (eng / "findings.md").is_file() else ""
     state = read_json(eng / "findings.json", {"findings": []})
     sessions = read_json(eng / "sessions.json", {"sessions": []}).get("sessions", [])

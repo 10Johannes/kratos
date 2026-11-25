@@ -60,7 +60,7 @@ def check_config():
         problems.append("pentest.json missing")
         return
     try:
-        data = json.loads(CONFIG.read_text(encoding="utf-8"))
+        data = json.loads(CONFIG.read_text(encoding="utf-8-sig"))
     except json.JSONDecodeError as exc:
         problems.append(f"pentest.json is not valid JSON: {exc}")
         return
