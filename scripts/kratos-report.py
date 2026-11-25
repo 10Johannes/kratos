@@ -12,6 +12,7 @@ Usage:
 import argparse
 import json
 import os
+import re
 import sys
 from datetime import datetime, timezone
 from pathlib import Path
@@ -45,6 +46,38 @@ def read_json(path, default):
         return json.loads(path.read_text(encoding="utf-8-sig"))
     except (OSError, json.JSONDecodeError):
         return default
+
+
+FINDING_HEAD = re.compile(r"^## F-\d+\b", re.M)
+OTHER_H2 = re.compile(r"^(## (?!F-\d+\b).*)$", re.M)
+
+
+def demote(text):
+    """Push every heading down one level so it nests under the report's `##` section."""
+    return "\n".join(("#" + line) if re.match(r"^#{1,5} ", line) else line
+                     for line in text.splitlines())
+
+
+def split_findings_md(md):
+    """Split findings.md into (finding entries, observation sections).
+
+    findings.md carries an H1 and free-form front matter, then one `## F-<n>` block per
+    finding, then optional `##` sections that are notes rather than findings. The report
+    has its own `## Findings` heading, so the entries are re-nested and the notes are
+    moved to their own section instead of being presented as findings.
+    """
+    first = FINDING_HEAD.search(md)
+    if not first:
+        # No findings: keep the notes but drop the H1 and any front matter above the first H2.
+        body = re.search(r"^## ", md, flags=re.M)
+        return "", (md[body.start():].strip() if body else "")
+    body = md[first.start():]
+    parts = OTHER_H2.split(body)
+    entries = parts[0].strip()
+    notes = []
+    for heading, content in zip(parts[1::2], parts[2::2]):
+        notes.append((heading + "\n" + content).strip())
+    return entries, "\n\n".join(notes)
 
 
 def build(slug, title=None):
@@ -84,13 +117,30 @@ def build(slug, title=None):
         except sqlite3.Error:
             untested = []
 
+    findings_section, notes_section = split_findings_md(findings_md)
+
     counts = {"critical": 0, "high": 0, "medium": 0, "low": 0, "info": 0}
     for f in state.get("findings", []):
         sev = str(f.get("severity", "")).lower()
+        if sev in ("informational", "info"):
+            sev = "info"
         if sev in counts:
             counts[sev] += 1
 
     total = sum(counts.values())
+
+    if total == 0 and findings_section:
+        # findings.json is written by `kratos-state.py build`; if the operator wrote findings.md
+        # and ran only the report, counting from state would announce "no findings" above a list
+        # of findings. Fall back to the markdown entries themselves.
+        for m in re.finditer(r"^## F-\d+\s+.+?\s+[--\u2013\u2014]{1,2}\s+(\S+)\s*$", findings_section, re.M):
+            sev = m.group(1).strip().lower()
+            if sev in ("informational", "info"):
+                sev = "info"
+            if sev in counts:
+                counts[sev] += 1
+        total = sum(counts.values())
+
     head = title or f"Engagement Report - {meta.get('target', slug)}"
     lines = [
         f"# {head}",
@@ -109,8 +159,14 @@ def build(slug, title=None):
         "",
         "## Findings",
         "",
-        findings_md.strip() or "_No findings recorded._",
+        demote(findings_section) or "_No findings recorded._",
         "",
+    ]
+
+    if notes_section:
+        lines += ["## Observations and notes", "", demote(notes_section), ""]
+
+    lines += [
         "## Evidence index",
         "",
         "\n".join(f"- `evidence/{e}/`" for e in evidence) if evidence else "_No evidence packages recorded._",

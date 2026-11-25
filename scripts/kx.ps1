@@ -130,6 +130,10 @@ function Test-AllowedService {
 
 function Get-Targets {
     param([string]$Text)
+    # A header value is payload, not a fetch target: `-H 'Origin: https://attacker'` is how every
+    # CORS probe is written and must not be refused as an out-of-scope request. Strip header
+    # arguments before extracting URLs; a real URL elsewhere in the command is still checked.
+    $Text = [regex]::Replace($Text, '(?i)(?:-H|--header)(?:\s+|=)(?:"[^"]*"|''[^'']*''|\S+)', ' ')
     $urlHosts = @(); $ips = @(); $domains = @()
     foreach ($m in [regex]::Matches($Text, 'https?://([^/\s"''<>]+)')) {
         $h = ($m.Groups[1].Value -replace ':\d+$', '')

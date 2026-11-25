@@ -351,6 +351,91 @@ try {
     if ($noBlast -eq 4 -and $withBlast -eq 0) { Pass "destructive precondition (exit 4 without blast radius)" }
     else { Fail "destructive precondition: noBlast=$noBlast (want 4), withBlast=$withBlast (want 0)" }
 
+    # 9. report structure: findings.md used to be spliced verbatim, so the deliverable carried a
+    #    second H1 and presented observation/coverage sections as if they were findings.
+    $reportScript = Join-Path $Root "scripts\kratos-report.py"
+    if ($python -and (Test-Path $reportScript)) {
+        $scratch = Join-Path $Root ".pentest\engagement\t-report-structure"
+        Remove-Item $scratch -Recurse -Force -ErrorAction SilentlyContinue
+        New-Item -ItemType Directory -Force -Path $scratch | Out-Null
+        Set-Content (Join-Path $scratch "scope.txt") -Value "# scratch: report structure check"
+        $fixture = @"
+# fixture engagement
+
+- front matter that must not reach the report body
+
+## F-01 Fixture finding -- Low
+
+- Class: fixture | CVSS: n/a | Tags: none
+- Target: https://example.com   Evidence: evidence/fixture-a/
+- Summary: fixture only
+- PoC: marker
+
+## F-02 Fixture informational -- Informational
+
+- Class: fixture | CVSS: n/a | Tags: none
+- Target: https://example.com   Evidence: evidence/fixture-b/
+- Summary: fixture only
+- PoC: marker
+
+## Observations
+
+- a note that is not a finding
+"@
+        Set-Content (Join-Path $scratch "findings.md") -Value $fixture -Encoding UTF8
+        & $python $reportScript --engagement "t-report-structure" *> $null
+        $newReport = @(Get-ChildItem (Join-Path $scratch "report") -Filter *.md -ErrorAction SilentlyContinue) |
+                     Sort-Object LastWriteTime -Descending | Select-Object -First 1
+        if ($newReport) {
+            $txt = [System.IO.File]::ReadAllText($newReport.FullName)
+            $h1 = ([regex]::Matches($txt, "(?m)^# ")).Count
+            $f1 = $txt -match "(?m)^### F-01 "
+            $notes = $txt -match "(?m)^## Observations and notes"
+            $info = $txt -match "info 1"
+            $frontMatter = $txt -match "front matter that must not"
+            $notesDemoted = ([regex]::Matches($txt, "(?m)^### Observations\s*$")).Count
+            $notesTopLevel = ([regex]::Matches($txt, "(?m)^## Observations\s*$")).Count
+            if ($h1 -eq 1 -and $f1 -and $notes -and $info -and -not $frontMatter -and
+                $notesDemoted -eq 1 -and $notesTopLevel -eq 0) {
+                Pass "report structure (single H1, nested findings, notes split, info counted)"
+            }
+            else { Fail "report structure: h1=$h1 f1=$f1 notes=$notes info=$info frontMatterLeaked=$frontMatter notesDemoted=$notesDemoted notesTopLevel=$notesTopLevel" }
+        }
+        else { Fail "report structure: no report file generated" }
+        Remove-Item $scratch -Recurse -Force -ErrorAction SilentlyContinue
+    } else { Skip "report structure (python missing)" }
+
+    # 10. scope scan: a header value is payload, a URL is a target. `-H 'Origin: https://x'` used to be
+    #    refused as an out-of-scope request, which blocks every CORS probe; a real out-of-scope URL
+    #    must still be refused (checked in dry run, so no packets leave the host).
+    $scopePath = Join-Path $engDir "scope.txt"
+    $scopeSaved = [System.IO.File]::ReadAllText($scopePath)
+    $env:KRATOS_DRY_RUN = "1"
+    try {
+        Set-Content $scopePath -Value "host:example.com"
+        & powershell -NoProfile -ExecutionPolicy Bypass -File $kx "curl -s -H 'Origin: https://evil.example' https://example.com/" *> $null
+        $headerOrigin = $LASTEXITCODE
+        & powershell -NoProfile -ExecutionPolicy Bypass -File $kx "curl https://evil.example/" *> $null
+        $plainOut = $LASTEXITCODE
+        & powershell -NoProfile -ExecutionPolicy Bypass -File $kx "curl -H 'Origin: https://example.com' https://evil.example/" *> $null
+        $smuggledOut = $LASTEXITCODE
+        $shHeaderOrigin = "-"
+        if ($bash) {
+            & $bash (Join-Path $Root "scripts\kx.sh") "curl -s -H 'Origin: https://evil.example' https://example.com/" *> $null
+            $shHeaderOrigin = $LASTEXITCODE
+        }
+        if ($headerOrigin -eq 0 -and $plainOut -eq 2 -and $smuggledOut -eq 2 -and $shHeaderOrigin -eq 0) {
+            Pass "scope scan: header value is payload, real out-of-scope URL still refused"
+        }
+        else {
+            Fail "scope scan: headerOrigin=$headerOrigin shHeaderOrigin=$shHeaderOrigin plainOut=$plainOut smuggledOut=$smuggledOut (want 0,-,2,2)"
+        }
+    }
+    finally {
+        Remove-Item Env:\KRATOS_DRY_RUN -ErrorAction SilentlyContinue
+        [System.IO.File]::WriteAllText($scopePath, $scopeSaved)
+    }
+
     # ------------------------------------------------------------ gateway scope pair
     if ($dockerOk -and (Test-Container "kratos-vpn-gateway")) {
         [void](Invoke-Docker @("exec", "kratos-vpn-gateway", "/usr/local/bin/scope-sync.sh", "/config/engagement/$slug/scope.txt") 30)

@@ -22,6 +22,7 @@ keys/
 node_modules/
 dist/
 *.log
+__pycache__/
 
 # ── OS / editor noise ─────────────────────────────────────
 .DS_Store

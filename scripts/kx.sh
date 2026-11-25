@@ -206,6 +206,9 @@ if [[ "$SCOPE_ENFORCEMENT" == "strict" ]]; then
     exit 2
   fi
   blocked=0
+  # Header values are payload, not fetch targets: strip -H/--header arguments first so a CORS probe
+  # (`-H 'Origin: https://attacker'`) is judged by the URL it actually fetches.
+  CMD_TARGETS="$(sed -E "s/(-H|--header)([[:space:]]+|=)('[^']*'|\"[^\"]*\"|[^[:space:]]+)/ /g" <<< "$CMD")"
   while read -r host; do
     [[ -z "$host" ]] && continue
     in_scope "$host" && continue
@@ -213,7 +216,7 @@ if [[ "$SCOPE_ENFORCEMENT" == "strict" ]]; then
     [[ "$host" == "localhost" || "$host" == "127.0.0.1" ]] && continue
     echo "BLOCKED (out of scope): $host" >&2
     blocked=1
-  done < <(grep -oE 'https?://[^/[:space:]"'"'"'<>]+' <<< "$CMD" | sed -E 's#https?://##; s#:[0-9]+$##' | sort -u)
+  done < <(grep -oE 'https?://[^/[:space:]"'"'"'<>]+' <<< "$CMD_TARGETS" | sed -E 's#https?://##; s#:[0-9]+$##' | sort -u)
 
   while read -r ip; do
     [[ -z "$ip" ]] && continue
@@ -221,7 +224,7 @@ if [[ "$SCOPE_ENFORCEMENT" == "strict" ]]; then
     in_scope "$ip" && continue
     echo "BLOCKED (out-of-scope IP): $ip" >&2
     blocked=1
-  done < <(grep -oE '\b[0-9]{1,3}(\.[0-9]{1,3}){3}\b' <<< "$CMD" | sort -u)
+  done < <(grep -oE '\b[0-9]{1,3}(\.[0-9]{1,3}){3}\b' <<< "$CMD_TARGETS" | sort -u)
 
   scan_file_targets || exit 2
 
@@ -332,8 +335,11 @@ docker exec kratos-tools bash -lc "cd /workspace && $CMD"
 RC=$?
 END_EPOCH=$(date +%s)
 
-TARGETS="$( { grep -oE 'https?://[^/[:space:]"'"'"'<>]+' <<< "$CMD" | sed -E 's#https?://##; s#:[0-9]+$##'
-               grep -oE '\b[0-9]{1,3}(\.[0-9]{1,3}){3}\b' <<< "$CMD"; } | sort -u | paste -sd, - )"
+# Ledger targets: same header-stripping as the scope check, so a CORS probe records the URL it
+# fetched rather than the origin it sent.
+CMD_TARGETS="$(sed -E "s/(-H|--header)([[:space:]]+|=)('[^']*'|\"[^\"]*\"|[^[:space:]]+)/ /g" <<< "$CMD")"
+TARGETS="$( { grep -oE 'https?://[^/[:space:]"'"'"'<>]+' <<< "$CMD_TARGETS" | sed -E 's#https?://##; s#:[0-9]+$##'
+               grep -oE '\b[0-9]{1,3}(\.[0-9]{1,3}){3}\b' <<< "$CMD_TARGETS"; } | sort -u | paste -sd, - )"
 
 # Egress IP comes from the engagement record, not a per-command docker exec:
 # a second container round-trip on every invocation is not worth the latency.

@@ -324,7 +324,7 @@ def _in_cidr(ip: str, cidr: str):
     return (v & mask) == (n & mask)
 
 
-FINDING_ENTRY_RE = re.compile(r"^##\s+(F-\d+)\s+(.+?)\s+[-\u2014]\s+(\S+)\s*$", re.M)
+FINDING_ENTRY_RE = re.compile(r"^##\s+(F-\d+)\s+(.+?)\s+[--\u2013\u2014]{1,2}\s+(\S+)\s*$", re.M)
 CLASS_RE = re.compile(r"Class:\s*(.*?)(?=\s*(?:CVSS:|Tags:|\u00b7|\||$))", re.M)
 CVSS_RE = re.compile(r"CVSS:\s*(.*?)(?=\s*(?:Tags:|\u00b7|\||$))", re.M)
 TAGS_RE = re.compile(r"Tags:\s*(.+)$", re.M)
