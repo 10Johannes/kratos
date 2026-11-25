@@ -135,15 +135,19 @@ def build(slug, title=None):
 
     findings_section, notes_section = split_findings_md(findings_md)
 
-    counts = {"critical": 0, "high": 0, "medium": 0, "low": 0, "info": 0}
+    # Severity is a free-text label in findings.md, so an unrecognised word ("Severe", "Moderate")
+    # must still be counted: dropping it made the executive summary contradict the findings list.
+    counts = {}
     for f in state.get("findings", []):
-        sev = str(f.get("severity", "")).lower()
+        sev = str(f.get("severity") or "unrated").strip().lower()
         if sev in ("informational", "info"):
             sev = "info"
-        if sev in counts:
-            counts[sev] += 1
+        counts[sev] = counts.get(sev, 0) + 1
 
     total = sum(counts.values())
+    SEVERITY_ORDER = ("critical", "high", "medium", "low", "info")
+    ordered = ([k for k in SEVERITY_ORDER if counts.get(k)]
+               + sorted(k for k in counts if k not in SEVERITY_ORDER))
 
     if total == 0 and findings_section:
         # findings.json is written by `kratos-state.py build`; if the operator wrote findings.md
@@ -153,9 +157,10 @@ def build(slug, title=None):
             sev = m.group(1).strip().lower()
             if sev in ("informational", "info"):
                 sev = "info"
-            if sev in counts:
-                counts[sev] += 1
+            counts[sev] = counts.get(sev, 0) + 1
         total = sum(counts.values())
+        ordered = ([k for k in SEVERITY_ORDER if counts.get(k)]
+                   + sorted(k for k in counts if k not in SEVERITY_ORDER))
 
     # Status breakdown: a finding closed by a retest must not read as an open result.
     status_counts = {}
@@ -179,7 +184,7 @@ def build(slug, title=None):
         "## Executive summary",
         "",
         (f"{total} finding(s): "
-         + ", ".join(f"{k} {v}" for k, v in counts.items() if v) + status_note) if total else
+         + ", ".join(f"{k} {counts[k]}" for k in ordered) + status_note) if total else
         "No findings recorded in `findings.md`.",
         "",
         "## Findings",
