@@ -84,6 +84,8 @@ Within the engagement scope you have full operational authority. Use it.
 ├── metadata.json      # scope, engagement-id, intensity, egress record
 ├── scope.txt          # machine-readable in-scope targets
 ├── findings.md        # running findings log
+├── findings.json      # machine state (status, retest history)
+├── retests.md         # append-only retest log
 ├── evidence/          # per-finding request/response/tool logs
 ├── logs/              # raw tool output (recon, scans)
 └── report/            # generated deliverables

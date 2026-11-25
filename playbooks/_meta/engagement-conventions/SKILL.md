@@ -23,6 +23,8 @@ executing any phase. When a playbook and these conventions conflict, these win.
 ├── metadata.json        # engagement_id, scope, intensity, egress record
 ├── scope.txt            # machine-readable: host:/cidr:/ip: entries, !exclusions
 ├── findings.md          # running findings log (format below)
+├── findings.json        # machine state: findings, status, retest history
+├── retests.md           # append-only retest log written by kratos-retest.py
 ├── evidence/            # per-finding proof packages
 ├── logs/                # raw tool output per phase: logs/<playbook>/
 └── report/              # generated deliverables
@@ -95,6 +97,21 @@ And one entry appended to `findings.md`:
 - Summary: one paragraph
 - PoC: the marker payload and the marker output received
 ```
+
+### Phase rules — retest
+
+A finding is closed only by a retest, never by assumption. `kratos-retest.py replay` rebuilds the
+request from `evidence/<slug>/request.txt` and re-issues it through `kx` (scope, egress and budget
+still apply), saving `retest-<stamp>.txt` beside the evidence. `record` then writes the verdict:
+
+| Verdict | Status | When |
+|---|---|---|
+| `reproduced` | stays `open` | the same proof still works on the current target |
+| `fixed` | `fixed` | the proof no longer works and a change explains why |
+| `inconclusive` | unchanged | the target changed under you, or the check could not run |
+
+Rewrite the finding's `findings.md` entry only when the impact changes; otherwise the verdict lives
+in `findings.json` and `retests.md`, and the report prints it under **Retest status**.
 
 ### Phase rules — execution host
 
