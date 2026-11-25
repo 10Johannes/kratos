@@ -17,7 +17,7 @@ One canonical playbook library + a Docker Kali tool sandbox + thin per-harness a
 | OPSEC egress — WireGuard/ProtonVPN gateway, fail-closed kill-switch, tunneled DNS | ✅ M2 |
 | Scope enforcement + `kx` host wrapper (network-layer, bypass-resistant) | ✅ M2/M3 (aggression guard added) |
 | OpenCode plugin (`/pentest-scan`, `/pentest-recon`, `/pentest-report`) | ✅ M3 (dogfooded) |
-| MCP server (stdio, 11 tools, any MCP client) | ✅ `adapters/mcp/` |
+| MCP server (stdio, 12 tools, any MCP client) | ✅ `adapters/mcp/` |
 | Cline + Freebuff adapters (skills sync, rules, AGENTS.md) | ✅ M4 |
 | Coverage matrix (MITRE ATT&CK / OWASP WSTG tagged playbooks) | ✅ M7 — see `coverage.md` |
 | Intel layer (attack chains, port/tech correlations) | ✅ M7 — `intel/` |

@@ -652,6 +652,77 @@ try {
         }
     } else { Skip "MCP turn budget (python or mcp server missing)" }
 
+    # 18. retest loop: replay is reconstructed from evidence through kx (dry run), and a verdict
+    #    moves the finding's status. No traffic: --dry-run prints the command instead.
+    $retestScript = Join-Path $Root "scripts\kratos-retest.py"
+    if ($python -and (Test-Path $retestScript)) {
+        $scratch6 = Join-Path $Root ".pentest\engagement\t-retest-check"
+        Remove-Item $scratch6 -Recurse -Force -ErrorAction SilentlyContinue
+        New-Item -ItemType Directory -Force -Path (Join-Path $scratch6 "evidence\fixture") | Out-Null
+        Set-Content (Join-Path $scratch6 "scope.txt") -Value "ip:127.0.0.1"
+        Set-Content (Join-Path $scratch6 "evidence\fixture\request.txt") -Value @(
+            "POST /api/login HTTP/1.1",
+            "Host: e-sim.cloud",
+            "Content-Type: application/x-www-form-urlencoded",
+            "Content-Length: 99",
+            "",
+            "username=pwned-ENGID&password=x")
+        $findingJson = '{"engagement":"t-retest-check","findings":[{"id":"F-01","title":"fixture","severity":"Low","class":"x","evidence":"evidence/fixture/","status":"open"}]}'
+        [System.IO.File]::WriteAllText((Join-Path $scratch6 "findings.json"), $findingJson,
+            (New-Object System.Text.UTF8Encoding($false)))
+        try {
+            $dry = (& $python $retestScript replay --finding F-01 --engagement "t-retest-check" --dry-run 2>&1 | Out-String).Trim()
+            $replayOk = ($dry -match 'kx\.(ps1|sh)') -and ($dry -match '-X POST') -and
+                        ($dry -match 'e-sim\.cloud/api/login') -and ($dry -match 'username=pwned-ENGID') -and
+                        ($dry -notmatch 'Content-Length')
+            & $python $retestScript record --finding F-01 --verdict "reproduced" --engagement "t-retest-check" *> $null
+            $recorded = (& $python $retestScript list --engagement "t-retest-check" 2>&1 | Out-String)
+            & $python $retestScript record --finding F-01 --verdict "fixed" --engagement "t-retest-check" *> $null
+            $closed = (& $python $retestScript list --engagement "t-retest-check" 2>&1 | Out-String)
+            $logExists = Test-Path (Join-Path $scratch6 "retests.md")
+            & $python $retestScript record --finding F-01 --verdict "probably" --engagement "t-retest-check" *> $null
+            $badVerdict = $LASTEXITCODE
+            if ($replayOk -and ($recorded -match 'reproduced') -and ($closed -match 'fixed') -and
+                $logExists -and $badVerdict -eq 1) {
+                Pass "retest loop (replay from evidence, verdict moves status, bad verdict refused)"
+            }
+            else {
+                Fail "retest loop: replay=$replayOk recorded=$($recorded -match 'reproduced') closed=$($closed -match 'fixed') log=$logExists badVerdict=$badVerdict"
+            }
+        }
+        finally { Remove-Item $scratch6 -Recurse -Force -ErrorAction SilentlyContinue }
+    } else { Skip "retest loop (python or script missing)" }
+
+    # 19. schema drift: a graph.db built before tool_findings existed must not break the report
+    #    (the tool-detection query used to share a try block with scope coverage).
+    if ($python -and (Test-Path $reportScript) -and (Test-Path $stateScript)) {
+        $stale = Join-Path $Root ".pentest\engagement\t-stale-db"
+        Remove-Item $stale -Recurse -Force -ErrorAction SilentlyContinue
+        New-Item -ItemType Directory -Force -Path $stale | Out-Null
+        Set-Content (Join-Path $stale "scope.txt") -Value @("host:seen.example", "host:never-seen.example")
+        Set-Content (Join-Path $stale "findings.md") -Value "# fixture`n"
+        try {
+            & $python $stateScript build --engagement "t-stale-db" *> $null
+            $dbFile = Join-Path $stale "graph.db"
+            # Pass the SQL as an argument: inner quotes inside -c get stripped by PowerShell, which
+            # silently turned the drop into a syntax error (a false PASS in the first version).
+            & $python -c 'import sqlite3,sys; db=sqlite3.connect(sys.argv[1]); db.execute(sys.argv[2]); db.commit(); db.close()' $dbFile "DROP TABLE tool_findings" *> $null
+            $dropExit = $LASTEXITCODE
+            $tableCount = (& $python -c 'import sqlite3,sys; db=sqlite3.connect(sys.argv[1]); print(db.execute(sys.argv[2]).fetchone()[0])' $dbFile "SELECT count(*) FROM sqlite_master WHERE name='tool_findings'" 2>&1 | Out-String).Trim()
+            $rout = (& $python $reportScript --engagement "t-stale-db" 2>&1 | Out-String)
+            $rfile = Get-ChildItem (Join-Path $stale "report") -Filter *.md -ErrorAction SilentlyContinue |
+                     Sort-Object LastWriteTime -Descending | Select-Object -First 1
+            $txt = if ($rfile) { [System.IO.File]::ReadAllText($rfile.FullName) } else { "" }
+            $noCrash = ($rout -notmatch "Traceback") -and ($rout -notmatch "no such table")
+            $keptCoverage = $txt -match "never-seen\.example"
+            if ($dropExit -eq 0 -and $tableCount -eq "0" -and $noCrash -and $keptCoverage) {
+                Pass "schema drift (old graph.db: report survives and keeps coverage gaps)"
+            }
+            else { Fail "schema drift: drop=$dropExit tableCount='$tableCount' noCrash=$noCrash coverageKept=$keptCoverage" }
+        }
+        finally { Remove-Item $stale -Recurse -Force -ErrorAction SilentlyContinue }
+    } else { Skip "schema drift (python or scripts missing)" }
+
     # ------------------------------------------------------------ gateway scope pair
     if ($dockerOk -and (Test-Container "kratos-vpn-gateway")) {
         [void](Invoke-Docker @("exec", "kratos-vpn-gateway", "/usr/local/bin/scope-sync.sh", "/config/engagement/$slug/scope.txt") 30)

@@ -141,7 +141,16 @@ python scripts/kratos-state.py accounting  # command counts, failures, bypass ev
 python scripts/kratos-state.py resume      # context to continue without chat history
 python scripts/kratos-report.py            # assemble the deliverable
 python scripts/c2-session.py open|close|list   # C2 session records (`kx` enforces teardown)
+python scripts/kratos-retest.py list       # findings with their latest verdict
+python scripts/kratos-retest.py replay --finding F-01 [--dry-run]   # re-issue the saved request
+python scripts/kratos-retest.py record --finding F-01 --verdict reproduced|fixed|inconclusive
 ```
+
+A finding is closed only by a retest. `replay` rebuilds the request from the finding's
+`evidence/<slug>/request.txt` and runs it through `kx`, so scope, egress and budget still apply;
+the response lands next to the evidence as `retest-<stamp>.txt`. `record` appends to `retests.md`
+and moves `status` in `findings.json` (`reproduced` → open, `fixed` → fixed, `inconclusive` → no
+change). The report prints the latest verdict per finding under **Retest status**.
 
 The same is reachable through the CLI: `.\kratos.ps1 state | coverage | accounting | resume | report`.
 Each takes an optional engagement slug (`.\kratos.ps1 report e-sim-cloud`); with `KRATOS_ENGAGEMENT`

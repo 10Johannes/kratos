@@ -73,6 +73,7 @@ The command and args are the invariant part; key names differ slightly per clien
 | `kratos_http` | HTTP request through the sandbox and the tunnel |
 | `kratos_playbook` | return a playbook's `SKILL.md` by name |
 | `kratos_note_finding` | append a finding to `findings.md` in the conventions format |
+| `kratos_retest` | replay a finding through `kx` from its evidence and record the verdict |
 | `kratos_state` | build / coverage / accounting / resume |
 | `kratos_ledger` | tail the action ledger |
 | `kratos_assets` | list assets from `graph.db` |

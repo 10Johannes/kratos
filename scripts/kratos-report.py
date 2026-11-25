@@ -110,10 +110,16 @@ def build(slug, title=None):
     db_path = eng / "graph.db"
     if db_path.is_file():
         import sqlite3
+        db = None
         try:
             db = sqlite3.connect(db_path)
             untested = [f"{k}:{v}" for k, v in
                         db.execute("SELECT kind, value FROM scope WHERE tested=0 ORDER BY value")]
+        except sqlite3.Error:
+            untested = []
+        # Separate block: a graph.db built before tool_findings existed must not also cost us the
+        # scope coverage list.
+        try:
             # Recorded by the state build from scanner output. Unreviewed by definition: they are
             # not findings.md entries and must never be presented as triaged results.
             tool_hits = [tuple(r) for r in db.execute(
@@ -121,10 +127,11 @@ def build(slug, title=None):
                 " ORDER BY CASE LOWER(severity)"
                 "   WHEN 'critical' THEN 0 WHEN 'high' THEN 1 WHEN 'medium' THEN 2"
                 "   WHEN 'low' THEN 3 ELSE 4 END, template")]
-            db.close()
         except sqlite3.Error:
-            untested = []
             tool_hits = []
+        finally:
+            if db is not None:
+                db.close()
 
     findings_section, notes_section = split_findings_md(findings_md)
 
@@ -174,6 +181,22 @@ def build(slug, title=None):
 
     if notes_section:
         lines += ["## Observations and notes", "", demote(notes_section), ""]
+
+    retested = [f for f in state.get("findings", []) if f.get("retests")]
+    if retested:
+        lines += [
+            "## Retest status",
+            "",
+            "Latest verdict per finding. `reproduced` keeps a finding open, `fixed` closes it,",
+            "`inconclusive` changes nothing.",
+            "",
+        ]
+        for f in retested:
+            last = f["retests"][-1]
+            note = f" — {last['note']}" if last.get("note") else ""
+            lines.append(f"- `{f.get('id')}` **{last.get('verdict')}** ({last.get('ts')}) "
+                         f"-> status `{f.get('status')}`{note}")
+        lines.append("")
 
     if tool_hits:
         lines += [

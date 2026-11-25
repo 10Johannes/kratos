@@ -291,16 +291,26 @@ def tool_assets(args):
     try:
         if kind in ("tool_finding", "tool_findings"):
             # Scanner detections recorded by the state build. Unreviewed: not findings.md entries.
-            rows = db.execute(
-                "SELECT severity, tool || ' ' || template, matched_at FROM tool_findings"
-                " ORDER BY severity, template").fetchall()
+            try:
+                rows = db.execute(
+                    "SELECT severity, tool || ' ' || template, matched_at FROM tool_findings"
+                    " ORDER BY severity, template").fetchall()
+            except sqlite3.OperationalError:
+                # graph.db predates the table; a rebuild adds it.
+                return ("no tool detections recorded - rebuild with kratos_state build "
+                        "(the table is created on the next build)")
         elif kind:
             rows = db.execute("SELECT kind, value FROM assets WHERE kind=? ORDER BY value", (kind,)).fetchall()
         else:
             rows = db.execute("SELECT kind, value FROM assets ORDER BY kind, value").fetchall()
     finally:
         db.close()
-    return "\n".join(f"{k}\t{v}" for k, v in rows) or "no assets recorded"
+    if not rows:
+        if kind in ("tool_finding", "tool_findings"):
+            return ("no tool detections recorded (nuclei/httpx/ffuf/nmap output is collected on "
+                    "the next kratos_state build)")
+        return "no assets recorded"
+    return "\n".join(f"{k}\t{v}" for k, v in rows)
 
 
 def tool_egress(_args):
@@ -321,6 +331,33 @@ def tool_report(args):
         argv += ["--title", str(args["title"])]
     code, out = run(argv, 120)
     return f"exit={code}\n{out.strip()}", code != 0 or denied(out)
+
+
+def tool_retest(args):
+    """Replay a finding through kx and/or record the verdict."""
+    action = args.get("action")
+    if action not in {"list", "replay", "record"}:
+        raise RuntimeError("action must be list|replay|record")
+    argv = [python_exe(), str(SCRIPTS / "kratos-retest.py"), action]
+    slug = engagement_slug(args.get("engagement"))
+    if slug:
+        argv += ["--engagement", slug]
+    if action in {"replay", "record"}:
+        if not args.get("finding"):
+            raise RuntimeError(f"{action} requires finding (e.g. F-01)")
+        argv += ["--finding", str(args["finding"])]
+    if action == "record":
+        verdict = str(args.get("verdict") or "").lower()
+        if verdict not in {"reproduced", "fixed", "inconclusive"}:
+            raise RuntimeError("verdict must be reproduced|fixed|inconclusive")
+        argv += ["--verdict", verdict]
+    for key in ("note", "evidence", "scheme"):
+        if args.get(key):
+            argv += ["--" + key, str(args[key])]
+    if args.get("dry_run") and action == "replay":
+        argv.append("--dry-run")
+    code, out = run(argv, 120)
+    return f"exit={code}\n{out.strip()}", code != 0
 
 
 def tool_c2(args):
@@ -424,6 +461,24 @@ TOOLS = {
             "required": ["title", "severity"],
         },
         "handler": tool_note_finding,
+    },
+    "kratos_retest": {
+        "description": "Replay a recorded finding through kx from its evidence request.txt and/or record the verdict (reproduced keeps it open, fixed closes it, inconclusive changes nothing).",
+        "inputSchema": {
+            "type": "object",
+            "properties": {
+                "action": {"type": "string", "enum": ["list", "replay", "record"]},
+                "finding": {"type": "string"},
+                "verdict": {"type": "string", "enum": ["reproduced", "fixed", "inconclusive"]},
+                "note": {"type": "string"},
+                "evidence": {"type": "string"},
+                "scheme": {"type": "string"},
+                "dry_run": {"type": "boolean"},
+                "engagement": {"type": "string"},
+            },
+            "required": ["action"],
+        },
+        "handler": tool_retest,
     },
     "kratos_report": {
         "description": "Assemble the engagement report (executive summary, findings, evidence index, coverage gaps, C2 sessions) from the artifacts on disk.",
