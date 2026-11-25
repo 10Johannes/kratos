@@ -33,11 +33,12 @@ IP_RE = re.compile(r"\b(\d{1,3}(?:\.\d{1,3}){3})\b")
 NMAP_HOST_RE = re.compile(r"^Nmap scan report for\s+(\S+?)\s*(?:\((\d{1,3}(?:\.\d{1,3}){3})\))?\s*$", re.I)
 NMAP_PORT_RE = re.compile(r"^(\d{1,5})/(tcp|udp)\s+open\s+(\S+)?", re.I)
 HOSTLABEL_RE = re.compile(r"\b((?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z]{2,24})\b", re.I)
+REQUEST_CAPTURE_RE = re.compile(r"^([A-Z]{3,7})\s+(\S+)\s+HTTP/\d", re.M)
 
 SKIP_SUFFIX = {
     "txt", "conf", "json", "log", "js", "php", "html", "htm", "xml", "yml", "yaml", "md",
     "py", "sh", "ps1", "go", "exe", "dll", "so", "bin", "zip", "tar", "gz", "jpg", "png",
-    "svg", "css", "sql", "bak", "min", "map",
+    "svg", "css", "sql", "bak", "min", "map", "ico", "toml", "woff", "woff2", "ttf", "pdf",
 }
 
 SCHEMA = """
@@ -159,11 +160,18 @@ def read_runs(eng: Path):
 
 
 def iter_log_text(eng: Path):
+    # Evidence directories contain two things that must not become graph assets: front-end bundles
+    # (thousands of library hostnames) and our own Markdown write-ups (which quote attacker-supplied
+    # payloads such as `Origin: https://evil.example`). Only tool output and captured bodies are read.
+    skip_suffix = {".md", ".js", ".mjs", ".css", ".map", ".png", ".jpg", ".jpeg", ".gif",
+                   ".svg", ".ico", ".woff", ".woff2", ".ttf", ".pdf", ".zip", ".gz"}
     for sub in ("logs", "evidence"):
         d = eng / sub
         if not d.is_dir():
             continue
         for p in sorted(d.rglob("*")):
+            if p.suffix.lower() in skip_suffix:
+                continue
             if p.is_file() and p.stat().st_size <= 8_000_000:
                 try:
                     yield p, p.read_text(encoding="utf-8", errors="replace")
@@ -209,6 +217,22 @@ def collect(eng: Path, runs):
         services.extend(parsed.services)
         hits.extend(parsed.hits)
 
+        # A captured request is payload plus one real target. Its header values are what we sent
+        # (Origin, X-Forwarded-Host, injected hosts) and must not become assets; only the request
+        # line and Host header describe where the request actually went.
+        req = REQUEST_CAPTURE_RE.match(text.lstrip())
+        if req:
+            target_path = req.group(2)
+            host_m = re.search(r"^Host:\s*(\S+)\s*$", text, re.M | re.I)
+            if host_m:
+                host = host_m.group(1).lower()
+                obs.add(("ip", host) if IP_RE.fullmatch(host) else (classify_host(host), host))
+                if target_path.startswith(("http://", "https://")):
+                    obs.add(("endpoint", target_path.split("?")[0]))
+                else:
+                    obs.add(("endpoint", f"https://{host}{target_path.split('?')[0]}"))
+            continue
+
         for url in URL_RE.findall(text):
             m = re.match(r"https?://([^/:]+)(:\d+)?(/[^?#\s]*)?", url, re.I)
             if not m:
@@ -219,12 +243,17 @@ def collect(eng: Path, runs):
         for ip in IP_RE.findall(text):
             obs.add(("ip", ip))
 
-        for host in HOSTLABEL_RE.findall(text):
-            host = host.lower().strip(".")
-            tld = host.rsplit(".", 1)[-1]
-            if tld in SKIP_SUFFIX or host.endswith((".local", ".internal")):
-                continue
-            obs.add((classify_host(host), host))
+        # Hostnames are only harvested from text output (nmap, ferox, dig). HTML and captured
+        # responses carry page text — `<title>ESim.Cloud</title>`, `onload="this.media='all'"` —
+        # whose URL targets are already covered by the URL scan above.
+        is_markup = path.suffix.lower() in (".html", ".htm") or text.lstrip().startswith("HTTP/")
+        if not is_markup:
+            for host in HOSTLABEL_RE.findall(text):
+                host = host.lower().strip(".")
+                tld = host.rsplit(".", 1)[-1]
+                if tld in SKIP_SUFFIX or host.endswith((".local", ".internal")):
+                    continue
+                obs.add((classify_host(host), host))
 
     return obs, services, hits
 

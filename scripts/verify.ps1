@@ -723,6 +723,36 @@ try {
         finally { Remove-Item $stale -Recurse -Force -ErrorAction SilentlyContinue }
     } else { Skip "schema drift (python or scripts missing)" }
 
+    # 20. graph hygiene: payloads, page text and bundles must not become assets. Before this,
+    #    two evidence READMEs and a 740 KB bundle produced ~7,200 bogus assets (incl. evil.example).
+    if ($python -and (Test-Path $stateScript)) {
+        $hyg = Join-Path $Root ".pentest\engagement\t-graph-hygiene"
+        Remove-Item $hyg -Recurse -Force -ErrorAction SilentlyContinue
+        New-Item -ItemType Directory -Force -Path (Join-Path $hyg "evidence\cap") | Out-Null
+        Set-Content (Join-Path $hyg "scope.txt") -Value "host:real.example"
+        Set-Content (Join-Path $hyg "evidence\cap\request.txt") -Value @(
+            "GET /x HTTP/1.1", "Host: real.example", "Origin: https://evil.example", "", "")
+        Set-Content (Join-Path $hyg "evidence\cap\response-body.html") -Value @(
+            '<html><title>NotAHost.Example</title><script>var c="cdn.evil2.example"</script></html>')
+        Set-Content (Join-Path $hyg "evidence\cap\bundle.js") -Value 'var a="https://lib.somecdn.example/x";'
+        Set-Content (Join-Path $hyg "evidence\cap\notes.md") -Value 'Origin: https://evil3.example'
+        try {
+            & $python $stateScript build --engagement "t-graph-hygiene" *> $null
+            $dbFile = Join-Path $hyg "graph.db"
+            # No double quotes inside -c: PowerShell 5.1 strips them when passing to native commands.
+            $qHosts = 'import sqlite3,sys;db=sqlite3.connect(sys.argv[1]);[print(v) for (v,) in db.execute(sys.argv[2])]'
+            $hosts = ((& $python -c $qHosts $dbFile "SELECT value FROM assets WHERE kind IN ('root_domain','subdomain') ORDER BY value" 2>&1) -join '|').Trim()
+            $endpoints = ((& $python -c $qHosts $dbFile "SELECT value FROM assets WHERE kind='endpoint'" 2>&1) -join '|').Trim()
+            $clean = ($hosts -notmatch 'evil|notahost|somecdn') -and ($hosts -match 'real\.example') -and
+                     ($endpoints -eq 'https://real.example/x')
+            if ($clean) {
+                Pass "graph hygiene (payloads, page text and bundles stay out of assets)"
+            }
+            else { Fail "graph hygiene: hosts='$hosts' endpoints='$endpoints'" }
+        }
+        finally { Remove-Item $hyg -Recurse -Force -ErrorAction SilentlyContinue }
+    } else { Skip "graph hygiene (python or state script missing)" }
+
     # ------------------------------------------------------------ gateway scope pair
     if ($dockerOk -and (Test-Container "kratos-vpn-gateway")) {
         [void](Invoke-Docker @("exec", "kratos-vpn-gateway", "/usr/local/bin/scope-sync.sh", "/config/engagement/$slug/scope.txt") 30)

@@ -20,7 +20,7 @@ Last updated: 2026-11-23, branch `doctrine/flat-authority`.
 | Traffic capture | **not implemented** — mitmproxy is in the image, but per-command wiring proved unstable (see limitations) |
 | Report | `scripts/kratos-report.py`, `kratos.ps1 report`, MCP `kratos_report` — works in any harness |
 | MCP | `adapters/mcp/kratos_mcp.py` — stdio server, 12 tools, untrusted-output framing |
-| Harness | `scripts/verify.ps1` — 39 checks: **39 pass / 0 fail / 0 skip** |
+| Harness | `scripts/verify.ps1` — 40 checks: **40 pass / 0 fail / 0 skip** |
 | OpenCode | plugin `kratos`: 7 tools, 3 commands, 3 agents, skills auto-registered |
 | Cline + Freebuff | `sync-playbooks` adapters, `.clinerules`, `AGENTS.md`, tutorials |
 | Intel / coverage | `coverage.md` (48 ATT&CK / 24 WSTG), 18 chains, `intel/cve-families.json` (15 CVEs, dated), 25 ports, 17 technologies |
@@ -29,7 +29,7 @@ Last updated: 2026-11-23, branch `doctrine/flat-authority`.
 ## 2. Validated vs not
 
 **Validated end to end (this machine, images built, stack running):**
-- `verify.ps1` — **39 pass / 0 fail / 0 skip**, including live gateway enforcement (in-scope `200`, out-of-scope `000`)
+- `verify.ps1` — **40 pass / 0 fail / 0 skip**, including live gateway enforcement (in-scope `200`, out-of-scope `000`)
 - Egress — WireGuard handshake fresh, exit IP `149.40.62.107`, DNS resolved through the tunnel
 - `check-tools.py` — 32 tools verified runnable inside the image, 0 required missing
 - **First engagement run through the full path** — OWASP Juice Shop as a lab target on loopback inside the gateway namespace (never traverses egress), `vuln-sqli` found a pre-auth login bypass: `401` → `200` with an admin JWT; evidence package, `findings.md`, `ledger.jsonl` (2 runs) and `graph.db`/`findings.json` all populated
@@ -59,7 +59,7 @@ Last updated: 2026-11-23, branch `doctrine/flat-authority`.
 .\kratos.ps1 coverage     # in-scope entries never observed
 .\kratos.ps1 resume       # everything a fresh session needs to continue
 .\kratos.ps1 full         # on demand: build + switch to C2/phishing tooling
-.\scripts\verify.ps1      # full harness (39 checks)
+.\scripts\verify.ps1      # full harness (40 checks)
 ```
 
 Linux/macOS: `./kratos`, `./scripts/verify.sh`.
