@@ -68,7 +68,8 @@ if [[ -f "$ROOT/pentest.json" ]]; then
   fi
 fi
 MAX_COMMANDS="${MAX_COMMANDS:-0}"
-if [[ "$MAX_COMMANDS" =~ ^[0-9]+$ ]] && (( MAX_COMMANDS > 0 )); then
+# A dry run executes nothing and spends nothing, so it is not refused at the ceiling.
+if [[ "$MAX_COMMANDS" =~ ^[0-9]+$ ]] && (( MAX_COMMANDS > 0 )) && [[ "${KRATOS_DRY_RUN:-0}" != "1" ]]; then
   EXEC_USED=0
   LEDGER_FILE="$ROOT/.pentest/engagement/$SLUG/ledger.jsonl"
   if [[ -f "$LEDGER_FILE" ]]; then

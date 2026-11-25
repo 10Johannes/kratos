@@ -224,6 +224,7 @@ Kratos CLI
   ./kratos.sh logs [gateway|tools]
 
   C2 sessions:  python scripts/c2-session.py open --label ... | close <id> --killed --removed --verified | list
+  Retest:       python scripts/kratos-retest.py list | replay --finding F-01 | record --finding F-01 --verdict reproduced|fixed|inconclusive
 EOF
     ;;
   *) bad "unknown command: $CMD (try: ./kratos.sh help)"; exit 1 ;;

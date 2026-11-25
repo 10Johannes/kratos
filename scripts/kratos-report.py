@@ -157,6 +157,15 @@ def build(slug, title=None):
                 counts[sev] += 1
         total = sum(counts.values())
 
+    # Status breakdown: a finding closed by a retest must not read as an open result.
+    status_counts = {}
+    for f in state.get("findings", []):
+        st = str(f.get("status") or "open").lower()
+        status_counts[st] = status_counts.get(st, 0) + 1
+    status_note = ""
+    if total and (len(status_counts) > 1 or "open" not in status_counts):
+        status_note = " (" + ", ".join(f"{k} {v}" for k, v in sorted(status_counts.items())) + ")"
+
     head = title or f"Engagement Report - {meta.get('target', slug)}"
     lines = [
         f"# {head}",
@@ -170,7 +179,7 @@ def build(slug, title=None):
         "## Executive summary",
         "",
         (f"{total} finding(s): "
-         + ", ".join(f"{k} {v}" for k, v in counts.items() if v)) if total else
+         + ", ".join(f"{k} {v}" for k, v in counts.items() if v) + status_note) if total else
         "No findings recorded in `findings.md`.",
         "",
         "## Findings",

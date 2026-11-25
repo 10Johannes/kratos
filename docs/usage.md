@@ -62,6 +62,7 @@ traffic profile.
 `budgets` are **turn** budgets, not token budgets: `0` means unlimited, and neither layer can see
 model token usage. `max_commands` is counted from the engagement ledger, so it covers every wrapper
 (`kx.ps1`, `kx.sh`, MCP `kratos_exec`); `max_mcp_calls` is per MCP server process, i.e. per session.
+A dry run executes nothing and spends nothing, so it is still allowed at the ceiling.
 
 ## 4. Engagements & artifacts
 

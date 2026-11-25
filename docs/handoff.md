@@ -59,7 +59,7 @@ Last updated: 2026-11-23, branch `doctrine/flat-authority`.
 .\kratos.ps1 coverage     # in-scope entries never observed
 .\kratos.ps1 resume       # everything a fresh session needs to continue
 .\kratos.ps1 full         # on demand: build + switch to C2/phishing tooling
-.\scripts\verify.ps1      # full harness (15 checks)
+.\scripts\verify.ps1      # full harness (39 checks)
 ```
 
 Linux/macOS: `./kratos`, `./scripts/verify.sh`.
@@ -95,8 +95,12 @@ Rotating the key in the provider dashboard is what revokes the old one — delet
 - OSINT breadth is bounded by `docker/services.txt` (add domains deliberately; keep it tight)
 - Reverse-shell/C2 callbacks need an operator-owned callback host; `service:<fqdn>` in `scope.txt` is the per-engagement mechanism
 - **Traffic capture is not wired.** mitmproxy is installed and a persistent daemon captured flows correctly once, but the lifecycle is not safe: a daemon started for one engagement writes into that engagement's directory, keeps running after the directory is deleted, and a `docker exec`-started process dies with the session. Four wiring attempts failed (stale daemon, wrong engagement, dead capture, a request hanging for 5 minutes); the code was reverted rather than shipped. Evidence still relies on `tee`/`-o` per command.
-- **No token/turn budgets.** Accounting counts commands and duration, not model spend.
-- **No per-tool output parsers.** `kratos-state.py` extracts URLs/hosts with generic patterns; nuclei JSONL and ffuf JSON are not parsed.
+- **No token budgets.** Turn budgets exist (`budgets.max_commands` in `pentest.json` → `kx` exit 6;
+  `budgets.max_mcp_calls` per MCP session), but neither layer can see model token usage —
+  `accounting` counts commands and duration, not spend.
+- **Tool output parsers cover five formats.** `kratos_parsers.py` handles nmap XML/text, nuclei
+  JSONL, httpx JSONL/text and ffuf JSON; anything else still falls back to the generic URL/host
+  scan, and a pretty-printed multi-line ffuf JSON is not detected.
 - MCP server is exercised by OpenCode; other clients (Cline, Claude Code) remain untested
 - **Full profile not built** — sliver/metasploit/set/gophish/evilginx3 live only in `full-v1`, so the C2 playbooks are not executable here; the session/teardown harness is tool-agnostic and enforced already
 - **C2 session establishment untested** — needs a listener on operator-owned infrastructure; the loopback lab proved the harness, not a real callback path

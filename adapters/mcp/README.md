@@ -94,5 +94,5 @@ printf '%s\n' \
   | python adapters/mcp/kratos_mcp.py
 ```
 
-Expect a `serverInfo` object and eleven tool definitions. `scripts/verify.ps1` runs the initialize half
+Expect a `serverInfo` object and twelve tool definitions. `scripts/verify.ps1` runs the initialize half
 of this as a PASS/FAIL check.

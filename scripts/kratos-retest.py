@@ -94,9 +94,14 @@ def parse_request(text):
 def build_curl(eng, method, path, headers, body, scheme):
     """The curl line for a replayed request, or SystemExit when the evidence is incomplete."""
     host = next((h.split(":", 1)[1].strip() for h in headers if h.lower().startswith("host:")), "")
-    if not host:
-        raise SystemExit("request.txt has no Host header - cannot reconstruct the URL")
-    url = f"{scheme}://{host}{path}"
+    # Proxy-style evidence carries an absolute-form target (`GET https://host/path`); using it
+    # verbatim avoids producing `https://hosthttps://host/path`.
+    if path.lower().startswith(("http://", "https://")):
+        url = path
+    else:
+        if not host:
+            raise SystemExit("request.txt has no Host header - cannot reconstruct the URL")
+        url = f"{scheme}://{host}{path}"
     parts = ["curl", "-sS", "-i", "-X", method, "--max-time", "30"]
     for header in headers:
         if header.lower().startswith("content-length:"):
@@ -116,12 +121,19 @@ def display_command(curl):
     return f"scripts/kx.sh {shlex.quote(curl)}"
 
 
-def kx_invocation(curl):
+def kx_invocation(curl, slug=None):
     """argv that runs the curl line through the wrapper (never straight to the target)."""
     if os.name == "nt":
         return ["powershell", "-NoProfile", "-ExecutionPolicy", "Bypass",
                 "-File", str(ROOT / "scripts" / "kx.ps1"), curl]
     return ["bash", str(ROOT / "scripts" / "kx.sh"), curl]
+
+
+def kx_env(slug):
+    """kx resolves the engagement itself; with more than one on disk it needs the slug."""
+    env = dict(os.environ)
+    env["KRATOS_ENGAGEMENT"] = slug
+    return env
 
 
 def cmd_list(eng):
@@ -157,7 +169,8 @@ def cmd_replay(eng, args):
         return 0
 
     print(f"replaying {entry.get('id')}: {method} {path}")
-    proc = subprocess.run(kx_invocation(curl), cwd=str(ROOT), capture_output=True, text=True)
+    proc = subprocess.run(kx_invocation(curl), cwd=str(ROOT), capture_output=True, text=True,
+                          env=kx_env(eng.name))
     if proc.returncode not in (0,):
         # kx refusals (scope/egress/budget) are not retest results
         print(f"kx exit={proc.returncode}")
@@ -184,7 +197,11 @@ def cmd_record(eng, args):
     if evidence and not (eng / evidence).exists():
         raise SystemExit(f"evidence path does not exist: {evidence}")
 
-    entry.setdefault("retests", []).append({
+    entry.setdefault("retests", [])
+    if not isinstance(entry.get("retests"), list):
+        # a hand-edited findings.json may carry `"retests": null`
+        entry["retests"] = []
+    entry["retests"].append({
         "ts": now(), "verdict": verdict, "evidence": evidence, "note": args.note or "",
     })
     new_status = VERDICTS[verdict]

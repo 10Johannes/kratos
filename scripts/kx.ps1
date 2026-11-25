@@ -269,7 +269,9 @@ if (-not $cmd) { throw 'usage: kx "<command to run inside kratos-tools>"' }
 # see model usage; it bounds how many target-touching commands an engagement may spend.
 $maxCommands = 0
 if ($config.budgets -and $config.budgets.max_commands) { $maxCommands = [int]$config.budgets.max_commands }
-if ($maxCommands -gt 0) {
+# A dry run executes nothing and spends nothing, so it is not refused at the ceiling.
+$isDryRun = $DryRun -or $env:KRATOS_DRY_RUN -eq '1'
+if ($maxCommands -gt 0 -and -not $isDryRun) {
     $execUsed = Count-ExecLedger -Slug $slug
     if ($execUsed -ge $maxCommands) {
         Write-Host "REFUSED: command budget exhausted for '$slug' ($execUsed/$maxCommands)."

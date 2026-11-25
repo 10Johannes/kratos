@@ -248,6 +248,8 @@ PARSERS = {
 
 def parse(text: str) -> Parsed:
     """Parse one log file, whatever format it turns out to be."""
+    # A BOM survives a copy through PowerShell/Notepad and would defeat the '<' sniff below.
+    text = text.lstrip("\ufeff")
     name = sniff(text)
     if not name:
         return Parsed()
