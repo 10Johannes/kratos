@@ -169,6 +169,11 @@ under **Tool detections (unreviewed)** — they are leads, never findings, until
 `findings.md`. Golden fixtures live in `scripts/fixtures/`; `python scripts/test-parsers.py` asserts
 them.
 
+CVSS scores are checked, not trusted: `scripts/kratos_cvss.py` computes the v3.1 base score from the
+vector, and the report prints **CVSS consistency** — either "every stated score matches" or the
+findings whose number contradicts their vector. Base score only (no temporal/environmental).
+`python scripts/test-cvss.py` holds a table of published vector→score anchors.
+
 ## 10. Safety model
 
 - Egress is tunnel-only with a fail-closed kill-switch; out-of-scope

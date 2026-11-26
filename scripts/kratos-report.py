@@ -20,6 +20,9 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parent.parent
 ENGAGEMENTS = ROOT / ".pentest" / "engagement"
 
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+import kratos_cvss as cvss  # noqa: E402  (path is set up first)
+
 
 def now():
     return datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
@@ -149,6 +152,16 @@ def build(slug, title=None):
     ordered = ([k for k in SEVERITY_ORDER if counts.get(k)]
                + sorted(k for k in counts if k not in SEVERITY_ORDER))
 
+    # Every stated CVSS score is checked against the score its vector actually produces.
+    cvss_checked = 0
+    cvss_problems = []
+    for f in state.get("findings", []):
+        computed, stated, problem = cvss.check(str(f.get("cvss") or ""))
+        if computed is not None or stated is not None:
+            cvss_checked += 1
+        if problem:
+            cvss_problems.append((f.get("id"), problem))
+
     if total == 0 and findings_section:
         # findings.json is written by `kratos-state.py build`; if the operator wrote findings.md
         # and ran only the report, counting from state would announce "no findings" above a list
@@ -210,6 +223,16 @@ def build(slug, title=None):
             note = f" — {last['note']}" if last.get("note") else ""
             lines.append(f"- `{f.get('id')}` **{last.get('verdict')}** ({last.get('ts')}) "
                          f"-> status `{f.get('status')}`{note}")
+        lines.append("")
+
+    if cvss_checked:
+        lines += ["## CVSS consistency", ""]
+        if cvss_problems:
+            lines += ["Stated scores that do not follow from their vector (base score, v3.1):", ""]
+            lines += [f"- `{fid}`: {problem}" for fid, problem in cvss_problems]
+        else:
+            lines.append(f"{cvss_checked} vector(s) checked: every stated score matches its "
+                         f"computed base score.")
         lines.append("")
 
     if tool_hits:

@@ -753,6 +753,32 @@ try {
         finally { Remove-Item $hyg -Recurse -Force -ErrorAction SilentlyContinue }
     } else { Skip "graph hygiene (python or state script missing)" }
 
+    # 21. CVSS: the formula must match published scores, and a contradictory score must be flagged
+    $cvssTest = Join-Path $Root "scripts\test-cvss.py"
+    if ($python -and (Test-Path $cvssTest) -and (Test-Path $reportScript)) {
+        & $python $cvssTest *> $null
+        $ctest = $LASTEXITCODE
+        $cv = Join-Path $Root ".pentest\engagement\t-cvss-check"
+        Remove-Item $cv -Recurse -Force -ErrorAction SilentlyContinue
+        New-Item -ItemType Directory -Force -Path $cv | Out-Null
+        Set-Content (Join-Path $cv "scope.txt") -Value "host:example.com"
+        $bad = '{"engagement":"t-cvss-check","findings":[{"id":"F-01","title":"bad","severity":"Critical","cvss":"CVSS:3.1/AV:N/AC:L/PR:N/UI:R/S:U/C:N/I:L/A:N 9.8","status":"open"}]}'
+        try {
+            [System.IO.File]::WriteAllText((Join-Path $cv "findings.json"), $bad,
+                (New-Object System.Text.UTF8Encoding($false)))
+            & $python $reportScript --engagement "t-cvss-check" *> $null
+            $rf = Get-ChildItem (Join-Path $cv "report") -Filter *.md -ErrorAction SilentlyContinue |
+                  Sort-Object LastWriteTime -Descending | Select-Object -First 1
+            $txt = if ($rf) { [System.IO.File]::ReadAllText($rf.FullName) } else { "" }
+            $flagged = $txt -match "stated 9\.8 but the vector scores 4\.3"
+            if ($ctest -eq 0 -and $flagged) {
+                Pass "CVSS (published-score table; report flags a contradictory score)"
+            }
+            else { Fail "CVSS: formula tests=$ctest flagged=$flagged" }
+        }
+        finally { Remove-Item $cv -Recurse -Force -ErrorAction SilentlyContinue }
+    } else { Skip "CVSS (python or scripts missing)" }
+
     # ------------------------------------------------------------ gateway scope pair
     if ($dockerOk -and (Test-Container "kratos-vpn-gateway")) {
         [void](Invoke-Docker @("exec", "kratos-vpn-gateway", "/usr/local/bin/scope-sync.sh", "/config/engagement/$slug/scope.txt") 30)

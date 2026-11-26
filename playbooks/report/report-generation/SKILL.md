@@ -91,7 +91,8 @@ vectors, and confirm every evidence path resolves.
 - [ ] Every PoC shows a marker, not client data
 - [ ] No credentials, tokens, or PII in the report or its evidence
 - [ ] Scope/exclusions match `scope.txt`
-- [ ] CVSS vectors compute to the stated scores
+- [ ] CVSS vectors compute to the stated scores — automated: the report prints a **CVSS consistency**
+      section and `scripts/test-cvss.py` holds the published-score table
 - [ ] Remediation is actionable by the client's team (no "fix the bug")
 - [ ] Coverage gaps stated honestly
 - [ ] Report stored under `.pentest/` only (gitignored) — never in the repo
