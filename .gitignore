@@ -17,7 +17,11 @@ docker/wordlists/*
 !docker/wordlists/README.md
 
 # ── Egress / VPN credentials ──────────────────────────────
-# WireGuard configs contain private keys.
+# WireGuard configs contain private keys. Ignore the whole secrets directory so
+# that backups, rotated copies and renamed files (.bak-, .fallback-, .orig, .tmp)
+# cannot be staged; only the placeholder example is tracked.
+docker/secrets/*
+!docker/secrets/wg0.conf.example
 *.conf
 !*.example.conf
 keys/

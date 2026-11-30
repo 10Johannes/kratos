@@ -1,10 +1,10 @@
 # Kratos Coverage Matrix
 
-Generated from **65 playbooks**. Regenerate with `scripts/coverage-report.ps1`.
+Generated from **66 playbooks**. Regenerate with `scripts/coverage-report.ps1`.
 
 | Domain | Playbooks | ATT&CK techniques | WSTG tests |
 |---|---|---|---|
-| _meta | 2 | 0 | 0 |
+| _meta | 3 | 0 | 0 |
 | ad | 8 | 14 | 0 |
 | c2-evasion | 6 | 9 | 0 |
 | cloud | 4 | 4 | 0 |
@@ -15,7 +15,7 @@ Generated from **65 playbooks**. Regenerate with `scripts/coverage-report.ps1`.
 | recon | 5 | 4 | 0 |
 | report | 1 | 0 | 0 |
 | web | 28 | 5 | 24 |
-| **total** | **65** | **48** | **24** |
+| **total** | **66** | **48** | **24** |
 
 ## ATT&CK technique index
 
@@ -98,7 +98,7 @@ Generated from **65 playbooks**. Regenerate with `scripts/coverage-report.ps1`.
 ## Risk distribution
 
 - high: 47
-- low: 8
+- low: 9
 - medium: 10
 
 _ATT&CK and WSTG identifiers are used as taxonomy labels; no third-party text is reproduced._

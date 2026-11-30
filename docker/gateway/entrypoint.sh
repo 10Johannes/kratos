@@ -69,10 +69,26 @@ if ! wg-quick up "$RUN_CONF" 2>/tmp/wg.err; then
 fi
 
 log "tunnel up"
-for f in /config/engagement/*/scope.txt; do
-  [[ -f "$f" ]] && /usr/local/bin/scope-sync.sh "$f" || true
-done
-# no scope file yet: still build the service allowlist so OSINT + egress checks work
-[[ -f /config/engagement/*/scope.txt ]] || /usr/local/bin/scope-sync.sh /config/scope.txt || true
+# Sync every engagement's scope into one union allowlist. The glob test must not be
+# written as [[ -f dir/*/file ]]: with two or more engagements that test fails, the
+# fallback below flushes the sets the loop just filled, and egress goes dark while
+# kx still reports a healthy tunnel. Only the first sync flushes; the rest add to it.
+shopt -s nullglob
+scope_files=(/config/engagement/*/scope.txt)
+shopt -u nullglob
+if (( ${#scope_files[@]} == 0 )); then
+  # no engagement scope yet: build the service allowlist so OSINT + egress checks work
+  /usr/local/bin/scope-sync.sh /config/scope.txt || true
+else
+  first=1
+  for f in "${scope_files[@]}"; do
+    if (( first )); then
+      /usr/local/bin/scope-sync.sh "$f" || true
+      first=0
+    else
+      SCOPE_FLUSH=0 /usr/local/bin/scope-sync.sh "$f" || true
+    fi
+  done
+fi
 log "ready --- egress is tunnel-only, deny-by-default, scope allowlist enforced"
 exec sleep infinity
