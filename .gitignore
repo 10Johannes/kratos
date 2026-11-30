@@ -6,6 +6,12 @@
 # User-level settings; the tracked template is pentest.example.json
 pentest.json
 
+# ── Generated harness adapters ────────────────────────────
+# Skills synced into this workspace plus the generated MCP config. Both are
+# rebuilt by scripts/sync-playbooks.sh|ps1; never commit either.
+.agents/skills/
+.agents/mcp.json
+
 # ── Wordlists (fetched, host-mounted) ─────────────────────
 docker/wordlists/*
 !docker/wordlists/README.md

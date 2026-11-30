@@ -46,6 +46,9 @@ Flags: `-SkipBuild`, `-NoInstall`, `-RequireEgress`, `-Profile core|full`.
     "max_commands": 0,                // kx refuses (exit 6) past this many ledgered execs
     "max_mcp_calls": 0                // MCP server refuses past this many tool calls per session
   },
+  "destructive": {
+    "irreversible_requires_auth_ref": true   // exit 7 for wipe/drop/reformat without KRATOS_AUTH_REF
+  },
   "egress": {
     "enforce": true,
     "profile": "wireguard",           // wireguard | protonvpn | proxychains | direct
@@ -90,7 +93,9 @@ All target-touching commands go through the wrapper:
 It: validates targets against `scope.txt` (strict mode), applies the SOCKS
 adaptation when the egress profile is proxychains, applies the aggression guard,
 checks tunnel health (exit 3 when unhealthy), enforces the command budget (exit 6
-when spent), syncs the gateway allowlist, and runs the command inside `kratos-tools`.
+when spent), enforces the destructive preconditions (exit 4 without a blast radius,
+exit 7 for an irreversible action without a disposition authority), syncs the
+gateway allowlist, and runs the command inside `kratos-tools`.
 
 Diagnostics: `-DryRun` (or `KRATOS_DRY_RUN=1`) shows the final command without
 executing. `KRATOS_EGRESS_OFFLINE=1` is a lab-only override.
@@ -118,6 +123,38 @@ proof policy, continuation conditions, and references.
 Markdown: executive summary, findings with CVSS + PoC evidence, evidence index,
 coverage gaps. Reports stay inside `.pentest/` (gitignored).
 
+**Exploit chains.** A chain is filed as `C-<nn>` in `findings.md` and scored once, at its final
+impact. The report places **Attack chains** above the finding list: the chain entry, then a
+constituents table linking each member to its own severity and status. Members are not counted again
+in the executive totals, so one compromise does not read as four findings.
+
+```markdown
+## C-01 Token theft via XSS plus wildcard CORS — Critical
+
+- Chain: F-04 -> F-02 -> F-07        (execution order; `->`, `>>` and `→` are equivalent)
+- Rung: E2
+- Class: exploit-chain · CVSS: CVSS:3.1/... — 9.3 · Tags: WSTG-CLNT-01
+- Target: https://target/login   Evidence: evidence/chain-C-01/
+- Links:
+  1. F-04 — stored XSS rendered; playbook `vuln-xss`
+  2. F-02 — cross-origin read of the token endpoint; playbook `vuln-cors-csrf`
+- Remediation: fix the sink first; the CORS allowlist is defence in depth
+```
+
+Rules the build enforces:
+
+| Rule | Behaviour |
+|---|---|
+| `Chain:` needs two or more ids | a one-link chain is rejected with a message; a finding with a `Chain:` line |
+| `Rung:` is `E0`, `E1`, `E2`, `E3` or `E0-negative` | a chain without one is reported as *promotion unstated* |
+| severity from the heading | editing a `C-` heading and rebuilding is enough; `F-` entries keep operator edits in `findings.json` |
+| a withdrawn member | prints `chain C-01 references missing F-07`, sets `broken: true`, and the report says so |
+| `E0` / `E0-negative` | excluded from the totals and rendered under **Untested and negative probes**, never as findings |
+
+The ladder and the Critical gate are in `playbooks/_meta/engagement-conventions/SKILL.md`; the
+templates and the per-family artifact that proves each rung are in
+`playbooks/_meta/exploit-chains/SKILL.md`.
+
 ## 9. Verification & maintenance
 
 ```powershell
@@ -144,7 +181,9 @@ python scripts/kratos-report.py            # assemble the deliverable
 python scripts/c2-session.py open|close|list   # C2 session records (`kx` enforces teardown)
 python scripts/kratos-retest.py list       # findings with their latest verdict
 python scripts/kratos-retest.py replay --finding F-01 [--dry-run]   # re-issue the saved request
+python scripts/kratos-retest.py replay --finding C-01 [--dry-run]   # walk a chain's members in order
 python scripts/kratos-retest.py record --finding F-01 --verdict reproduced|fixed|inconclusive
+python scripts/kratos-retest.py record --finding C-01 --verdict fixed --broken-at F-07
 ```
 
 A finding is closed only by a retest. `replay` rebuilds the request from the finding's
@@ -152,6 +191,12 @@ A finding is closed only by a retest. `replay` rebuilds the request from the fin
 the response lands next to the evidence as `retest-<stamp>.txt`. `record` appends to `retests.md`
 and moves `status` in `findings.json` (`reproduced` → open, `fixed` → fixed, `inconclusive` → no
 change). The report prints the latest verdict per finding under **Retest status**.
+
+A chain has no request of its own — each link keeps its evidence with its member finding. `replay
+--finding C-01` therefore walks `members` in execution order, replays each member's own
+`request.txt`, and stops at the first link that is missing, unreadable, refused by `kx`, or returns a
+different status than its evidence recorded, writing `broken_at` into `findings.json`. It does not
+change severity: demote by editing the `C-` heading, then rebuild.
 
 The same is reachable through the CLI: `.\kratos.ps1 state | coverage | accounting | resume | report`.
 Each takes an optional engagement slug (`.\kratos.ps1 report e-sim-cloud`); with `KRATOS_ENGAGEMENT`

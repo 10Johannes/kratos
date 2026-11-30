@@ -58,6 +58,10 @@ fi
 
 if [[ "$HARNESS" == "all" || "$HARNESS" == "freebuff" ]]; then
   AGENTS="$TARGET/AGENTS.md"
+  # The managed block is read by every harness, so it needs both shell dialects with a
+  # path that actually resolves in each one.
+  WROOT="$ROOT"
+  command -v cygpath >/dev/null 2>&1 && WROOT="$(cygpath -w "$ROOT")"
   BLOCK=$(cat <<EOF
 <!-- kratos:begin -->
 # Kratos engagement instructions
@@ -66,7 +70,7 @@ Toolkit: $ROOT - playbook library synced to .agents/skills/.
 
 1. Read $ROOT/playbooks/_meta/engagement-start/SKILL.md and engagement-conventions/SKILL.md first.
 2. Follow $ROOT/playbooks/<domain>/<name>/SKILL.md phases in order.
-3. Run every target-touching command through $ROOT/scripts/kx.sh "<command>". Never run tools on the host.
+3. Run every target-touching command through the kx wrapper: "$ROOT/scripts/kx.sh" "<command>" (bash/Git Bash); "$WROOT\scripts\kx.ps1" "<command>" (PowerShell); powershell.exe -NoProfile -File "$WROOT\scripts\kx.ps1" "<command>" (Git Bash on Windows). It enforces scope + egress and runs the command inside kratos-tools. Never run tools on the host.
 4. Only targets in the engagement scope; default to proof-first markers and continue as the finding and scope require; record blast radius and rollback before destructive actions. DoS/availability attacks are excluded by design.
 5. Artifacts under .pentest/engagement/<slug>/; evidence in evidence/.
 6. Check egress before active phases: $ROOT/scripts/egress-check.sh. If unhealthy, stop.
@@ -87,6 +91,29 @@ EOF
   else
     printf "%s\n" "$BLOCK" > "$AGENTS"
     echo "PASS  AGENTS.md created"
+  fi
+fi
+
+# ---- Freebuff MCP config (generated; gitignored) -----------------------------
+# Freebuff's CLI reads .agents/mcp.json (Desktop uses Settings -> MCP / Connectors instead).
+# The file holds an absolute path, so it is generated per workspace and never committed.
+if [[ "$HARNESS" == "all" || "$HARNESS" == "freebuff" ]]; then
+  MCP_FILE="$TARGET/.agents/mcp.json"
+  MCP_PATH="$ROOT/adapters/mcp/kratos_mcp.py"
+  command -v cygpath >/dev/null 2>&1 && MCP_PATH="$(cygpath -m "$MCP_PATH")"
+  MCP_SLUG="${KRATOS_ENGAGEMENT:-}"
+  if [[ -z "$MCP_SLUG" ]]; then
+    ENG_DIRS=("$ROOT"/.pentest/engagement/*/)
+    [[ ${#ENG_DIRS[@]} -eq 1 && -d "${ENG_DIRS[0]}" ]] && MCP_SLUG="$(basename "${ENG_DIRS[0]}")"
+  fi
+  if [[ -n "$MCP_SLUG" ]]; then
+    printf '{\n  "mcpServers": {\n    "kratos": {\n      "command": "python",\n      "args": ["%s"],\n      "env": { "KRATOS_ENGAGEMENT": "%s" }\n    }\n  }\n}\n' \
+      "$MCP_PATH" "$MCP_SLUG" > "$MCP_FILE"
+    echo "PASS  MCP config -> $MCP_FILE (engagement: $MCP_SLUG)"
+  else
+    printf '{\n  "mcpServers": {\n    "kratos": {\n      "command": "python",\n      "args": ["%s"]\n    }\n  }\n}\n' \
+      "$MCP_PATH" > "$MCP_FILE"
+    echo "WARN  MCP config -> $MCP_FILE (set KRATOS_ENGAGEMENT: several or no engagements found)"
   fi
 fi
 

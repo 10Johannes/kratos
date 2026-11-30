@@ -3,10 +3,14 @@
 set -uo pipefail
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 cd "$ROOT"
-if command -v python3 >/dev/null 2>&1; then
-  python3 scripts/coverage-report.py
-elif command -v python >/dev/null 2>&1; then
-  python scripts/coverage-report.py
+# Probe for a working interpreter: on Git Bash `python3` can be the Microsoft Store stub, which
+# is on PATH but exits non-zero instead of running anything.
+PY=""
+for c in python3 python py; do
+  if command -v "$c" >/dev/null 2>&1 && "$c" -c "" >/dev/null 2>&1; then PY="$c"; break; fi
+done
+if [[ -n "$PY" ]]; then
+  "$PY" scripts/coverage-report.py
 else
   echo "FAIL  python not found"
   exit 1

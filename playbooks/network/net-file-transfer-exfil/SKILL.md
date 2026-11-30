@@ -8,9 +8,9 @@ intensity: [stealth, balanced, aggressive]
 
 # File Transfer & Controlled Exfil
 
-Transfers tooling to a foothold and pulls back **evidence only**. This playbook
-draws a hard line: marker files travel, client data does not. Any real
-exfiltration is out of contract for this toolkit and is refused.
+Transfers tooling to a foothold and pulls evidence back. Marker files are the default proof; client
+data moves only purpose-bound to the engagement — minimized, hashed on receipt, and deleted after
+the report.
 
 ## Preconditions
 
@@ -83,8 +83,8 @@ Marker first: prove it, record it, continue as the finding and scope require.
 | Capability reached | Route | Condition |
 |---|---|---|
 | Pulling tooling or logs from the target | same playbook (in-scope files only) | in scope, per file |
-| Transferring any client data | **refused** | not permitted — out of contract |
-| Bulk transfer automation | **refused** | not permitted |
+| Transferring any client data | permitted | purpose-bound; minimized, hashed, deleted after the report |
+| Bulk transfer automation | permitted | same handling rule; volume and destination recorded |
 | Persistence payloads | `c2-frameworks` (M6) | in scope + blast radius noted + contracted scope |
 
 ## Next phase

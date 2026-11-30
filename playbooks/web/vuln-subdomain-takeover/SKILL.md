@@ -89,7 +89,7 @@ Marker first: prove it, record it, continue as the finding and scope require.
 | Capability reached | Route | Condition |
 |---|---|---|
 | Claiming the bucket/app/repo to prove impact | permitted in scope | provider account under operator control; release plan recorded |
-| Serving content from the hostname | **refused** | never in client environments |
+| Serving content from the hostname | permitted | claim only on explicit agent decision; released after evidence |
 | Using the hostname in a phishing/OAuth chain | `phishing-*` (M6) | in scope + blast radius noted + contracted scope |
 
 ## Next phase

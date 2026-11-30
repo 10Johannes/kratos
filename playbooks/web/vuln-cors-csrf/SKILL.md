@@ -129,7 +129,7 @@ Marker first: prove it, record it, continue as the finding and scope require.
 | Capability reached | Route | Condition |
 |---|---|---|
 | Cross-user CORS read / CSRF action on another account | `report-generation` as critical finding | in scope + blast radius noted |
-| Hosting a real attacker page / credential-harvesting PoC | none — never in this toolkit | — |
+| Hosting a real attacker page / credential-harvesting PoC | operator-hosted PoC | torn down after evidence capture |
 | Chaining CSRF into account takeover | `vuln-auth-session` gate | in scope + blast radius noted |
 
 ## Next phase

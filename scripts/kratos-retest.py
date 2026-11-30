@@ -146,14 +146,109 @@ def cmd_list(eng):
     for entry in rows:
         retests = entry.get("retests") or []
         last = retests[-1].get("verdict") if retests else "-"
+        kind = " [chain]" if str(entry.get("kind") or "") == "chain" else ""
+        broken = f" (broken at {entry.get('broken_at')})" if entry.get("broken_at") else ""
         print(f"{str(entry.get('id')):6} {str(entry.get('status') or '-'):8} "
-              f"{str(entry.get('severity') or '-'):13} {str(last):14} {entry.get('title')}")
+              f"{str(entry.get('severity') or '-'):13} {str(last):14} "
+              f"{entry.get('title')}{kind}{broken}")
+    return 0
+
+
+HTTP_STATUS = re.compile(r"^HTTP/[\d.]+\s+(\d{3})", re.M)
+
+
+def status_in(text):
+    """The first status code in an HTTP transcript, or None when there is none."""
+    m = HTTP_STATUS.search(text or "")
+    return m.group(1) if m else None
+
+
+def recorded_status(eng, evidence):
+    """The status the evidence package recorded, when a response.txt is present."""
+    for name in ("response.txt", "response-body.txt"):
+        path = eng / evidence / name
+        if path.is_file():
+            return status_in(path.read_text(encoding="utf-8", errors="replace"))
+    return None
+
+
+def replay_chain(eng, path, data, entry, args):
+    """Replay a chain's links in order and stop at the first one that no longer reproduces.
+
+    A chain has no request of its own: each link keeps its evidence with its member finding. A link
+    is judged broken when its member is gone, its saved request is missing, `kx` refuses to issue it,
+    or the replayed status differs from the one the evidence recorded. That last check is mechanical,
+    not a verdict -- only `record` decides reproduction.
+    """
+    cid = entry.get("id")
+    members = [str(m) for m in (entry.get("members") or [])]
+    if not members:
+        raise SystemExit(f"{cid} has no members recorded - run `kratos-state.py build` first")
+    print(f"replaying {cid}: {len(members)} link(s)")
+
+    broken_at = None
+    for i, mid in enumerate(members, 1):
+        member = next((e for e in data.get("findings", []) if str(e.get("id")) == mid), None)
+        if member is None:
+            print(f"  link {i}/{len(members)} {mid}: not in findings.json - chain is broken here")
+            broken_at = mid
+            break
+        evidence = member.get("evidence") or ""
+        req_path = (eng / evidence / "request.txt").resolve() if evidence else None
+        if req_path is None or not req_path.is_file():
+            print(f"  link {i}/{len(members)} {mid}: no saved request.txt - cannot replay")
+            broken_at = mid
+            break
+
+        method, path_, headers, body = parse_request(
+            req_path.read_text(encoding="utf-8-sig", errors="replace"))
+        curl = build_curl(eng, method, path_, headers, body, args.scheme)
+        if args.dry_run:
+            print(f"  link {i}/{len(members)} {mid}: {display_command(curl)}")
+            continue
+
+        print(f"  link {i}/{len(members)} {mid}: {method} {path_}")
+        proc = subprocess.run(kx_invocation(curl), cwd=str(ROOT), capture_output=True, text=True,
+                              env=kx_env(eng.name))
+        if proc.returncode != 0:
+            print(f"    kx exit={proc.returncode} (refusal, not a retest result)")
+            print("   " + (proc.stdout or proc.stderr or "").strip()[:400])
+            broken_at = mid
+            break
+
+        out = (proc.stdout or "") + (proc.stderr or "")
+        dest = req_path.parent / f"retest-{stamp()}-{i}.txt"
+        dest.write_text(out, encoding="utf-8", newline="\n")
+        before = recorded_status(eng, evidence)
+        after = status_in(out)
+        print(f"    status {before or '?'} -> {after or '?'}   saved {dest.relative_to(eng)}")
+        if before and after and before != after:
+            print(f"    behaviour changed at {mid}: the recorded status no longer reproduces")
+            broken_at = mid
+            break
+
+    if args.dry_run:
+        print("dry run: nothing was sent")
+        return 0
+
+    entry["broken_at"] = broken_at
+    path.write_text(json.dumps(data, indent=2) + "\n", encoding="utf-8")
+    if broken_at:
+        print(f"chain {cid} broken at {broken_at}; recorded in findings.json")
+        print(f"re-score the entry, then record a verdict with: record --finding {cid} "
+              f"--verdict fixed --broken-at {broken_at}")
+        return 0
+    print(f"all {len(members)} link(s) replayed with the recorded behaviour; severity is unchanged "
+          f"until `record`")
     return 0
 
 
 def cmd_replay(eng, args):
-    _, data = load_findings(eng)
+    path, data = load_findings(eng)
     entry = find_entry(data, args.finding)
+    if str(entry.get("kind") or "") == "chain" or entry.get("members"):
+        return replay_chain(eng, path, data, entry, args)
+
     evidence = entry.get("evidence") or ""
     if not evidence:
         raise SystemExit(f"{entry.get('id')} has no evidence package recorded - cannot replay")
@@ -161,7 +256,7 @@ def cmd_replay(eng, args):
     if not req_path.is_file():
         raise SystemExit(f"missing {req_path.relative_to(eng)} - replay needs a saved request")
 
-    method, path, headers, body = parse_request(req_path.read_text(encoding="utf-8", errors="replace"))
+    method, path, headers, body = parse_request(req_path.read_text(encoding="utf-8-sig", errors="replace"))
     curl = build_curl(eng, method, path, headers, body, args.scheme)
 
     if args.dry_run:
@@ -195,12 +290,28 @@ def cmd_record(eng, args):
         raise SystemExit("verdict must be reproduced|fixed|inconclusive")
     evidence = args.evidence or entry.get("evidence") or ""
     if evidence and not (eng / evidence).exists():
-        raise SystemExit(f"evidence path does not exist: {evidence}")
+        if entry.get("members"):
+            # a chain's impact artifact lives under evidence/chain-<id>/ once it is assembled; a
+            # retest verdict is not blocked by its absence, but the gap is stated.
+            print(f"note: {evidence} does not exist yet - the chain has no narrative package")
+        else:
+            raise SystemExit(f"evidence path does not exist: {evidence}")
 
     entry.setdefault("retests", [])
     if not isinstance(entry.get("retests"), list):
         # a hand-edited findings.json may carry `"retests": null`
         entry["retests"] = []
+
+    if args.broken_at:
+        members = [str(m) for m in (entry.get("members") or [])]
+        if args.broken_at not in members:
+            raise SystemExit(f"{args.broken_at} is not a member of {entry.get('id')} "
+                             f"(members: {', '.join(members) or 'none'})")
+        entry["broken_at"] = args.broken_at
+    elif verdict == "reproduced":
+        # every link reproduced again: the chain is whole, and a stale break would contradict that
+        entry.pop("broken_at", None)
+
     entry["retests"].append({
         "ts": now(), "verdict": verdict, "evidence": evidence, "note": args.note or "",
     })
@@ -211,6 +322,7 @@ def cmd_record(eng, args):
     path.write_text(json.dumps(data, indent=2) + "\n", encoding="utf-8")
     log = eng / "retests.md"
     line = (f"- {now()} `{entry.get('id')}` **{verdict}** -> status `{entry.get('status')}`"
+            f"{' — broken at ' + args.broken_at if args.broken_at else ''}"
             f"{' — ' + args.note if args.note else ''}"
             f"{' (' + evidence + ')' if evidence else ''}\n")
     if not log.is_file():
@@ -229,6 +341,8 @@ def main():
     ap.add_argument("--verdict", default=None)
     ap.add_argument("--evidence", default=None)
     ap.add_argument("--note", default=None)
+    ap.add_argument("--broken-at", default=None,
+                    help="chain retest: the member id that no longer reproduces")
     ap.add_argument("--scheme", default="https")
     ap.add_argument("--dry-run", action="store_true")
     args = ap.parse_args()

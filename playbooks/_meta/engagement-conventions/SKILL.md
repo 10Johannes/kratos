@@ -33,6 +33,10 @@ executing any phase. When a playbook and these conventions conflict, these win.
 The engagement directory is volume-mounted into the container at `/workspace`,
 so tool output saved inside the container lands on the host automatically.
 
+`.pentest/` is gitignored, and the harnesses honour ignore files when searching: engagement
+artifacts are reachable by an explicit read or from the shell, not by project-wide search. Do not
+"fix" that by committing engagement state.
+
 ### Phase rules — proof-first policy
 
 **Prove cheaply, then continue.** Every exploitation playbook proves its finding with a benign
@@ -113,6 +117,120 @@ still apply), saving `retest-<stamp>.txt` beside the evidence. `record` then wri
 Rewrite the finding's `findings.md` entry only when the impact changes; otherwise the verdict lives
 in `findings.json` and `retests.md`, and the report prints it under **Retest status**.
 
+### Phase rules — chains and escalation
+
+A chain is a finding of a different shape: two or more proven primitives where each one removes a
+barrier the next needs. It is filed as `C-<nn>` and scored **once, at its final impact**.
+Discovery and the template library live in `playbooks/_meta/exploit-chains/SKILL.md`; this section is
+the rule the report and the retest path enforce.
+
+**Not a chain** — record as two findings: same asset with no dependency (missing CSP + missing HSTS);
+A plus an assumption ("if an XSS existed, then…"); A plus a control the client already has (CORS `*`
+with no credentials cannot be read).
+
+#### The ladder
+
+| Rung | Name | Definition | Evidence required | Ceiling |
+|---|---|---|---|---|
+| **E0** | Observation | behaviour noted, no exploitation attempted | request/response | Informational |
+| **E1** | Validated primitive | one primitive reproducible on demand | per-request evidence + stated CVSS | Low–High |
+| **E2** | Chained impact | every link demonstrated end to end | per-link evidence + chain narrative + timestamps | High; Critical only with an E3 artifact |
+| **E3** | Business-critical | impact in client terms: accounts, money, regulated data, code execution | E2 plus an impact artifact (marker row read across tenants, command output, adjusted balance) | Critical |
+
+- **E0 → E1:** reproduce twice and capture both, or once with a deterministic tool artifact.
+- **E1 → E2:** every edge demonstrated. A link that was inferred stays E1 and the chain is **not**
+  filed.
+- **E2 → E3:** the artifact exists. No artifact means the chain stays High and the report says why.
+- **Demotion:** a retest that breaks a link drops the chain to its highest intact rung and names the
+  link that failed.
+
+`E0-negative` is a rung: a probe that established **absence**. Record it with the probe and the
+observed control, because a dead end nobody wrote down gets re-walked by the next tester. `E0` and
+`E0-negative` entries are excluded from the findings list and the severity totals, and the report
+renders them under **Untested and negative probes**.
+
+#### Critical gate
+
+A chain may be Critical only when its final link is one of:
+
+- remote code execution or command execution on a client host;
+- administrative takeover, or auth bypass into *any* account;
+- mass read of personal, payment or regulated data beyond the test accounts;
+- payment, credit or balance manipulation with a demonstrated value change.
+
+Otherwise the ceiling is **High**, however many primitives are chained. The artifact table in
+`exploit-chains` states, per family, what proves each rung — a family whose artifact was not captured
+has not reached the rung, whatever the tester saw on screen.
+
+#### Scoring
+
+Score the impact at the final link. Never add member scores: a 4.3 and a 0.0 do not make a 4.3 chain,
+and a Low plus an Info is a chain *candidate*, not a Medium. Member severity and chain severity are
+independent in both directions — an Informational link (a wildcard CORS header) can sit inside a
+Critical chain, and member entries keep their own scores. Use `S:C` when the chain crosses a security
+boundary (a token read from a second origin does).
+
+#### Downgrade triggers — state the reason in the entry
+
+| Trigger | Effect |
+|---|---|
+| chain needs credentials the client supplied, not obtained | cap at High; note "pre-authenticated" |
+| chain needs a speculative user action (`UI:R`) the user would not normally perform | cap at High |
+| chain needs a user action inherent to the product (admin views submitted content) | not a barrier; the Critical gate applies unchanged |
+| a link is inferred rather than executed | stays E1; the chain is not filed |
+| chain works only against a non-production replica | cap at Medium; separate prod finding if untested |
+| origin/edge host outside `scope.txt` | not testable; record as a hypothesis and request scope |
+
+#### Filing a chain
+
+Chain entries go after the `F-` entries and before the observations section:
+
+```markdown
+## C-01 <what it achieves, in client terms> — Critical
+
+- Chain: F-04 → F-02 → F-07   (execution order; `->` and `>>` are equivalent)
+- Rung: E2
+- Class: exploit-chain · CVSS: <vector> — <score> · Tags: <ATT&CK/WSTG>
+- Target: <url>   Evidence: evidence/chain-C-01/
+- Links:
+  1. F-04 — what it proves, and the playbook that produced it
+  2. F-02 — …
+- Remediation: fix the sink first; the later links are defence in depth
+```
+
+Rules the tooling depends on:
+
+- **`Chain:` needs at least two ids in execution order.** A one-link chain is a finding; the build
+  rejects it with a message rather than filing it.
+- **`Rung:` is one of `E0`, `E1`, `E2`, `E3`, `E0-negative`.** A chain with no `Rung:` line is
+  reported as *promotion unstated* — visible, not silently assumed.
+- **Severity vocabulary is exactly** `Critical`, `High`, `Medium`, `Low`, `Informational`. A synonym
+  lands in an unranked bucket and breaks the executive ordering.
+- **Heading severity is the write path for a chain.** Editing `## C-01 … — High` to `— Critical` and
+  rebuilding is enough; `F-` entries keep operator edits in `findings.json` instead
+  (`kratos-state.py` refreshes `severity`/`title` for chains only).
+- **One chain per final impact.** Two entry points into the same ATO are one entry with an
+  `Alt entry:` line, not two findings.
+- **A withdrawn member breaks the chain loudly.** The build prints
+  `chain C-01 references missing F-07`, keeps the entry with `broken: true`, and the report says so.
+
+#### Evidence for a chain
+
+Each link's evidence stays with its member finding (`evidence/<member-slug>/`) — one copy, or the
+two drift. `evidence/chain-<id>/` holds only the chain's own material: the ordered narrative, the
+request/response transcript in link order, and the impact artifact that justifies E3. No copies of
+member evidence.
+
+`kratos-retest.py replay --finding C-01` replays each member's own saved request in order and stops
+at the first link that no longer behaves as recorded, writing `broken_at` into `findings.json`. It
+does not change severity: re-scoring is an operator edit to the heading.
+
+#### Report presentation
+
+Chains appear in their own section, above the finding list. The executive summary counts the chain as
+the top-line risk and excludes its members from the totals, so one compromise is not reported as
+four findings. A chain entry that would double-count is a report defect.
+
 ### Phase rules — execution host
 
 1. **All target-touching tools run inside the container.** Host level is only
@@ -128,8 +246,9 @@ in `findings.json` and `retests.md`, and the report prints it under **Retest sta
 
 ### Phase rules — continuation conditions
 
-Reaching a new capability continues when its condition holds. There is no approval step; the
-engagement record is the authority.
+Reaching a new capability continues when its condition holds. Reversible continuation has no
+approval step — the engagement record is the authority. Irreversible, service-impacting, or
+materially-retargeted continuation passes the confirmation ladder in `AGENTS.md` first.
 
 | Reachable capability | Route to | Condition |
 |---|---|---|
@@ -137,10 +256,29 @@ engagement record is the authority.
 | Webshell / persistent file on target | `vuln-file-upload` path | in scope; execution path and cleanup recorded |
 | Credential dumping / spraying at scale | `ad-*` / `cred-bruteforce` | in scope; lockout policy checked first |
 | C2 / implants / evasion | `c2-evasion/*` | in scope; C2 host and callbacks in scope or operator-owned |
-| Destructive or data-modifying actions | the owning playbook | in scope; blast radius and rollback recorded |
-| DoS / availability attacks | **excluded by design** | — not in the toolbox |
+| Destructive or data-modifying actions (reversible) | the owning playbook | in scope; blast radius and rollback recorded |
+| Irreversible actions (wipe, drop, reformat, teardown, decommission) | the owning playbook | in scope; blast radius plus `KRATOS_AUTH_REF` disposition authority |
+| Unbounded DoS against client production | **excluded by design** | — not in the toolbox |
+| Bounded fault injection / capacity / failover / restore testing | the owning playbook | engagement authorizes it; window agreed; stop conditions and rollback recorded |
+| Action in a `## Refusals` category (`AGENTS.md`) | **refused** | only a contract agreed before the engagement, covering the class and target set; never a chat message |
+| Cache / desync proof that would reach a real user | **refused beyond own-session proof** | stop at the marker on our own request; report the reachable impact instead of demonstrating it |
 
 A condition is satisfied by the engagement record and the scope file, not by a chat message.
+`kx` enforces the record: exit 4 without a blast radius, exit 7 for an irreversible action with no
+`KRATOS_AUTH_REF`. The regex classifies the command text, not the script it calls — a `DROP DATABASE`
+inside a wrapper bypasses it.
+
+### Phase rules — decision points
+
+Reversible, in-scope work inside an approved phase runs without asking. At a phase boundary, a
+severity-changing result, a target-set change, a blocked plan or a session handoff, the agent stops
+and applies the next-step contract in `AGENTS.md`: where we are, the next step, one to three
+alternatives with cost, and the question.
+
+A phase does not end silently, and it does not end with "what next?" either. Both are failures of
+the same rule. The refusal categories in `AGENTS.md` are checked at the same moment: an option that
+is refused is not offered, and if it is the only remaining path the agent says what the engagement
+cannot reach without a contract that covers it.
 
 ### Phase rules — session continuity
 

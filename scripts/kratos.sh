@@ -141,7 +141,7 @@ do_engagement() {
   [[ -f "$dir/findings.md" ]] || echo "# Findings - $target" > "$dir/findings.md"
   echo; ok "engagement ready: $slug"
   echo "  dir:   $dir"
-  echo "  next:  open OpenCode and say: continue the engagement for $slug"
+  echo "  next:  open your harness (Freebuff, OpenCode or Cline) and say: continue the engagement for $slug"
 }
 
 # python3 first (Linux/macOS), then a real interpreter from a Windows install: `python3` on

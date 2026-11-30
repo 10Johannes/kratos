@@ -143,8 +143,9 @@ the body.
 - The precondition that makes it reachable (HTTP/2 negotiated, HTTP/3 advertised)
 - Template detection where one exists
 
-No exploitation on a production target. A worker crash is availability impact and is out of scope
-here; a lab validation belongs to the continuation and needs a snapshot.
+Exploitation runs on a lab replica by default. On the client's target it requires an authorized
+window, a snapshot, and the irreversible preflight — a worker crash inside that window is recorded
+as availability impact, not treated as a reason to withhold the finding.
 
 ## Continuation
 

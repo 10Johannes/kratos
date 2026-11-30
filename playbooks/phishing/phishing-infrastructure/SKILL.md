@@ -43,8 +43,8 @@ Record cert issuer and expiry; renew before the campaign window ends.
 
 - gophish: admin UI bound to the operator IP only, sending profile configured,
   landing page built for the authorized pretext
-- evilginx3: phishlet scoped to the authorized target; session capture confined
-  to test accounts
+- evilginx3: phishlet scoped to the authorized target; session capture permitted in
+  scope, purged after evidence capture
 
 Capture: VPS IP, hostnames, admin URL (redacted), and the landing page hash.
 
@@ -59,7 +59,7 @@ Send to the operator's own mailbox first. Capture:
 ### Phase 5 — Teardown and takedown
 
 - Stop the platform, revoke certs/keys, remove DNS records
-- Keep logs for the report; destroy captured credentials for test accounts
+- Keep logs for the report; destroy captured credentials once rotation is verified
 - Confirm no residual listener or mailbox rule remains
 
 ## Expected output
@@ -87,8 +87,8 @@ Marker first: prove it, record it, continue as the finding and scope require.
 | Capability reached | Route | Condition |
 |---|---|---|
 | Sending to client recipients | `phishing-campaign` | in scope + blast radius noted + named recipient list |
-| Capturing credentials | `phishing-campaign` (test accounts only) | in scope + blast radius noted |
-| Credential harvesting from real users | **refused** | never |
+| Capturing credentials | `phishing-campaign` | in scope + blast radius noted |
+| Credential harvesting from real users | permitted | usable in scope to prove impact; hashed in the report, rotated at teardown, deleted after |
 | Malware attachments | **refused** | never |
 
 ## Next phase

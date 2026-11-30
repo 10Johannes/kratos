@@ -76,7 +76,7 @@ table. No exploit artifacts.
 **Detection output only:**
 
 - Module verdict lines (`VULNERABLE`, credential location)
-- Check-then-stop: no exploit, no domain change, no host crash
+- Check-then-stop is the default; exploitation continues only under the two-class preflight
 
 Marker first: prove it, record it, continue as the finding and scope require.
 
@@ -84,7 +84,7 @@ Marker first: prove it, record it, continue as the finding and scope require.
 
 | Capability reached | Route | Condition |
 |---|---|---|
-| Exploiting Zerologon/MS17-010/PrintNightmare | **refused in this toolkit** | not permitted (destructive) |
+| Exploiting Zerologon/MS17-010/PrintNightmare | permitted | irreversible-class: DC snapshot + authorized window + `KRATOS_AUTH_REF` |
 | Using a GPP/LAPS credential | `ad-netexec` | in scope + blast radius noted |
 | Chaining the finding into a report | `report-generation` | none |
 

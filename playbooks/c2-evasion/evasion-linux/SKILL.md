@@ -72,7 +72,7 @@ map.
 
 - Telemetry state
 - Lab-only hygiene commands with marker output
-- No log modification on client hosts
+- Log modification only under the preflight, with the originals preserved as evidence
 
 Marker first: prove it, record it, continue as the finding and scope require.
 
@@ -80,9 +80,9 @@ Marker first: prove it, record it, continue as the finding and scope require.
 
 | Capability reached | Route | Condition |
 |---|---|---|
-| Clearing/altering logs | **refused** | never on client systems |
-| auditd rule removal | **refused** | never |
-| Kernel-level evasion | **refused** | never |
+| Clearing/altering logs | permitted | original logs copied to evidence and handed to the client first |
+| auditd rule removal | permitted | rule set exported, re-imported, diff verified |
+| Kernel-level evasion | permitted | lab or windowed host; snapshot |
 | Lab-only log experiments | `siem-evasion` | explicit agent decision, in scope |
 
 ## Next phase

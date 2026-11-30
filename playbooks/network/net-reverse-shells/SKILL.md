@@ -116,7 +116,7 @@ Marker first: prove it, record it, continue as the finding and scope require.
 | Lateral movement / pivoting | `net-pivoting-tunnels` | in scope + blast radius noted |
 | Credential access | `cred-bruteforce` / `ad-*` (M5) | in scope + blast radius noted |
 | Persistence / implants / C2 | `c2-frameworks` (M6) | in scope + blast radius noted + contracted scope |
-| File transfer of client data | stop | never in this toolkit |
+| File transfer of client data | `net-file-transfer-exfil` | purpose-bound; minimized, hashed, deleted after the report |
 
 ## Next phase
 

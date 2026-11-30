@@ -51,8 +51,13 @@ def read_json(path, default):
         return default
 
 
-FINDING_HEAD = re.compile(r"^## F-\d+\b", re.M)
-OTHER_H2 = re.compile(r"^(## (?!F-\d+\b).*)$", re.M)
+# `F-` blocks are findings, `C-` blocks are exploit chains. Both are entries; anything else under
+# `##` is a note. `C-` used to land in the notes bucket, so a chain would have been rendered as an
+# observation and never counted.
+ENTRY_H2 = re.compile(r"^## ", re.M)
+CHAIN_BLOCK_RE = re.compile(r"^## (C-\d+)\b", re.M)
+SEVERITY_ORDER = ("critical", "high", "medium", "low", "info")
+HELD_RUNGS = ("e0", "e0-negative")
 
 
 def demote(text):
@@ -62,25 +67,36 @@ def demote(text):
 
 
 def split_findings_md(md):
-    """Split findings.md into (finding entries, observation sections).
+    """Split findings.md into (finding entries, chain entries, observation sections).
 
-    findings.md carries an H1 and free-form front matter, then one `## F-<n>` block per
-    finding, then optional `##` sections that are notes rather than findings. The report
-    has its own `## Findings` heading, so the entries are re-nested and the notes are
-    moved to their own section instead of being presented as findings.
+    findings.md carries an H1 and free-form front matter, then one `## F-<n>` or `## C-<n>` block
+    per entry, then optional `##` sections that are notes rather than entries. Each kind goes to
+    its own report section, and the notes are moved out instead of being presented as findings.
     """
-    first = FINDING_HEAD.search(md)
-    if not first:
-        # No findings: keep the notes but drop the H1 and any front matter above the first H2.
-        body = re.search(r"^## ", md, flags=re.M)
-        return "", (md[body.start():].strip() if body else "")
-    body = md[first.start():]
-    parts = OTHER_H2.split(body)
-    entries = parts[0].strip()
-    notes = []
-    for heading, content in zip(parts[1::2], parts[2::2]):
-        notes.append((heading + "\n" + content).strip())
-    return entries, "\n\n".join(notes)
+    chunks = ENTRY_H2.split(md)
+    if len(chunks) < 2:
+        return "", "", ""
+    findings, chains, notes = [], [], []
+    for chunk in chunks[1:]:
+        block = "## " + chunk
+        if re.match(r"F-\d+\b", chunk):
+            findings.append(block)
+        elif re.match(r"C-\d+\b", chunk):
+            chains.append(block)
+        else:
+            notes.append(block)
+    return ("\n\n".join(findings).strip(), "\n\n".join(chains).strip(),
+            "\n\n".join(notes).strip())
+
+
+def block_index(section, pattern):
+    """id -> markdown block, so a chain's narrative sits next to its constituents table."""
+    matches = list(pattern.finditer(section))
+    out = {}
+    for i, m in enumerate(matches):
+        end = matches[i + 1].start() if i + 1 < len(matches) else len(section)
+        out[m.group(1)] = section[m.start():end].strip()
+    return out
 
 
 def build(slug, title=None):
@@ -136,40 +152,56 @@ def build(slug, title=None):
             if db is not None:
                 db.close()
 
-    findings_section, notes_section = split_findings_md(findings_md)
+    f_section, c_section, notes_section = split_findings_md(findings_md)
+    chain_blocks = block_index(c_section, CHAIN_BLOCK_RE)
+    entry_blocks = block_index(f_section, re.compile(r"^## (F-\d+)\b", re.M))
+    entries = state.get("findings", [])
 
-    # Severity is a free-text label in findings.md, so an unrecognised word ("Severe", "Moderate")
-    # must still be counted: dropping it made the executive summary contradict the findings list.
+    def _is_chain(entry):
+        return str(entry.get("kind") or "") == "chain"
+
+    def _rung(entry):
+        return str(entry.get("rung") or "").strip().lower()
+
+    def _sev(entry):
+        # Severity is a free-text label, so an unrecognised word ("Severe", "Moderate") must still
+        # be counted: dropping it made the summary contradict the findings list.
+        sev = str(entry.get("severity") or "unrated").strip().lower()
+        return "info" if sev in ("informational", "info") else sev
+
+    chains = [e for e in entries if _is_chain(e)]
+    held = [e for e in entries if _rung(e) in HELD_RUNGS]
+    held_ids = {str(e.get("id")) for e in held}
+    filed_chains = [e for e in chains if _rung(e) not in HELD_RUNGS]
+    member_ids = {str(m) for c in filed_chains for m in (c.get("members") or [])}
+    primitives = [e for e in entries
+                  if not _is_chain(e)
+                  and str(e.get("id")) not in held_ids
+                  and str(e.get("id")) not in member_ids]
+
+    # Counted = every standalone finding plus every filed chain, once. A chain member is a
+    # constituent: counting it again would report one compromise as four findings.
+    counted = primitives + filed_chains
     counts = {}
-    for f in state.get("findings", []):
-        sev = str(f.get("severity") or "unrated").strip().lower()
-        if sev in ("informational", "info"):
-            sev = "info"
-        counts[sev] = counts.get(sev, 0) + 1
+    for f in counted:
+        counts[_sev(f)] = counts.get(_sev(f), 0) + 1
 
-    total = sum(counts.values())
-    SEVERITY_ORDER = ("critical", "high", "medium", "low", "info")
+    total = len(counted)
     ordered = ([k for k in SEVERITY_ORDER if counts.get(k)]
                + sorted(k for k in counts if k not in SEVERITY_ORDER))
 
-    # Every stated CVSS score is checked against the score its vector actually produces.
-    cvss_checked = 0
-    cvss_problems = []
-    for f in state.get("findings", []):
-        computed, stated, problem = cvss.check(str(f.get("cvss") or ""))
-        if computed is not None or stated is not None:
-            cvss_checked += 1
-        if problem:
-            cvss_problems.append((f.get("id"), problem))
-
-    if total == 0 and findings_section:
+    if total == 0 and (f_section or c_section):
         # findings.json is written by `kratos-state.py build`; if the operator wrote findings.md
         # and ran only the report, counting from state would announce "no findings" above a list
         # of findings. Fall back to the markdown entries themselves.
-        for m in re.finditer(r"^## F-\d+\s+.+?\s+[--\u2013\u2014]{1,2}\s+(\S+)\s*$", findings_section, re.M):
-            sev = m.group(1).strip().lower()
-            if sev in ("informational", "info"):
-                sev = "info"
+        md_members = set()
+        for m in re.finditer(r"^[-\t ]*Chain:[ \t]*(.+)$", c_section, re.M):
+            md_members.update(re.findall(r"[FC]-\d+", m.group(1)))
+        for m in re.finditer(r"^## ([FC]-\d+)\s+.+?\s+[--\u2013\u2014]{1,2}\s+(\S+)\s*$",
+                             findings_md, re.M):
+            if m.group(1) in md_members:
+                continue                    # a constituent, not a separate finding
+            sev = _sev({"severity": m.group(2)})
             counts[sev] = counts.get(sev, 0) + 1
         total = sum(counts.values())
         ordered = ([k for k in SEVERITY_ORDER if counts.get(k)]
@@ -177,12 +209,108 @@ def build(slug, title=None):
 
     # Status breakdown: a finding closed by a retest must not read as an open result.
     status_counts = {}
-    for f in state.get("findings", []):
+    for f in counted:
         st = str(f.get("status") or "open").lower()
         status_counts[st] = status_counts.get(st, 0) + 1
     status_note = ""
     if total and (len(status_counts) > 1 or "open" not in status_counts):
         status_note = " (" + ", ".join(f"{k} {v}" for k, v in sorted(status_counts.items())) + ")"
+
+    if total:
+        mix = []
+        if filed_chains:
+            mix.append(f"{len(filed_chains)} exploit chain(s)")
+        if primitives:
+            mix.append(f"{len(primitives)} standalone finding(s)")
+        summary_line = ((", ".join(mix) if mix else f"{total} finding(s)")
+                        + ": " + ", ".join(f"{k} {counts[k]}" for k in ordered) + status_note)
+    else:
+        summary_line = "No findings recorded in `findings.md`."
+
+    # ---- Attack chains: the top-line risk, above the finding list (D7).
+    chain_lines = []
+    if filed_chains:
+        def _rank(entry):
+            sev = _sev(entry)
+            return (SEVERITY_ORDER.index(sev) if sev in SEVERITY_ORDER else len(SEVERITY_ORDER),
+                    str(entry.get("id")))
+
+        chain_lines += [
+            "## Attack chains",
+            "",
+            "A chain is scored at its final impact. Its members are constituents, listed with the "
+            "chain and not counted again in the severity totals.",
+            "",
+        ]
+        unstated = [c for c in filed_chains if not str(c.get("rung") or "").strip()]
+        if unstated:
+            ids = ", ".join(f"`{c.get('id')}`" for c in unstated)
+            verb = "carries" if len(unstated) == 1 else "carry"
+            chain_lines += [f"**Promotion unstated:** {ids} {verb} no `Rung:` line, so the ladder "
+                            "claim cannot be checked against the evidence.", ""]
+        for c in sorted(filed_chains, key=_rank):
+            cid = str(c.get("id"))
+            block = chain_blocks.get(cid)
+            if block:
+                chain_lines += [demote(block), ""]
+            else:
+                chain_lines += [f"### {cid} {c.get('title') or ''} - {c.get('severity') or 'unrated'}",
+                                "",
+                                "_No `findings.md` block for this chain; `findings.json` is the only "
+                                "record. Restore the entry or rebuild state._", ""]
+            chain_lines += ["**Constituents**", "",
+                            "| Member | Severity | Status | Title |", "|---|---|---|---|"]
+            for mid in (c.get("members") or []):
+                member = next((e for e in entries if str(e.get("id")) == str(mid)), None)
+                if member:
+                    chain_lines.append(f"| `{mid}` | {member.get('severity') or '-'} | "
+                                       f"{member.get('status') or '-'} | "
+                                       f"{member.get('title') or '-'} |")
+                else:
+                    chain_lines.append(f"| `{mid}` | - | **missing** | not in `findings.md` |")
+            chain_lines.append("")
+            if c.get("broken_at"):
+                chain_lines += [f"**Broken link:** `{c.get('broken_at')}` did not reproduce on "
+                                "retest. The chain stands at its highest intact rung; severity is "
+                                "unchanged until the entry is re-scored.", ""]
+            elif c.get("broken"):
+                chain_lines += ["**Broken chain:** a member above is missing from `findings.md`. "
+                                "The entry must be re-scored or withdrawn, not reported as intact.", ""]
+
+    # ---- E0 / E0-negative: recorded, excluded from the totals, never presented as findings.
+    held_lines = []
+    if held:
+        held_lines += [
+            "## Untested and negative probes",
+            "",
+            "`E0` entries are observations; `E0-negative` entries are proven absences. Recording them "
+            "keeps a dead end from being re-walked and a hypothesis from reading as a finding. They "
+            "are excluded from the severity totals.",
+            "",
+            "| Id | Rung | Evidence | Title |",
+            "|---|---|---|---|",
+        ]
+        for e in sorted(held, key=lambda x: str(x.get("id"))):
+            held_lines.append(f"| `{e.get('id')}` | {e.get('rung') or '-'} | "
+                              f"{e.get('evidence') or '-'} | {e.get('title') or '-'} |")
+        held_lines.append("")
+
+    if entry_blocks:
+        visible = "\n\n".join(b for fid, b in entry_blocks.items() if fid not in held_ids)
+        findings_body = demote(visible) or "_No standalone findings recorded._"
+    else:
+        findings_body = demote(f_section) or "_No findings recorded._"
+
+    # Every stated CVSS score is checked against the score its vector actually produces. Chains are
+    # included: a chain's score is the one most likely to be typed by hand.
+    cvss_checked = 0
+    cvss_problems = []
+    for f in entries:
+        computed, stated, problem = cvss.check(str(f.get("cvss") or ""))
+        if computed is not None or stated is not None:
+            cvss_checked += 1
+        if problem:
+            cvss_problems.append((f.get("id"), problem))
 
     head = title or f"Engagement Report - {meta.get('target', slug)}"
     lines = [
@@ -196,18 +324,19 @@ def build(slug, title=None):
         "",
         "## Executive summary",
         "",
-        (f"{total} finding(s): "
-         + ", ".join(f"{k} {counts[k]}" for k in ordered) + status_note) if total else
-        "No findings recorded in `findings.md`.",
-        "",
-        "## Findings",
-        "",
-        demote(findings_section) or "_No findings recorded._",
+        summary_line,
         "",
     ]
+    if filed_chains:
+        lines += ["Chains are counted once, at their final impact; their members appear in the "
+                  "constituents table and are not counted again.", ""]
+    lines += chain_lines
+    lines += ["## Findings", "", findings_body, ""]
 
     if notes_section:
         lines += ["## Observations and notes", "", demote(notes_section), ""]
+
+    lines += held_lines
 
     retested = [f for f in state.get("findings", []) if f.get("retests")]
     if retested:

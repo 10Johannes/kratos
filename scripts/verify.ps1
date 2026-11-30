@@ -363,6 +363,20 @@ try {
     if ($noBlast -eq 4 -and $withBlast -eq 0) { Pass "destructive precondition (exit 4 without blast radius)" }
     else { Fail "destructive precondition: noBlast=$noBlast (want 4), withBlast=$withBlast (want 0)" }
 
+    # 8b. irreversible precondition: exit 7 without a disposition reference, 0 with one
+    $env:KRATOS_BLAST_RADIUS = "scratch volume, no data"
+    $env:KRATOS_DRY_RUN = "1"
+    & powershell -NoProfile -ExecutionPolicy Bypass -File $kx "mkfs.ext4 /dev/sdz9" *> $null
+    $noAuth = $LASTEXITCODE
+    $env:KRATOS_AUTH_REF = "SOW-VERIFY section 4.2"
+    & powershell -NoProfile -ExecutionPolicy Bypass -File $kx "mkfs.ext4 /dev/sdz9" *> $null
+    $withAuth = $LASTEXITCODE
+    Remove-Item Env:\KRATOS_BLAST_RADIUS -ErrorAction SilentlyContinue
+    Remove-Item Env:\KRATOS_AUTH_REF -ErrorAction SilentlyContinue
+    Remove-Item Env:\KRATOS_DRY_RUN -ErrorAction SilentlyContinue
+    if ($noAuth -eq 7 -and $withAuth -eq 0) { Pass "irreversible precondition (exit 7 without disposition authority)" }
+    else { Fail "irreversible precondition: noAuth=$noAuth (want 7), withAuth=$withAuth (want 0)" }
+
     # 9. report structure: findings.md used to be spliced verbatim, so the deliverable carried a
     #    second H1 and presented observation/coverage sections as if they were findings.
     $reportScript = Join-Path $Root "scripts\kratos-report.py"
@@ -778,6 +792,268 @@ try {
         }
         finally { Remove-Item $cv -Recurse -Force -ErrorAction SilentlyContinue }
     } else { Skip "CVSS (python or scripts missing)" }
+
+    # 22. chain parsing + report grouping: a `## C-` heading used to be dropped by the parser and
+    #     rendered as a note. A chain must parse, sit above the findings, and not double-count its
+    #     members; an E0-negative probe must leave the findings list and land under untested/negative.
+    if ($python -and (Test-Path $stateScript) -and (Test-Path $reportScript)) {
+        $ch = Join-Path $Root ".pentest\engagement\t-chain"
+        Remove-Item $ch -Recurse -Force -ErrorAction SilentlyContinue
+        New-Item -ItemType Directory -Force -Path $ch | Out-Null
+        Set-Content (Join-Path $ch "scope.txt") -Value "host:example.com"
+        $chainMd = @"
+## F-01 Wildcard CORS on the API - Informational
+
+- Class: fixture | CVSS: n/a | Tags: none
+- Target: https://example.com   Evidence: evidence/a/
+- Summary: s
+- PoC: p
+
+## F-02 Token stored in sessionStorage - Low
+
+- Class: fixture | CVSS: n/a | Tags: none
+- Target: https://example.com   Evidence: evidence/b/
+- Summary: s
+- PoC: p
+
+## C-01 Token theft via XSS plus wildcard CORS - Critical
+
+- Chain: F-02 -> F-01
+- Rung: E2
+- Class: exploit-chain | CVSS: n/a | Tags: none
+- Target: https://example.com   Evidence: evidence/chain-C-01/
+- Summary: s
+- PoC: p
+
+## F-03 Reset flow absent from the build - Informational
+
+- Rung: E0-negative
+- Class: fixture | CVSS: n/a | Tags: none
+- Target: https://example.com   Evidence: evidence/c/
+- Summary: s
+- PoC: p
+
+## Observations
+
+- a note that is not a finding
+"@
+        try {
+            [System.IO.File]::WriteAllText((Join-Path $ch "findings.md"), $chainMd,
+                (New-Object System.Text.UTF8Encoding($false)))
+            & $python $stateScript build --engagement "t-chain" *> $null
+            $state = [System.IO.File]::ReadAllText((Join-Path $ch "findings.json"))
+            $parsed = $state -match '"kind": "chain"' -and $state -match '"members"' -and
+                      $state -match '"rung": "E2"' -and $state -match '"F-02",\s*"F-01"'
+            & $python $reportScript --engagement "t-chain" *> $null
+            $rf = Get-ChildItem (Join-Path $ch "report") -Filter *.md -ErrorAction SilentlyContinue |
+                  Sort-Object LastWriteTime -Descending | Select-Object -First 1
+            $txt = if ($rf) { [System.IO.File]::ReadAllText($rf.FullName) } else { "" }
+            $chainAt = $txt.IndexOf("## Attack chains")
+            $findAt = $txt.IndexOf("## Findings")
+            $above = ($chainAt -ge 0) -and ($chainAt -lt $findAt)
+            $notDouble = $txt -match '1 exploit chain\(s\): critical 1'
+            $constituents = $txt -match '\*\*Constituents\*\*' -and $txt -match '\| .F-01. \|'
+            $obsAt = $txt.IndexOf("## Observations")
+            $fSection = if ($findAt -ge 0 -and $obsAt -gt $findAt) {
+                $txt.Substring($findAt, $obsAt - $findAt)
+            } else { $txt }
+            $e0Out = ($fSection -notmatch 'F-03') -and ($txt -match '(?s)Untested and negative probes.*F-03')
+            if ($parsed -and $above -and $notDouble -and $constituents -and $e0Out) {
+                Pass "chain parse + report grouping (above findings, members not double-counted, E0 excluded)"
+            }
+            else {
+                Fail "chain parse: parsed=$parsed above=$above notDouble=$notDouble constituents=$constituents e0=$e0Out"
+            }
+        }
+        finally { Remove-Item $ch -Recurse -Force -ErrorAction SilentlyContinue }
+    } else { Skip "chain parse (python or scripts missing)" }
+
+    # 23. escalation write path (D5 option B): editing a C- heading alone must reach findings.json,
+    #     while an F- heading edit must NOT override an operator edit already recorded there.
+    if ($python -and (Test-Path $stateScript)) {
+        $esc = Join-Path $Root ".pentest\engagement\t-chain-escalate"
+        Remove-Item $esc -Recurse -Force -ErrorAction SilentlyContinue
+        New-Item -ItemType Directory -Force -Path $esc | Out-Null
+        Set-Content (Join-Path $esc "scope.txt") -Value "host:example.com"
+        $escMd = @"
+## F-02 Token stored in sessionStorage - Low
+
+- Class: fixture | CVSS: n/a | Tags: none
+- Target: https://example.com   Evidence: evidence/b/
+- Summary: s
+- PoC: p
+
+## F-03 Cross-origin read of the token endpoint - Low
+
+- Class: fixture | CVSS: n/a | Tags: none
+- Target: https://example.com   Evidence: evidence/c/
+- Summary: s
+- PoC: p
+
+## C-01 Chain to Critical - High
+
+- Chain: F-02 -> F-03
+- Rung: E2
+- Class: exploit-chain | CVSS: n/a | Tags: none
+- Target: https://example.com   Evidence: evidence/chain-C-01/
+- Summary: s
+- PoC: p
+"@
+        try {
+            [System.IO.File]::WriteAllText((Join-Path $esc "findings.md"), $escMd,
+                (New-Object System.Text.UTF8Encoding($false)))
+            & $python $stateScript build --engagement "t-chain-escalate" 2>&1 | Out-Null
+            $jsonPath = Join-Path $esc "findings.json"
+            # escalate only the heading
+            $escalated = $escMd -replace 'C-01 Chain to Critical - High', 'C-01 Chain to Critical - Critical'
+            [System.IO.File]::WriteAllText((Join-Path $esc "findings.md"), $escalated,
+                (New-Object System.Text.UTF8Encoding($false)))
+            & $python $stateScript build --engagement "t-chain-escalate" 2>&1 | Out-Null
+            $afterC = [System.IO.File]::ReadAllText($jsonPath)
+            $chainEscalated = $afterC -match '"id": "C-01",\s*[\r\n]+\s*"title": [^\r\n]*[\r\n]+\s*"severity": "Critical"'
+            # operator edit on the finding, then a heading edit that contradicts it
+            $operatorEdit = $afterC -replace '("id": "F-02",\s*[\r\n]+\s*"title": [^\r\n]*[\r\n]+\s*"severity": ")Low"', '${1}Critical"'
+            [System.IO.File]::WriteAllText($jsonPath, $operatorEdit,
+                (New-Object System.Text.UTF8Encoding($false)))
+            $contradicted = $escalated -replace 'F-02 Token stored in sessionStorage - Low', 'F-02 Token stored in sessionStorage - Informational'
+            [System.IO.File]::WriteAllText((Join-Path $esc "findings.md"), $contradicted,
+                (New-Object System.Text.UTF8Encoding($false)))
+            & $python $stateScript build --engagement "t-chain-escalate" 2>&1 | Out-Null
+            $afterF = [System.IO.File]::ReadAllText($jsonPath)
+            $findingKept = $afterF -match '"id": "F-02",\s*[\r\n]+\s*"title": [^\r\n]*[\r\n]+\s*"severity": "Critical"'
+            if ($chainEscalated -and $findingKept) {
+                Pass "chain escalation (D5 option B: C- heading wins, F- operator edit preserved)"
+            }
+            else { Fail "chain escalation: chainEscalated=$chainEscalated findingEditKept=$findingKept" }
+        }
+        finally { Remove-Item $esc -Recurse -Force -ErrorAction SilentlyContinue }
+    } else { Skip "chain escalation (python or state script missing)" }
+
+    # 24. membership drift + broken_at: a chain whose member disappears must be reported loudly and
+    #     kept as broken, and a retest break must survive a rebuild (the parser never clears it).
+    if ($python -and (Test-Path $stateScript) -and (Test-Path $reportScript)) {
+        $dr = Join-Path $Root ".pentest\engagement\t-chain-drift"
+        Remove-Item $dr -Recurse -Force -ErrorAction SilentlyContinue
+        New-Item -ItemType Directory -Force -Path $dr | Out-Null
+        Set-Content (Join-Path $dr "scope.txt") -Value "host:example.com"
+        $drMd = @"
+## F-01 Member one - Low
+
+- Class: fixture | CVSS: n/a | Tags: none
+- Target: https://example.com   Evidence: evidence/a/
+- Summary: s
+- PoC: p
+
+## F-02 Member two - Low
+
+- Class: fixture | CVSS: n/a | Tags: none
+- Target: https://example.com   Evidence: evidence/b/
+- Summary: s
+- PoC: p
+
+## C-01 Chain that loses a link - Critical
+
+- Chain: F-01 -> F-02
+- Rung: E2
+- Class: exploit-chain | CVSS: n/a | Tags: none
+- Target: https://example.com   Evidence: evidence/chain-C-01/
+- Summary: s
+- PoC: p
+"@
+        try {
+            [System.IO.File]::WriteAllText((Join-Path $dr "findings.md"), $drMd,
+                (New-Object System.Text.UTF8Encoding($false)))
+            & $python $stateScript build --engagement "t-chain-drift" *> $null
+            # withdraw F-02 and rebuild; stdout+stderr captured together
+            $withdrawn = $drMd.Substring(0, $drMd.IndexOf("## F-02")) +
+                         $drMd.Substring($drMd.IndexOf("## C-01"))
+            [System.IO.File]::WriteAllText((Join-Path $dr "findings.md"), $withdrawn,
+                (New-Object System.Text.UTF8Encoding($false)))
+            $warn = (& $python $stateScript build --engagement "t-chain-drift" 2>&1 | Out-String)
+            $said = $warn -match 'chain C-01 references missing F-02'
+            $json = [System.IO.File]::ReadAllText((Join-Path $dr "findings.json"))
+            $broken = $json -match '"broken": true' -and $json -match '"C-01"'
+            # a retest break is recorded, then the entry is rebuilt: the parser must not clear it
+            $retestScript = Join-Path $Root "scripts\kratos-retest.py"
+            & $python $retestScript record --finding C-01 --verdict fixed --broken-at F-01 `
+                --engagement "t-chain-drift" *> $null
+            & $python $stateScript build --engagement "t-chain-drift" *> $null
+            $json2 = [System.IO.File]::ReadAllText((Join-Path $dr "findings.json"))
+            $keptBreak = $json2 -match '"broken_at": "F-01"'
+            if ($said -and $broken -and $keptBreak) {
+                Pass "chain drift (missing member reported, broken flag and broken_at survive rebuild)"
+            }
+            else { Fail "chain drift: said=$said broken=$broken brokenAtKept=$keptBreak" }
+        }
+        finally { Remove-Item $dr -Recurse -Force -ErrorAction SilentlyContinue }
+    } else { Skip "chain drift (python or scripts missing)" }
+
+    # 25. chain retest: replay walks members in execution order from each member's own evidence,
+    #     not from the chain directory (which has no request.txt by design).
+    if ($python -and (Test-Path $stateScript)) {
+        $rt = Join-Path $Root ".pentest\engagement\t-chain-retest"
+        Remove-Item $rt -Recurse -Force -ErrorAction SilentlyContinue
+        New-Item -ItemType Directory -Force -Path $rt | Out-Null
+        Set-Content (Join-Path $rt "scope.txt") -Value "host:example.com"
+        $rtMd = @"
+## F-02 Second link first in file, second in chain - Low
+
+- Class: fixture | CVSS: n/a | Tags: none
+- Target: https://example.com   Evidence: evidence/b/
+- Summary: s
+- PoC: p
+
+## F-01 First link in chain - Low
+
+- Class: fixture | CVSS: n/a | Tags: none
+- Target: https://example.com   Evidence: evidence/a/
+- Summary: s
+- PoC: p
+
+## C-01 Order matters - High
+
+- Chain: F-01 -> F-02
+- Rung: E2
+- Class: exploit-chain | CVSS: n/a | Tags: none
+- Target: https://example.com   Evidence: evidence/chain-C-01/
+- Summary: s
+- PoC: p
+"@
+        try {
+            [System.IO.File]::WriteAllText((Join-Path $rt "findings.md"), $rtMd,
+                (New-Object System.Text.UTF8Encoding($false)))
+            foreach ($d in @("a", "b")) {
+                New-Item -ItemType Directory -Force -Path (Join-Path $rt "evidence\$d") | Out-Null
+                Set-Content (Join-Path $rt "evidence\$d\request.txt") -Value @(
+                    "GET /$d HTTP/1.1", "Host: example.com", "", "")
+            }
+            & $python $stateScript build --engagement "t-chain-retest" *> $null
+            $retestScript = Join-Path $Root "scripts\kratos-retest.py"
+            $out = (& $python $retestScript replay --finding C-01 --dry-run `
+                --engagement "t-chain-retest" 2>&1 | Out-String)
+            $firstAt = $out.IndexOf("link 1/2 F-01")
+            $secondAt = $out.IndexOf("link 2/2 F-02")
+            $noChainDir = $out -notmatch 'chain-C-01/request'
+            if ($firstAt -ge 0 -and $secondAt -gt $firstAt -and $noChainDir) {
+                Pass "chain retest (members replayed in order from their own evidence)"
+            }
+            else { Fail "chain retest: first=$firstAt second=$secondAt out='$($out.Trim())'" }
+        }
+        finally { Remove-Item $rt -Recurse -Force -ErrorAction SilentlyContinue }
+    } else { Skip "chain retest (python or scripts missing)" }
+
+    # 26. wrapper line endings: kx.sh ran with CRLF once and produced a half-mangled command. A
+    #     bash script with CRLF is not an opinion, it is a bug -- guard it.
+    $shPath = Join-Path $Root "scripts\kx.sh"
+    if (Test-Path $shPath) {
+        $bytes = [System.IO.File]::ReadAllBytes($shPath)
+        $crlf = 0
+        for ($i = 0; $i -lt $bytes.Length - 1; $i++) {
+            if ($bytes[$i] -eq 13 -and $bytes[$i + 1] -eq 10) { $crlf++ }
+        }
+        if ($crlf -eq 0) { Pass "kx.sh line endings (LF only)" }
+        else { Fail "kx.sh line endings: $crlf CRLF pair(s) found" }
+    } else { Skip "kx.sh line endings (wrapper missing)" }
 
     # ------------------------------------------------------------ gateway scope pair
     if ($dockerOk -and (Test-Container "kratos-vpn-gateway")) {

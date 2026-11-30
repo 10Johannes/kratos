@@ -35,10 +35,14 @@ else warn "no WireGuard config (docker/secrets/wg0.conf) - gateway fails closed"
 count=$(find "$ROOT/playbooks" -name SKILL.md 2>/dev/null | wc -l)
 [[ "$count" -gt 0 ]] && pass "playbooks found: $count" || bad "no playbooks found"
 
-if command -v python3 >/dev/null 2>&1 && [[ -f "$ROOT/scripts/lint-playbooks.py" ]]; then
-  if python3 "$ROOT/scripts/lint-playbooks.py" >/dev/null 2>&1; then pass "playbook lint clean"; else bad "playbook lint reported errors"; fi
-elif command -v python >/dev/null 2>&1 && [[ -f "$ROOT/scripts/lint-playbooks.py" ]]; then
-  if python "$ROOT/scripts/lint-playbooks.py" >/dev/null 2>&1; then pass "playbook lint clean"; else bad "playbook lint reported errors"; fi
+# Probe for a working interpreter: on Git Bash `python3` can be the Microsoft Store stub, which
+# is on PATH but exits non-zero instead of running anything.
+PY=""
+for c in python3 python py; do
+  if command -v "$c" >/dev/null 2>&1 && "$c" -c "" >/dev/null 2>&1; then PY="$c"; break; fi
+done
+if [[ -n "$PY" ]] && [[ -f "$ROOT/scripts/lint-playbooks.py" ]]; then
+  if "$PY" "$ROOT/scripts/lint-playbooks.py" >/dev/null 2>&1; then pass "playbook lint clean"; else bad "playbook lint reported errors"; fi
 else
   warn "python not found - cannot run playbook lint"
 fi

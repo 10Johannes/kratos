@@ -12,7 +12,7 @@ One canonical playbook library + a Docker Kali tool sandbox + thin per-harness a
 
 | Capability | Status |
 |---|---|
-| 65-playbook library (SKILL.md open standard — works in all 3 harnesses) | ✅ M1–M7 |
+| 66-playbook library (SKILL.md open standard — works in all 3 harnesses) | ✅ M1–M7 |
 | Docker Kali tool sandbox (`kratos-tools` container, core/full profiles) | ✅ M2 |
 | OPSEC egress — WireGuard/ProtonVPN gateway, fail-closed kill-switch, tunneled DNS | ✅ M2 |
 | Scope enforcement + `kx` host wrapper (network-layer, bypass-resistant) | ✅ M2/M3 (aggression guard added) |
@@ -106,7 +106,7 @@ that must be reachable without becoming a target.
 - **Scope enforcement** — network-layer allowlist; out-of-scope destinations are unreachable, period
 - **Egress enforcement** — all tool traffic tunnels through WireGuard (ProtonVPN dedicated IP by default); fail-closed
 - **Evidence** — every finding carries its request/response and the tool log that produced it
-- **DoS and availability attacks are excluded by design** — not included, not behind a flag, and not authorized by any engagement
+- **Availability** — unbounded DoS against client production is excluded; bounded fault injection, capacity, failover and restore testing run only when the engagement authorizes them, with an agreed window, stop conditions and rollback
 
 **Default posture** — prove cheaply first:
 
@@ -114,11 +114,13 @@ that must be reachable without becoming a target.
   proof and the strongest evidence; it is a default, not a ceiling.
 - Escalate depth when the finding needs it and the target is in scope. No approval round-trip.
 
-**Permitted in scope** — no per-step confirmation:
+**Permitted in scope** — no per-step confirmation for reversible work:
 
 - Destructive actions, data modification, credential use, lateral movement, C2 and phishing are all
-  available on in-scope targets. Each records a blast-radius note and, where reversible, a rollback
-  plan in the engagement ledger before it runs.
+  available on in-scope targets. Reversible actions record a blast-radius note and a rollback plan;
+  irreversible actions (wipe, drop, reformat, teardown, decommission) record a blast-radius note and
+  a disposition authorization reference instead. Both are written to the ledger before execution, and
+  an irreversible action takes one confirmation first.
 - Within scope the agent chooses technique and ordering. Leaving scope is the only stop condition.
 
 ## Legal

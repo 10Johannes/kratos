@@ -272,7 +272,7 @@ function Invoke-Engagement([string]$target) {
     Write-Host ""
     OK "engagement ready: $slug"
     Write-Host "  dir:   $dir" -ForegroundColor DarkGray
-    Write-Host "  next:  open OpenCode and say: continue the engagement for $slug" -ForegroundColor DarkGray
+    Write-Host "  next:  open your harness (Freebuff, OpenCode or Cline) and say: continue the engagement for $slug" -ForegroundColor DarkGray
     return 0
 }
 

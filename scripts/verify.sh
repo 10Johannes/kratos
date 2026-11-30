@@ -26,8 +26,12 @@ for x in README.md AGENTS.md CONTRIBUTING.md LICENSE .gitignore pentest.example.
 done
 [[ $missing -eq 0 ]] && p "repo structure" || f "repo structure ($missing missing)"
 
-# lint
-if command -v python3 >/dev/null 2>&1; then PY=python3; elif command -v python >/dev/null 2>&1; then PY=python; else PY=""; fi
+# lint -- probe candidates for a *working* interpreter: on Git Bash `python3` can be the
+# Microsoft Store stub, which is on PATH but exits non-zero instead of running anything.
+PY=""
+for c in python3 python py; do
+  if command -v "$c" >/dev/null 2>&1 && "$c" -c "" >/dev/null 2>&1; then PY="$c"; break; fi
+done
 if [[ -n "$PY" ]]; then
   if "$PY" "$ROOT/scripts/lint-playbooks.py" >/dev/null 2>&1; then p "playbook lint"; else f "playbook lint"; fi
 else s "playbook lint (python missing)"; fi

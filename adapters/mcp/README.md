@@ -60,7 +60,17 @@ The command and args are the invariant part; key names differ slightly per clien
 - **OpenCode** — the `mcp` section of `opencode.json`; the bundled plugin already registers the
   playbooks as skills, so use the MCP server when you want the structured tools instead of `bash`.
 - **Freebuff** — any client that supports stdio MCP servers; the `command`/`args` pair above is all
-  it needs.
+  it needs. Two surfaces, two routes:
+  - *CLI* reads `.agents/mcp.json`, walking up from the project directory, and asks before starting a
+    server found in a project's `.agents`; a non-interactive run skips it unless you pass
+    `--trust-agents`. `scripts/sync-playbooks.sh|ps1` generates this file (gitignored).
+  - *Desktop* ignores the project-level file: add the server under Settings → MCP / Connectors, which
+    writes the shared `~/.agents/mcp.json`, then approve the command and pick tools. "Safe only"
+    hides `kratos_exec` — allow it explicitly if you want the sandbox tools.
+
+Set `KRATOS_ENGAGEMENT` whenever more than one engagement directory exists; `kx` exits 1 with
+"Multiple engagements" otherwise. Both surfaces load skills/config at session start, so a new session
+is required after syncing.
 
 `KRATOS_ENGAGEMENT` is optional when exactly one engagement directory exists.
 
@@ -81,9 +91,10 @@ The command and args are the invariant part; key names differ slightly per clien
 | `kratos_c2` | open / close / list C2 session records (close records killed/removed/verified) |
 | `kratos_report` | assemble the engagement report from artifacts on disk |
 
-`kratos_exec` accepts `blast_radius` and `rollback`. A destructive command without a blast-radius
-note is refused by `kx` with exit 4 — the precondition is enforced in the wrapper, not in the server,
-so it holds for every client.
+`kratos_exec` accepts `blast_radius`, `rollback` and `auth_ref`. A state-changing command without a
+blast-radius note is refused by `kx` with exit 4; an irreversible one (wipe, drop, reformat,
+teardown) without `auth_ref` is refused with exit 7. The precondition is enforced in the wrapper,
+not in the server, so it holds for every client.
 
 ## Smoke test
 

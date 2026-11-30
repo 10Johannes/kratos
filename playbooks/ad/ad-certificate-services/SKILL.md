@@ -89,7 +89,7 @@ Marker first: prove it, record it, continue as the finding and scope require.
 | Requesting a certificate from a vulnerable template | this playbook (certipy request) | in scope + blast radius noted |
 | Using the certificate for authentication | `ad-netexec` | in scope + blast radius noted |
 | ESC8 relay to the CA | `ad-coerced-auth-relay` | in scope + blast radius noted |
-| Modifying CA/template configuration | **refused** | never |
+| Modifying CA/template configuration | permitted | CA config and template exported before the edit; restore verified |
 
 ## Next phase
 

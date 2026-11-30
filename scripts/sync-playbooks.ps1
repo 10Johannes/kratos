@@ -11,6 +11,7 @@ What it writes (idempotent):
   <target>/.agents/skills/<name>/SKILL.md     (Freebuff)
   <target>/.clinerules/pentest.md             (Cline always-on rules)
   <target>/AGENTS.md                          (managed kratos block for Freebuff)
+  <target>/.agents/mcp.json                   (Freebuff stdio MCP config, generated)
 
 OpenCode does not need this: its plugin registers playbooks as skills at load.
 #>
@@ -95,7 +96,7 @@ Toolkit: $toolkit` - playbook library synced to `.agents/skills/`.
 
 1. Read $toolkit\playbooks\_meta\engagement-start\SKILL.md` and `engagement-conventions\SKILL.md` first.
 2. Follow $toolkit\playbooks\<domain>\<name>\SKILL.md` phases in order.
-3. Run every target-touching command through $toolkit\scripts\kx.ps1 "<command>"` (Linux: `kx.sh`). Never run tools on the host.
+3. Run every target-touching command through the kx wrapper: "$toolkit\scripts\kx.ps1" "<command>" (PowerShell); powershell.exe -NoProfile -File "$toolkit\scripts\kx.ps1" "<command>" (Git Bash on Windows); "$($toolkit -replace '\\','/')/scripts/kx.sh" "<command>" (bash). It enforces scope + egress and runs the command inside kratos-tools. Never run tools on the host.
 4. Only touch targets in the engagement scope; default to proof-first markers and continue as the finding and scope require; record blast radius and rollback before destructive actions. DoS/availability attacks are excluded by design.
 5. Artifacts under `.pentest/engagement/<slug>/`; evidence in `evidence/`.
 6. Check egress before active phases: $toolkit\scripts\egress-check.ps1`. If unhealthy, stop.
@@ -116,6 +117,47 @@ Toolkit: $toolkit` - playbook library synced to `.agents/skills/`.
     } else {
         [IO.File]::WriteAllText($agentsFile, $block, $utf8)
         Write-Host "PASS  AGENTS.md created"
+    }
+}
+
+# ---- Freebuff MCP config (generated; gitignored) --------------------------
+# Freebuff's CLI reads .agents/mcp.json (Desktop uses Settings -> MCP / Connectors instead).
+# The file holds an absolute path, so it is generated per workspace and never committed.
+if ($Harness -eq "all" -or $Harness -eq "freebuff") {
+    $mcpFile = Join-Path $targetRoot ".agents\mcp.json"
+    $mcpPath = (Join-Path $Root "adapters\mcp\kratos_mcp.py") -replace '\\', '/'
+    $mcpSlug = $env:KRATOS_ENGAGEMENT
+    if (-not $mcpSlug) {
+        $engs = @(Get-ChildItem (Join-Path $Root ".pentest\engagement") -Directory -ErrorAction SilentlyContinue)
+        if ($engs.Count -eq 1) { $mcpSlug = $engs[0].Name }
+    }
+    if ($mcpSlug) {
+        $mcpJson = @"
+{
+  "mcpServers": {
+    "kratos": {
+      "command": "python",
+      "args": ["$mcpPath"],
+      "env": { "KRATOS_ENGAGEMENT": "$mcpSlug" }
+    }
+  }
+}
+"@
+        [IO.File]::WriteAllText($mcpFile, $mcpJson + "`n", $utf8)
+        Write-Host "PASS  MCP config -> $mcpFile (engagement: $mcpSlug)"
+    } else {
+        $mcpJson = @"
+{
+  "mcpServers": {
+    "kratos": {
+      "command": "python",
+      "args": ["$mcpPath"]
+    }
+  }
+}
+"@
+        [IO.File]::WriteAllText($mcpFile, $mcpJson + "`n", $utf8)
+        Write-Host "WARN  MCP config -> $mcpFile (set KRATOS_ENGAGEMENT: several or no engagements found)"
     }
 }
 

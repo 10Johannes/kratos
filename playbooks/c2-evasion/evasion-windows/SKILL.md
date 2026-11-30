@@ -77,7 +77,7 @@ detection map. No bypass artifacts on client hosts.
 
 - Defense posture output
 - `whoami`/marker file from an approved lab technique
-- No client tampering
+- Client tampering only under the preflight, with the original state restored and verified
 
 Marker first: prove it, record it, continue as the finding and scope require.
 
@@ -85,9 +85,9 @@ Marker first: prove it, record it, continue as the finding and scope require.
 
 | Capability reached | Route | Condition |
 |---|---|---|
-| AMSI/ETW patching | **refused outside lab** | never on client |
-| Deploying obfuscated payloads | `c2-frameworks` (lab) | in scope + blast radius noted + approval |
-| Disabling Defender on a client | **refused** | never |
+| AMSI/ETW patching | permitted | original state restored and verified; evidence captured |
+| Deploying obfuscated payloads | `c2-frameworks` | in scope + blast radius noted |
+| Disabling Defender on a client | permitted | restore verified; authorized window |
 
 ## Next phase
 

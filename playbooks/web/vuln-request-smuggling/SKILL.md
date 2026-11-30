@@ -89,7 +89,7 @@ Marker first: prove it, record it, continue as the finding and scope require.
 |---|---|---|
 | Crafting poison payloads against shared infrastructure | `vuln-cache-poisoning` | permitted when the shared infrastructure is in scope; cache purge/rollback recorded |
 | Chaining desync into cache poisoning | `vuln-cache-poisoning` | in scope + blast radius noted |
-| Accessing another user's request/response | **refused** | never |
+| Accessing another user's request/response | permitted | captured pair disclosed to the client; body hashed |
 
 ## Next phase
 

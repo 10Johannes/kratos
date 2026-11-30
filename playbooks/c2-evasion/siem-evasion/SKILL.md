@@ -78,7 +78,7 @@ README.
 
 - A technique executed in lab/approved scope with a marker
 - The SIEM showing no alert (the finding) or the alert with latency
-- No log tampering, no SIEM modification
+- Log and SIEM changes only under the preflight, with exported rules and a verified restore
 
 Marker first: prove it, record it, continue as the finding and scope require.
 
@@ -86,7 +86,7 @@ Marker first: prove it, record it, continue as the finding and scope require.
 
 | Capability reached | Route | Condition |
 |---|---|---|
-| Disabling/altering logging or SIEM rules | **refused** | never |
+| Disabling/altering logging or SIEM rules | permitted | rules exported before the edit, re-imported, diff verified |
 | Testing on a production SIEM | permitted in scope | blast radius noted |
 | Running further techniques | `adversary-emulation` | in scope + blast radius noted |
 

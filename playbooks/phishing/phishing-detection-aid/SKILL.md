@@ -87,7 +87,7 @@ docker exec kratos-tools bash -lc 'grep -iE "Authentication-Results|X-Spam|X-MS-
 |---|---|---|
 | Individual performance reporting | **refused by default** | explicit written client request + legal review |
 | Further simulations | `phishing-campaign` | in scope + blast radius noted |
-| Credential reuse from a simulation | **refused** | never |
+| Credential reuse from a simulation | permitted | in scope; rotated at teardown |
 
 ## Next phase
 

@@ -3,13 +3,14 @@
 # Validates scope, adapts SOCKS flags, syncs the gateway allowlist, runs in sandbox.
 # Refuses when the engagement's command budget (pentest.json budgets.max_commands) is spent.
 #
-# Exit: 1 usage/engagement, 2 out of scope, 3 egress down, 4 destructive without blast radius,
-#       5 C2 session open, 6 command budget exhausted
+# Exit: 1 usage/engagement, 2 out of scope, 3 egress down, 4 state-changing without blast radius,
+#       5 C2 session open, 6 command budget exhausted, 7 irreversible without disposition authority
 #
 # Usage: ./scripts/kx.sh 'nmap -Pn -sV in-scope-host'
 # Env:   KRATOS_ENGAGEMENT    slug override
 #        KRATOS_DRY_RUN=1     validate only
 #        KRATOS_INTENSITY     overrides pentest.json .intensity
+#        KRATOS_BLAST_RADIUS / KRATOS_ROLLBACK / KRATOS_AUTH_REF  recorded preconditions
 #        KRATOS_LAB_MODE=1    required for any pre-check bypass (never for client work)
 #        KRATOS_EGRESS_OFFLINE=1  skip the egress health check (needs KRATOS_LAB_MODE=1)
 set -uo pipefail
@@ -85,16 +86,36 @@ fi
 # Commands that change state on the target require a recorded precondition:
 # a blast-radius note and (where reversible) a rollback plan.
 DESTRUCTIVE_RE='(--dump\b|--file-write|--os-shell|--os-cmd|--sql-shell|(^|[[:space:]])rm[[:space:]]+-|(^|[[:space:]])dd[[:space:]]|mkfs|shred|truncate|DROP[[:space:]]+TABLE|DELETE[[:space:]]+FROM|UPDATE[[:space:]]+[^[:space:]]+[[:space:]]+SET|wmiexec|smbexec|atexec|psexec|evil-winrm|secretsdump|ntdsutil|vssadmin|crontab[[:space:]]+-|schtasks|reg[[:space:]]+add|systemctl[[:space:]]+enable|(-X|--request)[[:space:]]*(PUT|DELETE|PATCH))'
-classify() { if grep -qiE "$DESTRUCTIVE_RE" <<< "$1"; then echo destructive; else echo exploit; fi; }
+IRREVERSIBLE_RE='(mkfs|mke2fs|wipefs|sgdisk|blkdiscard|(^|[[:space:]])shred[[:space:]]|dd[[:space:]]+.*of=/dev/|format-volume|Clear-Disk|vssadmin[[:space:]]+delete[[:space:]]+shadows|DROP[[:space:]]+DATABASE|terraform[[:space:]]+destroy|Remove-ADOrganizationalUnit|--destroy)'
+classify() {
+  if grep -qiE "$IRREVERSIBLE_RE" <<< "$1"; then echo irreversible
+  elif grep -qiE "$DESTRUCTIVE_RE" <<< "$1"; then echo destructive
+  else echo exploit; fi
+}
 
 BLAST_RADIUS="${KRATOS_BLAST_RADIUS:-}"
 ROLLBACK="${KRATOS_ROLLBACK:-}"
+AUTH_REF="${KRATOS_AUTH_REF:-}"
 CMD_CLASS="$(classify "$CMD")"
-if [[ "$CMD_CLASS" == "destructive" && -z "$BLAST_RADIUS" ]]; then
-  echo "REFUSED: destructive command requires a blast-radius note." >&2
+REQUIRE_AUTH_REF=1
+if [[ -f "$ROOT/pentest.json" ]]; then
+  if command -v jq >/dev/null 2>&1; then
+    REQUIRE_AUTH_REF="$(jq -r 'if (.destructive.irreversible_requires_auth_ref // true) then 1 else 0 end' "$ROOT/pentest.json" 2>/dev/null || echo 1)"
+  elif grep -q '"irreversible_requires_auth_ref"[[:space:]]*:[[:space:]]*false' "$ROOT/pentest.json"; then
+    REQUIRE_AUTH_REF=0
+  fi
+fi
+if [[ "$CMD_CLASS" != "exploit" && -z "$BLAST_RADIUS" ]]; then
+  echo "REFUSED: state-changing command requires a blast-radius note." >&2
   echo "  re-run with KRATOS_BLAST_RADIUS='what changes, what it affects'" >&2
-  echo "  and optionally KRATOS_ROLLBACK='how to restore it'" >&2
+  echo "  and KRATOS_ROLLBACK='how to restore it' or KRATOS_AUTH_REF='disposition authority'" >&2
   exit 4
+fi
+if [[ "$CMD_CLASS" == "irreversible" && "$REQUIRE_AUTH_REF" == "1" && -z "$AUTH_REF" ]]; then
+  echo "REFUSED: irreversible action requires a client disposition authorization reference." >&2
+  echo "  re-run with KRATOS_AUTH_REF='engagement authorization reference'" >&2
+  echo "  or set destructive.irreversible_requires_auth_ref=false in pentest.json (lab only)" >&2
+  exit 7
 fi
 
 # C2 gate (decision: hard gate). A live session with no teardown record blocks new C2
@@ -384,6 +405,6 @@ if [[ -f "$META_FILE" ]]; then
   [[ "$EGRESS_IP" == "null" ]] && EGRESS_IP=""
 fi
 
-ledger "{\"ts\":\"$(now_iso)\",\"event\":\"exec\",\"cmd\":\"$(json_escape "$CMD")\",\"class\":\"$CMD_CLASS\",\"targets\":\"$(json_escape "$TARGETS")\",\"scope_check\":\"$([[ $SCOPE_BYPASS -eq 1 ]] && echo skipped || echo enforced)\",\"egress_bypass\":$([[ $EGRESS_BYPASS -eq 1 ]] && echo true || echo false),\"egress_ip\":\"$(json_escape "$EGRESS_IP")\",\"blast_radius\":\"$(json_escape "$BLAST_RADIUS")\",\"rollback\":\"$(json_escape "$ROLLBACK")\",\"exit\":$RC,\"duration_s\":$((END_EPOCH - START_EPOCH))}"
+ledger "{\"ts\":\"$(now_iso)\",\"event\":\"exec\",\"cmd\":\"$(json_escape "$CMD")\",\"class\":\"$CMD_CLASS\",\"targets\":\"$(json_escape "$TARGETS")\",\"scope_check\":\"$([[ $SCOPE_BYPASS -eq 1 ]] && echo skipped || echo enforced)\",\"egress_bypass\":$([[ $EGRESS_BYPASS -eq 1 ]] && echo true || echo false),\"egress_ip\":\"$(json_escape "$EGRESS_IP")\",\"blast_radius\":\"$(json_escape "$BLAST_RADIUS")\",\"rollback\":\"$(json_escape "$ROLLBACK")\",\"auth_ref\":\"$(json_escape "$AUTH_REF")\",\"exit\":$RC,\"duration_s\":$((END_EPOCH - START_EPOCH))}"
 
 exit $RC

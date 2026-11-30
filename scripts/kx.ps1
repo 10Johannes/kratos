@@ -14,13 +14,14 @@ Usage:
 
 Exit codes:
   1 usage/engagement error   2 target out of scope   3 egress unavailable
-  4 destructive without blast radius   5 C2 action while a session is open
-  6 command budget exhausted
+  4 state-changing without blast radius   5 C2 action while a session is open
+  6 command budget exhausted   7 irreversible without a disposition authority
 
 Env:
   KRATOS_ENGAGEMENT  engagement slug override (when several exist)
   KRATOS_DRY_RUN=1   validate only, do not execute
   KRATOS_INTENSITY   overrides pentest.json .intensity
+  KRATOS_BLAST_RADIUS / KRATOS_ROLLBACK / KRATOS_AUTH_REF  recorded preconditions
   KRATOS_LAB_MODE=1  required for any pre-check bypass (never for client work)
   KRATOS_EGRESS_OFFLINE=1  skip the egress health check (needs KRATOS_LAB_MODE=1)
 #>
@@ -280,17 +281,32 @@ if ($maxCommands -gt 0 -and -not $isDryRun) {
     }
 }
 
-# State-changing commands require a recorded precondition: blast radius and,
-# where reversible, a rollback plan.
+# State-changing commands require a recorded precondition. Reversible actions carry a rollback
+# plan; irreversible actions carry a client disposition authorization reference (policy 5.1.4 --
+# no restore path exists, so the recovery evidence is the authority).
 $destructiveRx = '(--dump\b|--file-write|--os-shell|--os-cmd|--sql-shell|(^|\s)rm\s+-|(^|\s)dd\s|mkfs|shred|truncate|DROP\s+TABLE|DELETE\s+FROM|UPDATE\s+\S+\s+SET|wmiexec|smbexec|atexec|psexec|evil-winrm|secretsdump|ntdsutil|vssadmin|crontab\s+-|schtasks|reg\s+add|systemctl\s+enable|(-X|--request)\s+(PUT|DELETE|PATCH))'
-$cmdClass = if ($cmd -match $destructiveRx) { 'destructive' } else { 'exploit' }
+$irreversibleRx = '(mkfs|mke2fs|wipefs|sgdisk|blkdiscard|(^|\s)shred\s|dd\s+.*of=/dev/|format-volume|Clear-Disk|vssadmin\s+delete\s+shadows|DROP\s+DATABASE|terraform\s+destroy|Remove-ADOrganizationalUnit|--destroy)'
 $blastRadius = [string]$env:KRATOS_BLAST_RADIUS
 $rollback = [string]$env:KRATOS_ROLLBACK
-if ($cmdClass -eq 'destructive' -and -not $blastRadius) {
-    Write-Host "REFUSED: destructive command requires a blast-radius note."
+$authRef = [string]$env:KRATOS_AUTH_REF
+$requireAuthRef = $true
+if ($config.destructive -and $null -ne $config.destructive.irreversible_requires_auth_ref) {
+    $requireAuthRef = [bool]$config.destructive.irreversible_requires_auth_ref
+}
+$cmdClass = if ($cmd -match $irreversibleRx) { 'irreversible' }
+            elseif ($cmd -match $destructiveRx) { 'destructive' }
+            else { 'exploit' }
+if ($cmdClass -ne 'exploit' -and -not $blastRadius) {
+    Write-Host "REFUSED: state-changing command requires a blast-radius note."
     Write-Host "  re-run with KRATOS_BLAST_RADIUS='what changes, what it affects'"
-    Write-Host "  and optionally KRATOS_ROLLBACK='how to restore it'"
+    Write-Host "  and KRATOS_ROLLBACK='how to restore it' or KRATOS_AUTH_REF='disposition authority'"
     exit 4
+}
+if ($cmdClass -eq 'irreversible' -and $requireAuthRef -and -not $authRef) {
+    Write-Host "REFUSED: irreversible action requires a client disposition authorization reference."
+    Write-Host "  re-run with KRATOS_AUTH_REF='engagement authorization reference'"
+    Write-Host "  or set destructive.irreversible_requires_auth_ref=false in pentest.json (lab only)"
+    exit 7
 }
 
 # C2 gate: an open session without a teardown record blocks new C2 actions.
@@ -480,6 +496,7 @@ $line = '{"ts":"' + $ts + '","event":"exec","cmd":' + (ConvertTo-Json -InputObje
         ',"egress_ip":' + (ConvertTo-Json -InputObject $egressIp -Compress) +
         ',"blast_radius":' + (ConvertTo-Json -InputObject $blastRadius -Compress) +
         ',"rollback":' + (ConvertTo-Json -InputObject $rollback -Compress) +
+        ',"auth_ref":' + (ConvertTo-Json -InputObject $authRef -Compress) +
         ',"exit":' + $rc + ',"duration_s":' + ($endEpoch - $startEpoch) + '}'
 Write-Ledger -Slug $slug -Json $line
 

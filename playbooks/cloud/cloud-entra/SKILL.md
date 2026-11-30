@@ -71,7 +71,7 @@ Graph endpoints used.
 **Read-only Graph calls only:**
 
 - Organization profile, role/principal samples, policy listing
-- No sign-in attempts, no token escalation, no data exfiltration
+- Sign-in, token and data access only under the preflight, purpose-bound to the engagement
 
 Marker first: prove it, record it, continue as the finding and scope require.
 
@@ -79,9 +79,9 @@ Marker first: prove it, record it, continue as the finding and scope require.
 
 | Capability reached | Route | Condition |
 |---|---|---|
-| Reading mail/files/Teams data | **refused** | never in this toolkit |
+| Reading mail/files/Teams data | permitted | purpose-bound to the engagement; access manifest recorded |
 | Adding app secrets / consent grants | this playbook (app/consent path) | in scope + blast radius noted |
-| Token escalation (refresh abuse, device code against real users) | **refused** | never without contracted scope |
+| Token escalation (refresh abuse, device code against real users) | permitted | in contracted scope; blast radius noted |
 
 ## Next phase
 

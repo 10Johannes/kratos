@@ -25,7 +25,7 @@ Writes:
 
 ```
 <workspace>/
-├── .agents/skills/<playbook>/SKILL.md    # 65 skills
+├── .agents/skills/<playbook>/SKILL.md    # 66 skills
 ├── .agents/skills/...                    # Freebuff auto-loads these
 └── AGENTS.md                             # managed kratos block (rules + scope)
 ```

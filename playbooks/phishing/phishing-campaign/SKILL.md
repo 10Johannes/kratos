@@ -17,7 +17,7 @@ open domain, never a harvested list.
 - Infrastructure tested (`phishing-infrastructure` PoC passed)
 - **Named authorized recipient list** (explicit individuals/test group)
 - Written approval naming the campaign, window, and stop conditions
-- Test accounts for any credential-entry step (never real passwords)
+- A handling plan for captured credentials: usable in scope, rotated at teardown, deleted after
 - A stop contact reachable during the window
 
 ## Phases
@@ -44,8 +44,8 @@ open domain, never a harvested list.
 ### Phase 4 — Tracking
 
 - Opens/clicks tracked by the platform
-- Credential capture: **test accounts only**; captured passwords are dummy values
-- Session capture (evilginx3): confined to test accounts; purge immediately
+- Credential capture: real recipients permitted in scope; usable to prove impact, hashed in the report, rotated at teardown
+- Session capture (evilginx3): permitted in scope; sessions purged after evidence capture
 
 ### Phase 5 — Metrics and teardown
 
@@ -69,7 +69,7 @@ report body), metrics, stop log, teardown.
 **Delivery + tracking to authorized recipients:**
 
 - One delivered email and one tracked click from a consenting participant
-- Test-account credentials only
+- Credentials handled under the retention rule: usable in scope to prove impact, hashed in the report, rotated at teardown, deleted after
 
 Marker first: prove it, record it, continue as the finding and scope require.
 
@@ -77,10 +77,10 @@ Marker first: prove it, record it, continue as the finding and scope require.
 
 | Capability reached | Route | Condition |
 |---|---|---|
-| Real user credentials | **refused** | never |
+| Real user credentials | permitted | usable in scope to prove impact; hashed in the report, rotated at teardown, deleted after |
 | Malware/payload attachments | **refused** | never |
 | Sending beyond the named list | **refused** | never |
-| Persistence via mail rules | **refused** | never |
+| Persistence via mail rules | permitted | rule removed and removal verified at teardown |
 
 ## Next phase
 

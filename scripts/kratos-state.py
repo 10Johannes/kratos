@@ -395,12 +395,22 @@ def _in_cidr(ip: str, cidr: str):
     return (v & mask) == (n & mask)
 
 
-FINDING_ENTRY_RE = re.compile(r"^##\s+(F-\d+)\s+(.+?)\s+[--\u2013\u2014]{1,2}\s+(\S+)\s*$", re.M)
+# F- entries are findings, C- entries are exploit chains (see playbooks/_meta/exploit-chains).
+# A C- heading used to be dropped silently here, which is why the chain machinery starts at this
+# regex: nothing downstream can see an entry this pattern does not match.
+FINDING_ENTRY_RE = re.compile(r"^##\s+([FC]-\d+)\s+(.+?)\s+[--\u2013\u2014]{1,2}\s+(\S+)\s*$", re.M)
 CLASS_RE = re.compile(r"Class:\s*(.*?)(?=\s*(?:CVSS:|Tags:|\u00b7|\||$))", re.M)
 CVSS_RE = re.compile(r"CVSS:\s*(.*?)(?=\s*(?:Tags:|\u00b7|\||$))", re.M)
 TAGS_RE = re.compile(r"Tags:\s*(.+)$", re.M)
 TARGET_RE = re.compile(r"Target:\s*([^\s]+)")
 EVIDENCE_RE = re.compile(r"Evidence:\s*(evidence/[^\s]+)")
+# The arrow in a `Chain:` line is decoration: `->`, `>>` and `→` all mean the same thing, and the
+# order of the ids is execution order.
+CHAIN_RE = re.compile(r"^[-\t ]*Chain:[ \t]*(.+?)[ \t]*$", re.M)
+ID_TOKEN_RE = re.compile(r"[FC]-\d+")
+RUNG_RE = re.compile(r"^[-\t ]*Rung:[ \t]*(\S+)", re.M)
+# `E0-negative` is a rung: a probe that established absence is recorded, not deleted.
+RUNG_VOCAB = ("E0", "E1", "E2", "E3", "E0-negative")
 
 
 def parse_finding_block(block: str) -> dict:
@@ -408,7 +418,8 @@ def parse_finding_block(block: str) -> dict:
 
     Missing fields stay None/[] - nothing is inferred from a neighbouring finding.
     """
-    out = {"class": None, "cvss": None, "tags": [], "target": None, "evidence": None}
+    out = {"class": None, "cvss": None, "tags": [], "target": None, "evidence": None,
+           "members": [], "rung": None}
     m = CLASS_RE.search(block)
     if m:
         out["class"] = m.group(1).strip()
@@ -424,6 +435,20 @@ def parse_finding_block(block: str) -> dict:
     m = EVIDENCE_RE.search(block)
     if m:
         out["evidence"] = m.group(1).strip()
+    m = CHAIN_RE.search(block)
+    if m:
+        # Order is execution order; a repeated id is a typo, not a second visit. De-duplicating
+        # keeps the constituents table and the report counts honest.
+        members = []
+        for token in ID_TOKEN_RE.findall(m.group(1)):
+            if token not in members:
+                members.append(token)
+        out["members"] = members
+    m = RUNG_RE.search(block)
+    if m:
+        raw = m.group(1).strip().rstrip(",;.")
+        canonical = {v.lower(): v for v in RUNG_VOCAB}
+        out["rung"] = canonical.get(raw.lower(), raw)
     return out
 
 
@@ -450,8 +475,11 @@ def write_findings(eng: Path, slug: str):
     if path.is_file():
         try:
             data = json.loads(path.read_text(encoding="utf-8-sig"))
-        except json.JSONDecodeError:
-            pass
+        except json.JSONDecodeError as exc:
+            # Silently resetting here would discard every operator edit (severity, status, retest
+            # history) without saying so. Rebuild from findings.md, but say why.
+            print(f"findings.json is not valid JSON ({exc}); rebuilding from findings.md",
+                  file=sys.stderr)
 
     existing = {f.get("id"): f for f in data.get("findings", []) if isinstance(f, dict)}
     assets = load_asset_index(eng)
@@ -463,12 +491,21 @@ def write_findings(eng: Path, slug: str):
         text = md.read_text(encoding="utf-8-sig", errors="replace")
         matches = list(FINDING_ENTRY_RE.finditer(text))
         seen = {m.group(1) for m in matches}
+        rejected = set()
         for i, m in enumerate(matches):
             fid = m.group(1)
             title = m.group(2).strip()
             severity = m.group(3).strip()
             end = matches[i + 1].start() if i + 1 < len(matches) else len(text)
             parsed = parse_finding_block(text[m.end():end])
+
+            is_chain = fid.startswith("C-")
+            if is_chain and len(parsed["members"]) < 2:
+                # A one-link chain is a finding. Refusing it is louder than filing it.
+                print(f"chain {fid} has fewer than two links - a one-link chain is a finding",
+                      file=sys.stderr)
+                rejected.add(fid)
+                continue
 
             asset = None
             if parsed["target"]:
@@ -502,10 +539,41 @@ def write_findings(eng: Path, slug: str):
                 entry.setdefault("title", title)
                 entry.setdefault("severity", severity)
 
+            # `rung` applies to both kinds: an F- entry can be an E0 observation or an E0-negative
+            # probe, and the report needs the value to keep it out of the findings list. Fill-only,
+            # so an operator edit wins for findings; chains refresh it below.
+            if parsed["rung"] and not entry.get("rung"):
+                entry["rung"] = parsed["rung"]
+
+            if is_chain:
+                # D5 option B: a chain is re-scored as links are proven, so its severity and title
+                # track the heading. F- entries keep setdefault semantics above, where an operator
+                # edit in findings.json always wins.
+                entry["kind"] = "chain"
+                entry["title"] = title
+                entry["severity"] = severity
+                entry["members"] = parsed["members"]
+                if parsed["rung"]:
+                    entry["rung"] = parsed["rung"]
+                entry["broken"] = False        # recomputed against the surviving ids below
+
+        # Membership drift: a chain whose link no longer exists is a false claim in the deliverable,
+        # so it stays in state, says so, and is rendered as broken rather than silently pruned.
+        all_ids = seen | rejected
+        for entry in data.get("findings", []):
+            if entry.get("kind") != "chain" or entry.get("id") not in seen:
+                continue    # a chain withdrawn from findings.md is pruned below, not diagnosed
+            missing = [str(member) for member in (entry.get("members") or []) if member not in all_ids]
+            for member in missing:
+                print(f"chain {entry.get('id')} references missing {member}", file=sys.stderr)
+            if missing:
+                entry["broken"] = True
+
         # findings.md is the source of truth for whether a finding exists: a withdrawn finding
         # must not linger in state and keep appearing in the report. Field edits on surviving
-        # entries are preserved above.
-        data["findings"] = [f for f in data.get("findings", []) if f.get("id") in seen]
+        # entries are preserved above. A chain rejected above is dropped for the same reason.
+        data["findings"] = [f for f in data.get("findings", [])
+                            if f.get("id") in seen and f.get("id") not in rejected]
 
     data["engagement"] = slug
     data["generated"] = now()

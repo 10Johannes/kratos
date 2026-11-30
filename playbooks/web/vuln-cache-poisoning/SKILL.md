@@ -84,8 +84,8 @@ Marker first: prove it, record it, continue as the finding and scope require.
 | Capability reached | Route | Condition |
 |---|---|---|
 | Serving a poisoned response to real users | **refused** | never on production |
-| Redirect poisoning (Location header) against a shared cache | **refused** | lab or explicit written approval |
-| Cache deception to capture another session | **refused** | never |
+| Redirect poisoning (Location header) against a shared cache | permitted | own objects only; unpoison verified |
+| Cache deception to capture another session | permitted | disposable account only; session destroyed after evidence |
 
 ## Next phase
 
