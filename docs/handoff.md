@@ -123,7 +123,10 @@ Rotating the key in the provider dashboard is what revokes the old one — delet
 6. **M6 live validation** — when the lab gains SIEM/EDR: `siem-evasion` detection matrix; phishing/C2 campaigns in the lab only.
 7. **Rotate the VPN key** — the current `wg0.conf` is the disposable key; rotate before any client work (§4).
 8. **`compassiloilo.ph` re-check** — one gentle GET each for `.git/HEAD`, `.env` after the WAF block ages.
-9. **Folder rename / git remote** — `Rename-Item ai-pentester kratos`; repo is local-only, add a private remote when ready.
+9. **Folder rename / git remote** — done in part: history is pushed to the private remote `origin`
+   (`https://github.com/10Johannes/kratos.git`), `master` tracks `origin/master`, and `.pentest/` stays
+   out of the push. Remaining: `Rename-Item ai-pentester kratos` — Windows refuses the move while this
+   folder is open, so run it with the editor closed and reopen the workspace at `Documents\kratos`.
 
 ## 8. Quick reference
 

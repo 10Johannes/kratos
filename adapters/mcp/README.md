@@ -48,7 +48,7 @@ The command and args are the invariant part; key names differ slightly per clien
   "mcpServers": {
     "kratos": {
       "command": "python",
-      "args": ["C:/path/to/ai-pentester/adapters/mcp/kratos_mcp.py"],
+      "args": ["C:/path/to/kratos/adapters/mcp/kratos_mcp.py"],
       "env": { "KRATOS_ENGAGEMENT": "example-com" }
     }
   }
