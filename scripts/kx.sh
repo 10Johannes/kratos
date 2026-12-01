@@ -497,7 +497,9 @@ if [[ "$EGRESS_ENFORCE" != "false" && ( "$EGRESS_PROFILE" == "wireguard" || "$EG
   fi
 fi
 
-if ! docker exec kratos-vpn-gateway /usr/local/bin/scope-sync.sh "/config/engagement/$SLUG/scope.txt" >/dev/null 2>&1; then
+# MSYS mangles the /config/... argument into a Windows path, which made every scope sync fail
+# under Git Bash (the allowlist stayed empty, so egress was dark while only a warning printed).
+if ! MSYS2_ARG_CONV_EXCL='*' MSYS2_NO_PATHCONV=1 docker exec kratos-vpn-gateway /usr/local/bin/scope-sync.sh "/config/engagement/$SLUG/scope.txt" >/dev/null 2>&1; then
   echo "WARNING: gateway scope sync failed --- the nftables allowlist (exclusions included) may be stale." >&2
 fi
 # /workspace is container-local (created at build), so pointing it at the engagement keeps the

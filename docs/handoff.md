@@ -22,7 +22,7 @@ Last updated: 2026-11-23, branch `doctrine/flat-authority`.
 | Traffic capture | **not implemented** — mitmproxy is in the image, but per-command wiring proved unstable (see limitations) |
 | Report | `scripts/kratos-report.py`, `kratos.ps1 report`, MCP `kratos_report` — works in any harness |
 | MCP | `adapters/mcp/kratos_mcp.py` — stdio server, 12 tools, untrusted-output framing |
-| Harness | `scripts/verify.ps1` — 58 checks: **58 pass / 0 fail / 0 skip** |
+| Harness | `scripts/verify.ps1` — 59 checks: **59 pass / 0 fail / 0 skip** |
 | OpenCode | plugin `kratos`: 7 tools, 3 commands, 3 agents, skills auto-registered |
 | Cline + Freebuff | `sync-playbooks` adapters, `.clinerules`, `AGENTS.md`, tutorials |
 | Intel / coverage | `coverage.md` (48 ATT&CK / 24 WSTG), 18 chains, `intel/cve-families.json` (15 CVEs, dated), 25 ports, 17 technologies |
@@ -31,11 +31,20 @@ Last updated: 2026-11-23, branch `doctrine/flat-authority`.
 ## 2. Validated vs not
 
 **Validated end to end (this machine, images built, stack running):**
-- `verify.ps1` — **58 pass / 0 fail / 0 skip**, including live gateway enforcement (in-scope `200`, out-of-scope `000`, excluded `000`), the exclusion matrix on both wrappers, and the kill-switch (no config / dead peer: gateway up, deny-by-default, egress dark)
+- `verify.ps1` — **59 pass / 0 fail / 0 skip**, including live gateway enforcement (in-scope `200`, out-of-scope `000`, excluded `000`), the exclusion matrix on both wrappers, and the kill-switch (no config / dead peer: gateway up, deny-by-default, egress dark)
 - Egress — WireGuard handshake fresh, exit IP `149.40.62.107`, DNS resolved through the tunnel
 - `check-tools.py` — 32 tools verified runnable inside the image, 0 required missing
 - **First engagement run through the full path** — OWASP Juice Shop as a lab target on loopback inside the gateway namespace (never traverses egress), `vuln-sqli` found a pre-auth login bypass: `401` → `200` with an admin JWT; evidence package, `findings.md`, `ledger.jsonl` (2 runs) and `graph.db`/`findings.json` all populated
 - **MCP driven by a real client** — OpenCode connected to `adapters/mcp`, `kratos_state` / `kratos_assets` / `kratos_ledger` returned nonce-framed results
+- **OOB harness end to end (live)** — `interactsh-client` registered through `kx` against
+  `oast.pro`, a real HTTP interaction arrived carrying the engagement marker (recorded as `http`,
+  `tagged: true`), and `ingest` wrote `evidence/oob/oob.jsonl` (30 interactions, 1 tagged) in a
+  throwaway `oob-lab` engagement. Notes from the run: the client needs `-duc -s oast.pro` (its
+  version check and server rotation time out behind the allowlist), and the gateway resolves
+  `service:` entries at sync time while the provider round-robins A records, so the first sync can
+  admit only one of the collector's two addresses — a second `kx` call (which re-syncs) converges.
+  A marker in the host label is only proof when the *target* does the lookup; our own resolver can
+  answer the wildcard from cache and register nothing, so HTTP callbacks carry the marker in the path.
 - `lint-playbooks.py` — 70 playbooks, 0 errors
 - `check-config.py` — every `pentest.json` key and every `tools.yml` entry is consumed or structurally valid
 - `check-refs.py` — 222 playbook cross-references resolve
@@ -45,9 +54,6 @@ Last updated: 2026-11-23, branch `doctrine/flat-authority`.
 **Not yet validated:**
 - A second, different class end to end (the SQLi path proved the loop; injection classes share it)
 - `vuln-shell-cves` against a live host, and `intel/cve-families.json` freshness after 2026-11-23
-- **The OOB harness against a live interactsh client.** `init` and `ingest` are verified with a
-  synthetic callback; no real registration, DNS hit or HTTP hit has been exercised here yet, so the
-  client command in the playbooks is documented rather than observed.
 - Traffic capture and the `full` profile (see §6)
 
 **Historical, from the earlier machine (not re-verified here):**

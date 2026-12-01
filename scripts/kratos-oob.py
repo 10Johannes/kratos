@@ -159,6 +159,10 @@ def _hit_from_row(row: dict, domain: str, marker: str) -> dict | None:
         if not full and row.get(key):
             full = f"{row[key]}.{domain}"
     full = full.strip().lower().rstrip(".")
+    if full and "." not in full:
+        # interactsh writes the bare registration id in `full-id`; the queried name is
+        # `<id>.<server>`, so the domain has to be added back before the membership test.
+        full = f"{full}.{domain}"
     if not full:
         return None
     if not (full == domain or full.endswith("." + domain)):

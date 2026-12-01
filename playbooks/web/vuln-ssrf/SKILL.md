@@ -85,9 +85,18 @@ proves a server-side fetch, and only the engagement id travels:
 docker exec kratos-tools bash -lc 'curl -s -o /dev/null "https://TARGET/api/fetch?url=http%3A%2F%2FENGID.INTERACTSH"'
 ```
 
-(`ENGID` = engagement_id from `metadata.json`; `INTERACTSH` = the
-engagement's interactsh domain.) Poll the callback log and save it — the
-logged DNS/HTTP hit on `ENGID.INTERACTSH` is the evidence.
+(`ENGID` = engagement_id from `metadata.json`; `INTERACTSH` = the domain
+`scripts/kratos-oob.py init` recorded.) Then fold the client's JSONL into the engagement:
+
+```bash
+python scripts/kratos-oob.py ingest    # -> evidence/oob/oob.jsonl, tagged with the marker
+python scripts/kratos-oob.py list
+```
+
+A hit is recorded only while the `interactsh-client` registration is alive. Put the marker in
+the path for HTTP callbacks (`http://INTERACTSH/ENGID`) — that form is observed end to end — and
+in the host only where the *target* resolves it (blind DNS, XXE, command injection): our own
+resolver can answer a wildcard from cache and then nothing reaches the collector.
 
 ### Phase 4 — Limited internal port/scheme probing (paced)
 

@@ -1322,6 +1322,16 @@ finally {
 }
 
 
+# ---------------------------------------------------------------- harness portability
+# 35. Git Bash (Freebuff's shell) rewrites a bare /path argument before docker sees it. That made
+#     every gateway scope sync fail silently (allowlist empty, egress dark) and left /workspace
+#     unset; both calls now opt out explicitly. The code-shape assertion guards the invariant.
+$kxShText = if (Test-Path (Join-Path $Root "scripts/kx.sh")) { [IO.File]::ReadAllText((Join-Path $Root "scripts/kx.sh")) } else { "" }
+$syncGuarded = $kxShText -match "MSYS2_ARG_CONV_EXCL='\*' MSYS2_NO_PATHCONV=1 docker exec kratos-vpn-gateway"
+$lnGuarded = $kxShText -match "MSYS2_ARG_CONV_EXCL='\*' MSYS2_NO_PATHCONV=1 docker exec kratos-tools ln"
+if ($syncGuarded -and $lnGuarded) { Pass "kx.sh container paths (scope sync and /workspace opt out of MSYS rewriting)" }
+else { Fail "kx.sh container paths: sync=$syncGuarded workspace=$lnGuarded" }
+
 # ---------------------------------------------------------------- summary
 Write-Host ""
 Write-Host "$pass passed, $fail failed, $skip skipped"
