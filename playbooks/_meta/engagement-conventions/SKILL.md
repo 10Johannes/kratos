@@ -37,6 +37,10 @@ so tool output saved inside the container lands on the host automatically.
 artifacts are reachable by an explicit read or from the shell, not by project-wide search. Do not
 "fix" that by committing engagement state.
 
+`scope.txt` exclusions (`!host:` / `!ip:` / `!cidr:`) are deny-first: an excluded target is refused at
+`kx` (exit 2) and dropped by the gateway allowlist even when the same target also matches an include,
+and an exclusion the wrapper cannot evaluate is refused (exit 1) instead of being skipped.
+
 ### Phase rules — proof-first policy
 
 **Prove cheaply, then continue.** Every exploitation playbook proves its finding with a benign

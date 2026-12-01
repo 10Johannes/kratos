@@ -97,6 +97,10 @@ when spent), enforces the destructive preconditions (exit 4 without a blast radi
 exit 7 for an irreversible action without a disposition authority), syncs the
 gateway allowlist, and runs the command inside `kratos-tools`.
 
+`scope.txt` exclusions (`!host:` / `!ip:` / `!cidr:`) win over includes and over `service:` entries:
+an excluded target is refused (exit 2) and dropped by the gateway allowlist, and an exclusion form the
+wrapper cannot evaluate is refused (exit 1) rather than ignored.
+
 Diagnostics: `-DryRun` (or `KRATOS_DRY_RUN=1`) shows the final command without
 executing. `KRATOS_EGRESS_OFFLINE=1` is a lab-only override.
 

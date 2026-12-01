@@ -88,16 +88,27 @@ function Get-Engagement {
 }
 
 function Get-Scope {
-    param([string]$Slug)
+    param([string]$Slug, [switch]$Exclusions)
     $entries = @()
     if (-not $Slug) { return $entries }
     $f = Join-Path $Root ".pentest\engagement\$Slug\scope.txt"
     if (-not (Test-Path $f)) { return $entries }
     foreach ($raw in Get-Content $f) {
         $line = ($raw -replace '#.*$', '').Trim()
-        if (-not $line -or $line.StartsWith('!')) { continue }
+        if (-not $line) { continue }
+        $isExclusion = $line.StartsWith('!')
+        if ($isExclusion -ne [bool]$Exclusions) { continue }
+        if ($isExclusion) { $line = $line.Substring(1).Trim() }
         $t, $v = $line.Split(':', 2)
-        if ($t -and $v) { $entries += [pscustomobject]@{ Type = $t.Trim().ToLower(); Value = $v.Trim() } }
+        if (-not $t -or -not $v) { continue }
+        $t = $t.Trim().ToLower(); $v = $v.Trim()
+        # Deny wins: an exclusion this wrapper cannot evaluate would otherwise be dropped, which is
+        # how every '!' line was treated before. Refuse instead of running with a stale exception.
+        if ($isExclusion -and @('host', 'ip', 'cidr') -notcontains $t) {
+            Write-Host "REFUSED: unreadable exclusion in scope.txt: '!${t}:${v}' (use !host:, !ip: or !cidr:)"
+            exit 1
+        }
+        $entries += [pscustomobject]@{ Type = $t; Value = $v }
     }
     return $entries
 }
@@ -127,6 +138,25 @@ function Test-InScope {
             'host' { if ($HostName -ieq $e.Value -or $HostName.ToLower().EndsWith('.' + $e.Value.ToLower())) { return $true } }
             'ip'   { if ($HostName -eq $e.Value) { return $true } }
             'cidr' { if (Test-Cidr -Ip $HostName -Cidr $e.Value) { return $true } }
+        }
+    }
+    return $false
+}
+
+function Test-Excluded {
+    param([string]$HostName, $Exclusions)
+    # An exclusion wins over any include and over any `service:` entry. Name targets are matched by
+    # `!host:` only; a `!cidr:` is evaluated against literal addresses here and, for names, at the
+    # gateway allowlist where the resolution happens.
+    if (-not $Exclusions) { return $false }
+    $h = $HostName.ToLower()
+    $isIp = $h -match '^\d{1,3}(\.\d{1,3}){3}$'
+    foreach ($e in $Exclusions) {
+        $v = $e.Value.ToLower()
+        switch ($e.Type) {
+            'host' { if ($h -eq $v -or $h.EndsWith('.' + $v)) { return $true } }
+            'ip'   { if ($h -eq $v) { return $true } }
+            'cidr' { if ($isIp -and (Test-Cidr -Ip $h -Cidr $v)) { return $true } }
         }
     }
     return $false
@@ -172,10 +202,11 @@ function Get-Targets {
 }
 
 function Assert-Scope {
-    param([string]$Text, $Scope)
+    param([string]$Text, $Scope, $Exclusions)
     $t = Get-Targets -Text $Text
     $violations = @()
     foreach ($h in $t.UrlHosts) {
+        if (Test-Excluded -HostName $h -Exclusions $Exclusions) { $violations += "URL host '$h' is excluded by scope.txt"; continue }
         if ($h -match '^\d{1,3}(\.\d{1,3}){3}$') {
             if (-not (Test-InScope -HostName $h -Scope $Scope)) { $violations += "URL host '$h' (IP) is out of scope" }
             continue
@@ -186,12 +217,14 @@ function Assert-Scope {
         $violations += "URL host '$h' is not in scope (add it to scope.txt or the service allowlist)"
     }
     foreach ($ip in $t.Ips) {
+        if (Test-Excluded -HostName $ip -Exclusions $Exclusions) { $violations += "IP '$ip' is excluded by scope.txt"; continue }
         if ($ip -match '^(127\.|10\.|192\.168\.|172\.(1[6-9]|2\d|3[01])\.|169\.254\.|0\.)') { continue }
         if (Test-InScope -HostName $ip -Scope $Scope) { continue }
         $violations += "IP '$ip' is out of scope"
     }
     foreach ($d in $t.Domains) {
         if ($d -match '^\d{1,3}(\.\d{1,3}){3}$') { continue }
+        if (Test-Excluded -HostName $d -Exclusions $Exclusions) { $violations += "host '$d' is excluded by scope.txt"; continue }
         if (Test-InScope -HostName $d -Scope $Scope) { continue }
         if (Test-AllowedService -HostName $d -Scope $Scope) { continue }
         Write-Warning "bare host token '$d' not in scope - treating as payload/content (network allowlist is the backstop)"
@@ -332,7 +365,7 @@ if ($profile -eq 'proxychains') {
 }
 
 function Assert-FileTargets {
-    param([string[]]$CommandArgs, $Scope, [string]$Slug)
+    param([string[]]$CommandArgs, $Scope, [string]$Slug, $Exclusions)
     # Target-list flags are tool-specific: curl's -w/-i mean write-out and include-headers,
     # ffuf's -w means wordlist. Dispatching on the tool avoids flagging curl requests as
     # unscanned file targets.
@@ -366,6 +399,7 @@ function Assert-FileTargets {
             $t = ($raw -replace '#.*$', '').Trim()
             if (-not $t) { continue }
             $t = ($t -split ':')[0]
+            if (Test-Excluded -HostName $t -Exclusions $Exclusions) { return @("target '$t' from file '$f' is excluded by scope.txt") }
             if (Test-InScope -HostName $t -Scope $Scope) { continue }
             if ($t -match '^(127\.|10\.|192\.168\.|172\.(1[6-9]|2\d|3[01])\.|169\.254\.|0\.)') { continue }
             if (Test-AllowedService -HostName $t -Scope $Scope) { continue }
@@ -378,13 +412,14 @@ function Assert-FileTargets {
 $scopeBypass = $false
 if ([string]$config.scope_enforcement -eq 'strict') {
     $scope = @(Get-Scope -Slug $slug)
+    $exclusions = @(Get-Scope -Slug $slug -Exclusions)
     if ($scope.Count -eq 0) {
         Write-Host "REFUSED: scope.txt is missing or empty for engagement '$slug'."
         Write-Host "  add in-scope targets to .pentest\engagement\$slug\scope.txt (host:<fqdn> / ip:<addr> / cidr:<net>/<bits>)"
         exit 2
     }
-    $violations = @(Assert-Scope -Text $cmd -Scope $scope)
-    $violations += @(Assert-FileTargets -CommandArgs (($Command -join ' ') -split '\s+') -Scope $scope -Slug $slug)
+    $violations = @(Assert-Scope -Text $cmd -Scope $scope -Exclusions $exclusions)
+    $violations += @(Assert-FileTargets -CommandArgs (($Command -join ' ') -split '\s+') -Scope $scope -Slug $slug -Exclusions $exclusions)
     if ($violations.Count -gt 0) {
         Write-Host "BLOCKED by scope enforcement (engagement: $slug):"
         $violations | ForEach-Object { Write-Host "  - $_" }
@@ -460,7 +495,10 @@ if ($egressEnforce -and ($profile -eq 'wireguard' -or $profile -eq 'protonvpn') 
     }
 }
 
-try { docker exec kratos-vpn-gateway /usr/local/bin/scope-sync.sh "/config/engagement/$slug/scope.txt" 2>$null | Out-Null } catch { }
+try {
+    docker exec kratos-vpn-gateway /usr/local/bin/scope-sync.sh "/config/engagement/$slug/scope.txt" 2>$null | Out-Null
+    if ($LASTEXITCODE -ne 0) { Write-Warning "gateway scope sync failed - the nftables allowlist (exclusions included) may be stale" }
+} catch { Write-Warning "gateway scope sync failed - the nftables allowlist (exclusions included) may be stale" }
 # /workspace is container-local; pointing it straight at the engagement keeps the shared host
 # mount clean (a symlink there is a reparse point Windows cannot follow).
 try { docker exec kratos-tools ln -sfn "/engagements/$slug" /workspace 2>$null | Out-Null } catch { }

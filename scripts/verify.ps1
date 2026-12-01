@@ -6,7 +6,7 @@ Kratos verification harness - run after every change (the "tests after" rule).
   .\scripts\verify.ps1 -Strict    # SKIPs also fail (release gate)
 
 Checks: repo structure, playbook lint, PowerShell parse, bash syntax,
-kx scope matrix (ps1 + sh), gateway scope enforcement pair, egress health.
+kx scope matrix (ps1 + sh) incl. exclusions, gateway scope enforcement pair, egress health.
 Docker-dependent checks are skipped when the sandbox is not built/running.
 Exit: 0 = no failures, 1 = at least one failure.
 #>
@@ -236,7 +236,8 @@ $oldEng = $env:KRATOS_ENGAGEMENT
 $oldDry = $env:KRATOS_DRY_RUN
 try {
     New-Item -ItemType Directory -Force -Path $engDir | Out-Null
-    Set-Content (Join-Path $engDir "scope.txt") -Value @("host:example.com", "cidr:203.0.113.0/24", "ip:198.51.100.7")
+    Set-Content (Join-Path $engDir "scope.txt") -Value @("host:example.com", "cidr:203.0.113.0/24", "ip:198.51.100.7",
+        "!host:prod.example.com", "!cidr:203.0.113.128/25", "!ip:198.51.100.7")
     $env:KRATOS_ENGAGEMENT = $slug
     $env:KRATOS_DRY_RUN = "1"
 
@@ -244,14 +245,18 @@ try {
         @{ cmd = "nmap -Pn example.com";        expect = 0 },
         @{ cmd = "nmap -Pn 203.0.113.55";       expect = 0 },
         @{ cmd = "nmap -Pn 8.8.8.8";            expect = 2 },
-        @{ cmd = "curl https://evil.example/x"; expect = 2 }
+        @{ cmd = "curl https://evil.example/x"; expect = 2 },
+        # exclusions win over an include of the same target (deny wins)
+        @{ cmd = "curl https://prod.example.com/x"; expect = 2 },
+        @{ cmd = "nmap -Pn 203.0.113.200";      expect = 2 },
+        @{ cmd = "nmap -Pn 198.51.100.7";       expect = 2 }
     )
     $bad = @()
     foreach ($c in $cases) {
         & powershell -NoProfile -ExecutionPolicy Bypass -File $kx $c.cmd *> $null
         if ($LASTEXITCODE -ne $c.expect) { $bad += "$($c.cmd) (got $LASTEXITCODE, want $($c.expect))" }
     }
-    if ($bad.Count -eq 0) { Pass "kx.ps1 scope matrix (4 cases)" } else { Fail "kx.ps1 scope matrix: $($bad -join '; ')" }
+    if ($bad.Count -eq 0) { Pass "kx.ps1 scope matrix (7 cases)" } else { Fail "kx.ps1 scope matrix: $($bad -join '; ')" }
 
     # aggression guard: injection + clamping
     $guardCases = @(
@@ -272,7 +277,7 @@ try {
             & $bash (Join-Path $Root "scripts\kx.sh") $c.cmd *> $null
             if ($LASTEXITCODE -ne $c.expect) { $bad += "$($c.cmd) (got $LASTEXITCODE, want $($c.expect))" }
         }
-        if ($bad.Count -eq 0) { Pass "kx.sh scope matrix (4 cases)" } else { Fail "kx.sh scope matrix: $($bad -join '; ')" }
+        if ($bad.Count -eq 0) { Pass "kx.sh scope matrix (7 cases)" } else { Fail "kx.sh scope matrix: $($bad -join '; ')" }
     } else { Skip "kx.sh scope matrix (bash not found)" }
 
     # ------------------------------------------------------------ enforcement checks
@@ -297,6 +302,20 @@ try {
     & powershell -NoProfile -ExecutionPolicy Bypass -File $kx "nmap -iL hosts.txt" *> $null
     $fileCode = $LASTEXITCODE
     if ($fileCode -eq 2) { Pass "file target list validated (exit 2)" } else { Fail "file target list returned $fileCode, want 2" }
+
+    # 3b. exclusions apply to file-supplied target lists too
+    Set-Content (Join-Path $engDir "hosts-excl.txt") -Value "prod.example.com"
+    & powershell -NoProfile -ExecutionPolicy Bypass -File $kx "nmap -iL hosts-excl.txt" *> $null
+    $exclFileCode = $LASTEXITCODE
+    if ($exclFileCode -eq 2) { Pass "excluded file target refused (exit 2)" } else { Fail "excluded file target returned $exclFileCode, want 2" }
+
+    # 3c. an exclusion form the enforcers cannot evaluate fails closed instead of being ignored
+    $scopeBeforeBad = Get-Content $scopePath -Raw
+    Add-Content $scopePath -Value "!wildcard:*.example.com"
+    & powershell -NoProfile -ExecutionPolicy Bypass -File $kx "nmap -Pn example.com" *> $null
+    $badExclCode = $LASTEXITCODE
+    Set-Content $scopePath -Value $scopeBeforeBad
+    if ($badExclCode -eq 1) { Pass "unparseable exclusion refused (exit 1)" } else { Fail "unparseable exclusion returned $badExclCode, want 1" }
 
     # 4. pre-check bypass requires lab mode and is recorded
     $env:KRATOS_EGRESS_OFFLINE = "1"
@@ -1062,6 +1081,11 @@ try {
         $outCode = (Invoke-Docker @("exec", "kratos-vpn-gateway", "curl", "-s", "-o", "/dev/null", "-w", "%{http_code}", "--max-time", "6", "https://example.net") 30).Out.Trim()
         if ($inCode -eq "200") { Pass "gateway: in-scope fetch (200)" } else { Fail "gateway: in-scope fetch returned '$inCode'" }
         if ($outCode -ne "200") { Pass "gateway: out-of-scope fetch blocked ($outCode)" } else { Fail "gateway: out-of-scope fetch NOT blocked" }
+        # an exclusion must beat the allowlist at the network layer, not only at the wrapper
+        Set-Content (Join-Path $engDir "scope.txt") -Value @("host:example.com", "!host:example.com")
+        [void](Invoke-Docker @("exec", "kratos-vpn-gateway", "/usr/local/bin/scope-sync.sh", "/config/engagement/$slug/scope.txt") 30)
+        $exclCode = (Invoke-Docker @("exec", "kratos-vpn-gateway", "curl", "-s", "-o", "/dev/null", "-w", "%{http_code}", "--max-time", "8", "https://example.com") 20).Out.Trim()
+        if ($exclCode -ne "200") { Pass "gateway: excluded host blocked ($exclCode)" } else { Fail "gateway: excluded host NOT blocked" }
         # flush the allowlist
         Set-Content (Join-Path $engDir "scope.txt") -Value @("# verification complete")
         [void](Invoke-Docker @("exec", "kratos-vpn-gateway", "/usr/local/bin/scope-sync.sh", "/config/engagement/$slug/scope.txt") 30)

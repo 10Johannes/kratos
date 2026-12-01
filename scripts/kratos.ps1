@@ -250,6 +250,20 @@ function Invoke-Engagement([string]$target) {
     $scopeFile = Join-Path $dir "scope.txt"
     if (-not (Test-Path $scopeFile)) { Set-Content $scopeFile $norm; OK "scope: $norm" }
 
+    # Exclusions live in scope.txt (!host: / !ip: / !cidr:). Mirror them into the record so metadata
+    # matches what the wrappers and the gateway actually enforce.
+    $excl = @()
+    if (Test-Path $scopeFile) {
+        foreach ($raw in Get-Content $scopeFile) {
+            $l = ($raw -replace '#.*$', '').Trim()
+            if (-not $l.StartsWith('!')) { continue }
+            $p = $l.Substring(1).Split(':', 2)
+            if ($p.Count -eq 2 -and $p[0].Trim() -and $p[1].Trim()) {
+                $excl += @{ type = $p[0].Trim().ToLower(); value = $p[1].Trim() }
+            }
+        }
+    }
+
     $metaFile = Join-Path $dir "metadata.json"
     if (-not (Test-Path $metaFile)) {
         $eid = "ENG-$((Get-Date).ToString('yyyyMMdd'))-" + (-join ((48..57) + (65..90) | Get-Random -Count 4 | ForEach-Object { [char]$_ }))
@@ -260,7 +274,7 @@ function Invoke-Engagement([string]$target) {
             slug          = $slug
             intensity     = "balanced"
             scope         = @(@{ type = $parts[0]; value = $parts[1]; notes = "" })
-            exclusions    = @()
+            exclusions    = @($excl)
             egress        = @{ profile = "pending"; verified_ip = $null }
             created       = (Get-Date).ToString("o")
         } | ConvertTo-Json -Depth 6 | Set-Content $metaFile

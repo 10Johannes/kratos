@@ -5,6 +5,7 @@
 #
 # Exit: 1 usage/engagement, 2 out of scope, 3 egress down, 4 state-changing without blast radius,
 #       5 C2 session open, 6 command budget exhausted, 7 irreversible without disposition authority
+#       Exclusions in scope.txt (!host: / !ip: / !cidr:) override includes: deny wins.
 #
 # Usage: ./scripts/kx.sh 'nmap -Pn -sV in-scope-host'
 # Env:   KRATOS_ENGAGEMENT    slug override
@@ -47,6 +48,38 @@ if [[ -z "$SLUG" ]]; then
   else echo "No engagement found --- run engagement-start first" >&2; exit 1; fi
 fi
 SCOPE_FILE="$ROOT/.pentest/engagement/$SLUG/scope.txt"
+
+# ------ exclusions (deny wins) ----------------------------------------------------------------------
+# A RoE exclusion (!host: / !ip: / !cidr:) is subtracted before validation: it beats any include and
+# any `service:` entry. An exclusion form this wrapper cannot evaluate fails closed rather than being
+# skipped, which is how every '!' line used to be treated.
+EX_HOSTS=(); EX_IPS=(); EX_CIDRS=()
+if [[ -f "$SCOPE_FILE" ]]; then
+  while IFS= read -r raw || [[ -n "$raw" ]]; do
+    line="${raw%%#*}"; line="$(echo "$line" | xargs)"
+    [[ "$line" == "!"* ]] || continue
+    body="$(echo "${line#!}" | xargs)"
+    t="${body%%:*}"; v="${body#*:}"
+    if [[ -z "$body" || "$body" != *:* || -z "$v" ]]; then
+      echo "REFUSED: unreadable exclusion in scope.txt: '$line' (use !host:, !ip: or !cidr:)" >&2
+      exit 1
+    fi
+    case "$t" in
+      host) EX_HOSTS+=("${v,,}") ;;
+      ip)   EX_IPS+=("$v") ;;
+      cidr) EX_CIDRS+=("$v") ;;
+      *) echo "REFUSED: unreadable exclusion in scope.txt: '$line' (use !host:, !ip: or !cidr:)" >&2; exit 1 ;;
+    esac
+  done < "$SCOPE_FILE"
+fi
+
+is_excluded() { # host --- an exclusion wins over any include or service entry
+  local h="${1,,}" e
+  for e in ${EX_HOSTS[@]+"${EX_HOSTS[@]}"}; do [[ "$h" == "$e" || "$h" == *".$e" ]] && return 0; done
+  for e in ${EX_IPS[@]+"${EX_IPS[@]}"}; do [[ "$h" == "$e" ]] && return 0; done
+  for e in ${EX_CIDRS[@]+"${EX_CIDRS[@]}"}; do in_cidr "$h" "$e" && return 0; done
+  return 1
+}
 
 # ------ ledger + lab mode -------------------------------------------------------------------------------------------------------------------
 json_escape() { printf '%s' "$1" | tr '\n\r\t' '   ' | sed -e 's/\\/\\\\/g' -e 's/"/\\"/g'; }
@@ -233,6 +266,7 @@ scan_file_targets() {
             t="${t%%#*}"; t="$(echo "$t" | xargs)"
             [[ -z "$t" ]] && continue
             t="${t%%:*}"
+            if is_excluded "$t"; then echo "BLOCKED (excluded by scope.txt, from $f): $t" >&2; return 1; fi
             in_scope "$t" && continue
             is_private "$t" && continue
             is_service "$t" && continue
@@ -262,6 +296,7 @@ if [[ "$SCOPE_ENFORCEMENT" == "strict" ]]; then
   CMD_TARGETS="$(sed -E "s/(-H|--header)([[:space:]]+|=)('[^']*'|\"[^\"]*\"|[^[:space:]]+)/ /g" <<< "$CMD")"
   while read -r host; do
     [[ -z "$host" ]] && continue
+    if is_excluded "$host"; then echo "BLOCKED (excluded by scope.txt): $host" >&2; blocked=1; continue; fi
     in_scope "$host" && continue
     is_service "$host" && continue
     [[ "$host" == "localhost" || "$host" == "127.0.0.1" ]] && continue
@@ -271,6 +306,7 @@ if [[ "$SCOPE_ENFORCEMENT" == "strict" ]]; then
 
   while read -r ip; do
     [[ -z "$ip" ]] && continue
+    if is_excluded "$ip"; then echo "BLOCKED (excluded by scope.txt): $ip" >&2; blocked=1; continue; fi
     is_private "$ip" && continue
     in_scope "$ip" && continue
     echo "BLOCKED (out-of-scope IP): $ip" >&2
@@ -375,7 +411,9 @@ if [[ "$EGRESS_ENFORCE" != "false" && ( "$EGRESS_PROFILE" == "wireguard" || "$EG
   fi
 fi
 
-docker exec kratos-vpn-gateway /usr/local/bin/scope-sync.sh "/config/engagement/$SLUG/scope.txt" >/dev/null 2>&1 || true
+if ! docker exec kratos-vpn-gateway /usr/local/bin/scope-sync.sh "/config/engagement/$SLUG/scope.txt" >/dev/null 2>&1; then
+  echo "WARNING: gateway scope sync failed --- the nftables allowlist (exclusions included) may be stale." >&2
+fi
 # /workspace is container-local (created at build), so pointing it at the engagement keeps the
 # shared host mount clean: writing a symlink into the bind-mounted engagement root produced a
 # reparse point Windows cannot follow and broke directory enumeration on the host.

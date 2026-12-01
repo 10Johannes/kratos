@@ -14,14 +14,14 @@ Last updated: 2026-11-23, branch `doctrine/flat-authority`.
 | Doctrine | flat authority: scope + law are the boundary; PoC is the default proof, not a ceiling; reversible continuation replaces approval gates, irreversible actions take one confirmation and a disposition authority; unbounded DoS excluded, bounded fault injection in scope |
 | Exploit chains | `C-xx` entries are first-class: parser (`kind`/`members`/`rung`), **Attack chains** report section with constituents, chain retest with `broken_at`, `E0-negative` under untested/negative. `playbooks/_meta/exploit-chains/` holds 46 templates, the E0–E3 ladder and the per-family artifact gate |
 | Sandbox | `kratos-tools:core-v1` (Kali, **32 tools verified runnable**, **8.83 GB**) + `kratos-vpn-gateway:v1` (41.2 MB) |
-| Enforcement | `kx` (scope validation, base64 transport, egress gate, aggression guard, two-class destructive precondition: exit 4 / exit 7), ps1 + sh |
+| Enforcement | `kx` (scope validation with deny-first `!host:` / `!ip:` / `!cidr:` exclusions, base64 transport, egress gate, aggression guard, two-class destructive precondition: exit 4 / exit 7), ps1 + sh |
 | Ledger | `.pentest/engagement/<slug>/ledger.jsonl` — every exec and every bypass, with scope/egress flags |
 | State model | `scripts/kratos-state.py` → `findings.json` + `graph.db` (assets, scope coverage, runs) |
 | C2 sessions | `scripts/c2-session.py` + `sessions.json`; `kx` refuses new C2 actions while a session is open (exit 5) |
 | Traffic capture | **not implemented** — mitmproxy is in the image, but per-command wiring proved unstable (see limitations) |
 | Report | `scripts/kratos-report.py`, `kratos.ps1 report`, MCP `kratos_report` — works in any harness |
 | MCP | `adapters/mcp/kratos_mcp.py` — stdio server, 12 tools, untrusted-output framing |
-| Harness | `scripts/verify.ps1` — 47 checks: **47 pass / 0 fail / 0 skip** |
+| Harness | `scripts/verify.ps1` — 50 checks: **50 pass / 0 fail / 0 skip** |
 | OpenCode | plugin `kratos`: 7 tools, 3 commands, 3 agents, skills auto-registered |
 | Cline + Freebuff | `sync-playbooks` adapters, `.clinerules`, `AGENTS.md`, tutorials |
 | Intel / coverage | `coverage.md` (48 ATT&CK / 24 WSTG), 18 chains, `intel/cve-families.json` (15 CVEs, dated), 25 ports, 17 technologies |
@@ -30,7 +30,7 @@ Last updated: 2026-11-23, branch `doctrine/flat-authority`.
 ## 2. Validated vs not
 
 **Validated end to end (this machine, images built, stack running):**
-- `verify.ps1` — **41 pass / 0 fail / 0 skip**, including live gateway enforcement (in-scope `200`, out-of-scope `000`)
+- `verify.ps1` — **50 pass / 0 fail / 0 skip**, including live gateway enforcement (in-scope `200`, out-of-scope `000`, excluded `000`) and the exclusion matrix on both wrappers
 - Egress — WireGuard handshake fresh, exit IP `149.40.62.107`, DNS resolved through the tunnel
 - `check-tools.py` — 32 tools verified runnable inside the image, 0 required missing
 - **First engagement run through the full path** — OWASP Juice Shop as a lab target on loopback inside the gateway namespace (never traverses egress), `vuln-sqli` found a pre-auth login bypass: `401` → `200` with an admin JWT; evidence package, `findings.md`, `ledger.jsonl` (2 runs) and `graph.db`/`findings.json` all populated
@@ -87,6 +87,10 @@ Rotating the key in the provider dashboard is what revokes the old one — delet
 - **macOS**: works incidentally; script parity is maintained but not validated
 - Flat `docker/secrets/`, `docker/wordlists/`, `pentest.json`, `.pentest/` are gitignored
 - **Python on Windows**: `python` on PATH may be the Microsoft Store stub (exit 9009). `verify.ps1` probes PATH and standard install locations; MCP client configs must point at a real interpreter
+
+- **Gateway scripts are baked into the image.** `scope-sync.sh` is `COPY`d, not mounted, so a change
+  to it only takes effect after `docker compose -f docker/compose.egress.yml build vpn-gateway`
+  and a recreate (`up -d --force-recreate`). This is how the exclusion sets reached the live stack.
 
 ## 6. Known limitations
 

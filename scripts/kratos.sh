@@ -121,7 +121,7 @@ do_status() {
 do_engagement() {
   local target="${1:-}"
   [[ -z "$target" ]] && { bad "usage: ./kratos.sh engagement <host-or-cidr>"; return 1; }
-  local hostpart slug norm dir eid
+  local hostpart slug norm dir eid excl_json
   hostpart="$(echo "$target" | sed -E 's#^https?://##; s#/.*$##; s#:[0-9]+$##')"
   slug="$(echo "$hostpart" | tr '[:upper:]' '[:lower:]' | sed 's/\./-/g; s/[^a-z0-9-]/-/g')"
   dir="$ROOT/.pentest/engagement/$slug"
@@ -134,8 +134,23 @@ do_engagement() {
   [[ -f "$dir/scope.txt" ]] || { echo "$norm" > "$dir/scope.txt"; ok "scope: $norm"; }
   if [[ ! -f "$dir/metadata.json" ]]; then
     eid="ENG-$(date +%Y%m%d)-$(printf '%04X' $((RANDOM % 65536)))"
-    printf '{"engagement_id":"%s","target":"%s","slug":"%s","intensity":"balanced","scope":[{"type":"%s","value":"%s","notes":""}],"exclusions":[],"egress":{"profile":"pending","verified_ip":null},"created":"%s"}\n' \
-      "$eid" "$target" "$slug" "${norm%%:*}" "${norm#*:}" "$(date -Iseconds)" > "$dir/metadata.json"
+    # Exclusions live in scope.txt (!host: / !ip: / !cidr:). Mirror them into the record so metadata
+    # matches what the wrappers and the gateway actually enforce.
+    excl_json="[]"
+    if [[ -f "$dir/scope.txt" ]]; then
+      excl_json="[$(awk '
+        { sub(/#.*/, ""); gsub(/^[ \t]+|[ \t]+$/, "") }
+        /^!/ {
+          body = substr($0, 2); i = index(body, ":")
+          if (i > 1) {
+            t = tolower(substr(body, 1, i - 1)); v = substr(body, i + 1)
+            gsub(/"/, "", t); gsub(/"/, "", v)
+            if (v != "") printf "%s{\"type\":\"%s\",\"value\":\"%s\"}", (n++ ? "," : ""), t, v
+          }
+        }' "$dir/scope.txt")]"
+    fi
+    printf '{"engagement_id":"%s","target":"%s","slug":"%s","intensity":"balanced","scope":[{"type":"%s","value":"%s","notes":""}],"exclusions":%s,"egress":{"profile":"pending","verified_ip":null},"created":"%s"}\n' \
+      "$eid" "$target" "$slug" "${norm%%:*}" "${norm#*:}" "$excl_json" "$(date -Iseconds)" > "$dir/metadata.json"
     ok "metadata: $eid"
   fi
   [[ -f "$dir/findings.md" ]] || echo "# Findings - $target" > "$dir/findings.md"
