@@ -10,7 +10,14 @@ RUN_CONF=/run/wg0.conf
 log() { printf '[kratos-gateway] %s\n' "$*"; }
 
 apply_killswitch() {
-  local ep_ip="${1:-0.0.0.0}" ep_port="${2:-0}"
+  local ep_ip="${1:-}" ep_port="${2:-}" allow_endpoint=""
+  # Only punch the endpoint hole when there is an endpoint to punch it for. Interpolating empty
+  # values produced `ip daddr 0.0.0.0 udp dport 0 accept` in the fail-closed ruleset -- a rule that
+  # matches nothing, in the one place where a rule that matches something would be a hole.
+  if [[ -n "$ep_ip" && -n "$ep_port" && "$ep_port" != "0" ]]; then
+    allow_endpoint="    ip daddr ${ep_ip} udp dport ${ep_port} accept
+    ip daddr ${ep_ip} tcp dport ${ep_port} accept"
+  fi
   nft -f - <<RULES
 table inet kratos {
   set allowed4 { type ipv4_addr; flags interval; }
@@ -20,8 +27,7 @@ table inet kratos {
     type filter hook output priority 0; policy drop;
     oifname "lo" accept
     ct state established,related accept
-    ip daddr ${ep_ip} udp dport ${ep_port} accept
-    ip daddr ${ep_ip} tcp dport ${ep_port} accept
+${allow_endpoint}
     oifname "wg0" udp dport 53 accept
     oifname "wg0" tcp dport 53 accept
     oifname "wg0" ip daddr @allowed4 accept

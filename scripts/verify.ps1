@@ -1077,6 +1077,59 @@ try {
         else { Fail "kx.sh line endings: $crlf CRLF pair(s) found" }
     } else { Skip "kx.sh line endings (wrapper missing)" }
 
+    # 27. kill-switch: no usable tunnel must mean no egress, with the gateway still up. Each case
+    #     runs in its own container from the gateway image, so the live stack is untouched.
+    if ($dockerOk -and (Test-Image "kratos-vpn-gateway:v1")) {
+        $ksDir = Join-Path $Root ".pentest\killswitch-test"
+        New-Item -ItemType Directory -Force -Path $ksDir | Out-Null
+        $ksBad = @()
+
+        # 27a. no WireGuard config at all: entrypoint must apply the kill-switch and stay up
+        $ksA = "kratos-ks-nocfg-$slug"
+        try {
+            [void](Invoke-Docker @("rm", "-f", $ksA) 20)
+            $r = Invoke-Docker @("run", "-d", "--name", $ksA, "--cap-add", "NET_ADMIN", "kratos-vpn-gateway:v1") 60
+            if ($r.Code -ne 0 -or $r.Timeout) { $ksBad += "no-config: container would not start" }
+            else {
+                Start-Sleep -Seconds 5
+                if ((Invoke-Docker @("inspect", "-f", "{{.State.Running}}", $ksA) 20).Out.Trim() -ne "true") { $ksBad += "no-config: gateway did not stay up" }
+                if ((Invoke-Docker @("logs", $ksA) 20).Out -notmatch 'FATAL') { $ksBad += "no-config: no FATAL logged" }
+                $chain = (Invoke-Docker @("exec", $ksA, "nft", "list", "chain", "inet", "kratos", "out") 20).Out
+                if ($chain -notmatch 'policy drop') { $ksBad += "no-config: chain is not drop-by-default" }
+                if ($chain -match 'dport 0 accept') { $ksBad += "no-config: empty-endpoint rule present" }
+                $c = (Invoke-Docker @("exec", $ksA, "curl", "-s", "-o", "/dev/null", "-w", "%{http_code}", "--max-time", "6", "https://example.com") 30).Out.Trim()
+                if ($c -eq "200") { $ksBad += "no-config: egress reached the internet" }
+            }
+        } finally { [void](Invoke-Docker @("rm", "-f", $ksA) 30) }
+
+        # 27b. a peer that never answers: the tunnel comes up, egress is still dark
+        $ksB = "kratos-ks-dead-$slug"
+        $conf = Join-Path $ksDir "wg0.conf"
+        $confLines = @(
+            "[Interface]", "PrivateKey = yAnz5TF+lXXJte14tji3zlMNq+hd2rYUIgJBgB3fBmk=", "Address = 10.99.99.2/32", "",
+            "[Peer]", "PublicKey = xTIBA5rboUvnH4htodjb6e697QjLERt1NAB4mZqp8Dg=", "AllowedIPs = 0.0.0.0/0",
+            "Endpoint = 192.0.2.1:51820", "PersistentKeepalive = 25")
+        # LF and no BOM: a CRLF conf makes wg reject the key line.
+        [System.IO.File]::WriteAllText($conf, (($confLines -join "`n") + "`n"), (New-Object System.Text.UTF8Encoding($false)))
+        try {
+            [void](Invoke-Docker @("rm", "-f", $ksB) 20)
+            $r = Invoke-Docker @("run", "-d", "--name", $ksB, "--cap-add", "NET_ADMIN",
+                "--device", "/dev/net/tun:/dev/net/tun", "-v", "$($conf):/etc/wireguard/wg0.conf:ro",
+                "kratos-vpn-gateway:v1") 60
+            if ($r.Code -ne 0 -or $r.Timeout) { Skip "kill-switch dead-endpoint case (no /dev/net/tun)" }
+            else {
+                Start-Sleep -Seconds 6
+                if ((Invoke-Docker @("inspect", "-f", "{{.State.Running}}", $ksB) 20).Out.Trim() -ne "true") { $ksBad += "dead-endpoint: gateway did not stay up" }
+                $c = (Invoke-Docker @("exec", $ksB, "curl", "-s", "-o", "/dev/null", "-w", "%{http_code}", "--max-time", "6", "https://example.com") 30).Out.Trim()
+                if ($c -eq "200") { $ksBad += "dead-endpoint: egress reached the internet" }
+            }
+        } finally { [void](Invoke-Docker @("rm", "-f", $ksB) 30) }
+
+        Remove-Item -Recurse -Force $ksDir -ErrorAction SilentlyContinue
+        if ($ksBad.Count -eq 0) { Pass "kill-switch (no config and dead peer: up, deny-by-default, egress dark)" }
+        else { Fail "kill-switch: $($ksBad -join '; ')" }
+    } else { Skip "kill-switch (docker or gateway image unavailable)" }
+
     # ------------------------------------------------------------ gateway scope pair
     if ($dockerOk -and (Test-Container "kratos-vpn-gateway")) {
         [void](Invoke-Docker @("exec", "kratos-vpn-gateway", "/usr/local/bin/scope-sync.sh", "/config/engagement/$slug/scope.txt") 30)

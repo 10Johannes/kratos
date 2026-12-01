@@ -21,7 +21,7 @@ Last updated: 2026-11-23, branch `doctrine/flat-authority`.
 | Traffic capture | **not implemented** — mitmproxy is in the image, but per-command wiring proved unstable (see limitations) |
 | Report | `scripts/kratos-report.py`, `kratos.ps1 report`, MCP `kratos_report` — works in any harness |
 | MCP | `adapters/mcp/kratos_mcp.py` — stdio server, 12 tools, untrusted-output framing |
-| Harness | `scripts/verify.ps1` — 50 checks: **50 pass / 0 fail / 0 skip** |
+| Harness | `scripts/verify.ps1` — 51 checks: **51 pass / 0 fail / 0 skip** |
 | OpenCode | plugin `kratos`: 7 tools, 3 commands, 3 agents, skills auto-registered |
 | Cline + Freebuff | `sync-playbooks` adapters, `.clinerules`, `AGENTS.md`, tutorials |
 | Intel / coverage | `coverage.md` (48 ATT&CK / 24 WSTG), 18 chains, `intel/cve-families.json` (15 CVEs, dated), 25 ports, 17 technologies |
@@ -30,7 +30,7 @@ Last updated: 2026-11-23, branch `doctrine/flat-authority`.
 ## 2. Validated vs not
 
 **Validated end to end (this machine, images built, stack running):**
-- `verify.ps1` — **50 pass / 0 fail / 0 skip**, including live gateway enforcement (in-scope `200`, out-of-scope `000`, excluded `000`) and the exclusion matrix on both wrappers
+- `verify.ps1` — **51 pass / 0 fail / 0 skip**, including live gateway enforcement (in-scope `200`, out-of-scope `000`, excluded `000`), the exclusion matrix on both wrappers, and the kill-switch (no config / dead peer: gateway up, deny-by-default, egress dark)
 - Egress — WireGuard handshake fresh, exit IP `149.40.62.107`, DNS resolved through the tunnel
 - `check-tools.py` — 32 tools verified runnable inside the image, 0 required missing
 - **First engagement run through the full path** — OWASP Juice Shop as a lab target on loopback inside the gateway namespace (never traverses egress), `vuln-sqli` found a pre-auth login bypass: `401` → `200` with an admin JWT; evidence package, `findings.md`, `ledger.jsonl` (2 runs) and `graph.db`/`findings.json` all populated
@@ -44,7 +44,7 @@ Last updated: 2026-11-23, branch `doctrine/flat-authority`.
 **Not yet validated:**
 - A second, different class end to end (the SQLi path proved the loop; injection classes share it)
 - `vuln-shell-cves` against a live host, and `intel/cve-families.json` freshness after 2026-11-23
-- Kill-switch behaviour with a dead tunnel (the current key is live)
+- Traffic capture and the `full` profile (see §6)
 
 **Historical, from the earlier machine (not re-verified here):**
 - M3: plugin loads in OpenCode Desktop, 7 tools smoke-tested, dogfood run against `compassiloilo.ph`
