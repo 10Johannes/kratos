@@ -294,6 +294,9 @@ if [[ "$SCOPE_ENFORCEMENT" == "strict" ]]; then
   # Header values are payload, not fetch targets: strip -H/--header arguments first so a CORS probe
   # (`-H 'Origin: https://attacker'`) is judged by the URL it actually fetches.
   CMD_TARGETS="$(sed -E "s/(-H|--header)([[:space:]]+|=)('[^']*'|\"[^\"]*\"|[^[:space:]]+)/ /g" <<< "$CMD")"
+  # Values that carry payload rather than a target: SNI/vhost/origin overrides, resolvers, wordlists
+  # and output paths.
+  CMD_TARGETS="$(sed -E "s/(--sni|--sni-name|--vhost|--origin|--referer|--dns-servers|--resolver|--wordlist|-w|-o[A-Za-z]?)([[:space:]]+|=)('[^']*'|\"[^\"]*\"|[^[:space:]]+)/ /g" <<< "$CMD_TARGETS")"
   while read -r host; do
     [[ -z "$host" ]] && continue
     if is_excluded "$host"; then echo "BLOCKED (excluded by scope.txt): $host" >&2; blocked=1; continue; fi
@@ -312,6 +315,21 @@ if [[ "$SCOPE_ENFORCEMENT" == "strict" ]]; then
     echo "BLOCKED (out-of-scope IP): $ip" >&2
     blocked=1
   done < <(grep -oE '\b[0-9]{1,3}(\.[0-9]{1,3}){3}\b' <<< "$CMD_TARGETS" | sort -u)
+
+  # Bare host tokens: a hostname the scope never authorised is refused, not warned about, so
+  # `nmap -Pn host` cannot pass the pre-check on a target scope.txt does not carry. URL hosts are
+  # judged above, so they are stripped here; payload carriers were stripped before tokenising.
+  while read -r d; do
+    [[ -z "$d" ]] && continue
+    if is_excluded "$d"; then echo "BLOCKED (excluded by scope.txt): $d" >&2; blocked=1; continue; fi
+    in_scope "$d" && continue
+    is_service "$d" && continue
+    echo "BLOCKED (bare host not in scope): $d" >&2
+    blocked=1
+  done < <(sed -E "s#https?://[^/[:space:]\"'<>]+# #g" <<< "$CMD_TARGETS" \
+            | grep -oE '\b[A-Za-z0-9][A-Za-z0-9.-]*\.[A-Za-z]{2,}\b' \
+            | grep -viE '\.(txt|conf|json|log|js|php|html?|xml|yml|yaml|md|py|sh|ps1|go|exe|dll|so|bin|zip|tar|gz|jpg|png|svg|css|sql|bak)$' \
+            | sort -u)
 
   scan_file_targets || exit 2
 

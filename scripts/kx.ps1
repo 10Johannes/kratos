@@ -182,6 +182,9 @@ function Get-Targets {
     # CORS probe is written and must not be refused as an out-of-scope request. Strip header
     # arguments before extracting URLs; a real URL elsewhere in the command is still checked.
     $Text = [regex]::Replace($Text, '(?i)(?:-H|--header)(?:\s+|=)(?:"[^"]*"|''[^'']*''|\S+)', ' ')
+    # Values that carry payload rather than a target: SNI/vhost/origin overrides, resolvers, wordlists
+    # and output paths. A hostname inside one of these is data the tool sends, not a host it fetches.
+    $Text = [regex]::Replace($Text, '(?i)(?:--sni|--sni-name|--vhost|--origin|--referer|--dns-servers|--resolver|--wordlist|-w|-o[A-Za-z]?)(?:\s+|=)(?:"[^"]*"|''[^'']*''|\S+)', ' ')
     $urlHosts = @(); $ips = @(); $domains = @()
     foreach ($m in [regex]::Matches($Text, 'https?://([^/\s"''<>]+)')) {
         $h = ($m.Groups[1].Value -replace ':\d+$', '')
@@ -189,7 +192,9 @@ function Get-Targets {
         $urlHosts += $h
     }
     foreach ($m in [regex]::Matches($Text, '\b(\d{1,3}(?:\.\d{1,3}){3})\b')) { $ips += $m.Groups[1].Value }
-    foreach ($m in [regex]::Matches($Text, '\b([A-Za-z0-9][A-Za-z0-9\-]{0,62}(?:\.[A-Za-z0-9][A-Za-z0-9\-]{0,62})+)\b')) {
+    # The last label must be alphabetic: that is what separates a hostname from a command name with a
+    # dot in it (`mkfs.ext4`, `python3.12`), which no DNS name can have.
+    foreach ($m in [regex]::Matches($Text, '\b([A-Za-z0-9][A-Za-z0-9\-]{0,62}(?:\.[A-Za-z0-9][A-Za-z0-9\-]{0,62})*\.[A-Za-z]{2,63})\b')) {
         $d = $m.Groups[1].Value
         if ($d -match '\.(txt|conf|json|log|js|php|html?|xml|yml|yaml|md|py|sh|ps1|go|exe|dll|so|bin|zip|tar|gz|jpg|png|svg|css|sql|bak)$') { continue }
         $domains += $d
@@ -227,7 +232,10 @@ function Assert-Scope {
         if (Test-Excluded -HostName $d -Exclusions $Exclusions) { $violations += "host '$d' is excluded by scope.txt"; continue }
         if (Test-InScope -HostName $d -Scope $Scope) { continue }
         if (Test-AllowedService -HostName $d -Scope $Scope) { continue }
-        Write-Warning "bare host token '$d' not in scope - treating as payload/content (network allowlist is the backstop)"
+        # A bare hostname is how every scan names its target (`nmap -Pn host`), so an unauthorised one is
+        # a violation, not a warning: the gateway would block it anyway, and the wrapper must not report
+        # a command as scope-clean when the scope never covered it.
+        $violations += "host '$d' is not in scope (add it to scope.txt; pass payload hostnames as -H/-w/--vhost values)"
     }
     return $violations
 }

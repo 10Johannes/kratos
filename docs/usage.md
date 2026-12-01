@@ -101,6 +101,12 @@ gateway allowlist, and runs the command inside `kratos-tools`.
 an excluded target is refused (exit 2) and dropped by the gateway allowlist, and an exclusion form the
 wrapper cannot evaluate is refused (exit 1) rather than ignored.
 
+Bare hostnames are targets too: `nmap -Pn host` with a host that `scope.txt` does not carry is
+refused (exit 2) on both wrappers. Values that are payload rather than a destination — `-H/--header`,
+`--sni`, `--vhost`, `--origin`, `--referer`, `--dns-servers`, `--resolver`, `-w/--wordlist` and
+`-o…` output paths — are stripped before tokens are judged, so a hostname inside one of those is
+never mistaken for a target.
+
 Diagnostics: `-DryRun` (or `KRATOS_DRY_RUN=1`) shows the final command without
 executing. `KRATOS_EGRESS_OFFLINE=1` is a lab-only override.
 

@@ -249,14 +249,17 @@ try {
         # exclusions win over an include of the same target (deny wins)
         @{ cmd = "curl https://prod.example.com/x"; expect = 2 },
         @{ cmd = "nmap -Pn 203.0.113.200";      expect = 2 },
-        @{ cmd = "nmap -Pn 198.51.100.7";       expect = 2 }
+        @{ cmd = "nmap -Pn 198.51.100.7";       expect = 2 },
+        # a bare hostname is a target: unlisted ones are refused, payload carrier values are not
+        @{ cmd = "nmap -Pn notinscope.example"; expect = 2 },
+        @{ cmd = "nmap -Pn prod.example.com";   expect = 2 }
     )
     $bad = @()
     foreach ($c in $cases) {
         & powershell -NoProfile -ExecutionPolicy Bypass -File $kx $c.cmd *> $null
         if ($LASTEXITCODE -ne $c.expect) { $bad += "$($c.cmd) (got $LASTEXITCODE, want $($c.expect))" }
     }
-    if ($bad.Count -eq 0) { Pass "kx.ps1 scope matrix (7 cases)" } else { Fail "kx.ps1 scope matrix: $($bad -join '; ')" }
+    if ($bad.Count -eq 0) { Pass "kx.ps1 scope matrix (9 cases)" } else { Fail "kx.ps1 scope matrix: $($bad -join '; ')" }
 
     # aggression guard: injection + clamping
     $guardCases = @(
@@ -277,7 +280,7 @@ try {
             & $bash (Join-Path $Root "scripts\kx.sh") $c.cmd *> $null
             if ($LASTEXITCODE -ne $c.expect) { $bad += "$($c.cmd) (got $LASTEXITCODE, want $($c.expect))" }
         }
-        if ($bad.Count -eq 0) { Pass "kx.sh scope matrix (7 cases)" } else { Fail "kx.sh scope matrix: $($bad -join '; ')" }
+        if ($bad.Count -eq 0) { Pass "kx.sh scope matrix (9 cases)" } else { Fail "kx.sh scope matrix: $($bad -join '; ')" }
     } else { Skip "kx.sh scope matrix (bash not found)" }
 
     # ------------------------------------------------------------ enforcement checks

@@ -14,7 +14,7 @@ Last updated: 2026-11-23, branch `doctrine/flat-authority`.
 | Doctrine | flat authority: scope + law are the boundary; PoC is the default proof, not a ceiling; reversible continuation replaces approval gates, irreversible actions take one confirmation and a disposition authority; unbounded DoS excluded, bounded fault injection in scope |
 | Exploit chains | `C-xx` entries are first-class: parser (`kind`/`members`/`rung`), **Attack chains** report section with constituents, chain retest with `broken_at`, `E0-negative` under untested/negative. `playbooks/_meta/exploit-chains/` holds 46 templates, the E0–E3 ladder and the per-family artifact gate |
 | Sandbox | `kratos-tools:core-v1` (Kali, **32 tools verified runnable**, **8.83 GB**) + `kratos-vpn-gateway:v1` (41.2 MB) |
-| Enforcement | `kx` (scope validation with deny-first `!host:` / `!ip:` / `!cidr:` exclusions, base64 transport, egress gate, aggression guard, two-class destructive precondition: exit 4 / exit 7), ps1 + sh |
+| Enforcement | `kx` (scope validation with deny-first `!host:` / `!ip:` / `!cidr:` exclusions and bare-hostname refusal, base64 transport, egress gate, aggression guard, two-class destructive precondition: exit 4 / exit 7), ps1 + sh |
 | Ledger | `.pentest/engagement/<slug>/ledger.jsonl` — every exec and every bypass, with scope/egress flags |
 | State model | `scripts/kratos-state.py` → `findings.json` + `graph.db` (assets, scope coverage, runs) |
 | C2 sessions | `scripts/c2-session.py` + `sessions.json`; `kx` refuses new C2 actions while a session is open (exit 5) |
