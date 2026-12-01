@@ -77,6 +77,46 @@ check("ffuf endpoints",
       p.endpoints == {"https://app.example.test/admin", "https://app.example.test/login"},
       str(sorted(p.endpoints)))
 
+# ---------------------------------------------------------------- masscan
+p = kp.parse(load("masscan.json"))
+check("masscan detected", p.tools == {"masscan"}, str(p.tools))
+check("masscan host", ("ip", "203.0.113.10") in p.hosts, str(sorted(p.hosts)))
+check("masscan ports", {s[1] for s in p.services} == {"443", "8080"}, str(sorted(s[1] for s in p.services)))
+check("masscan service name", {s[1]: s[3] for s in p.services}.get("443") == "https",
+      str({s[1]: s[3] for s in p.services}))
+
+# ---------------------------------------------------------------- testssl
+p = kp.parse(load("testssl.json"))
+check("testssl detected", p.tools == {"testssl"}, str(p.tools))
+check("testssl host", ("ip", "203.0.113.10") in p.hosts, str(sorted(p.hosts)))
+check("testssl finding severities", [h["severity"] for h in p.hits] == ["low"],
+      str([h["severity"] for h in p.hits]))
+check("testssl service node", any(s[3] == "tls" for s in p.services), str(p.services))
+
+# ---------------------------------------------------------------- nikto
+p = kp.parse(load("nikto.txt"))
+check("nikto detected", p.tools == {"nikto"}, str(p.tools))
+check("nikto host", ("subdomain", "app.example.test") in p.hosts, str(sorted(p.hosts)))
+check("nikto endpoints", {"https://app.example.test/admin",
+                           "https://app.example.test/server-status"} <= p.endpoints,
+      str(sorted(p.endpoints)))
+check("nikto cve hit", any(h["template"] == "CVE-2021-41773" for h in p.hits), str(p.hits))
+
+# ---------------------------------------------------------------- katana
+p = kp.parse(load("katana.jsonl"))
+check("katana detected", p.tools == {"katana"}, str(p.tools))
+check("katana endpoints (query stripped, junk line skipped)",
+      p.endpoints == {"https://app.example.test/admin", "https://app.example.test/api/v1/users"},
+      str(sorted(p.endpoints)))
+
+# ---------------------------------------------------------------- feroxbuster
+p = kp.parse(load("feroxbuster.txt"))
+check("feroxbuster detected", p.tools == {"feroxbuster"}, str(p.tools))
+check("feroxbuster endpoints",
+      p.endpoints == {"https://app.example.test/admin", "https://app.example.test/old",
+                      "https://app.example.test/backup"},
+      str(sorted(p.endpoints)))
+
 # ---------------------------------------------------------------- safety
 check("garbage returns empty", kp.parse("\x00\x01 not a log at all").tools == set())
 check("truncated xml does not raise", kp.parse('<nmaprun><host><address addr="1.1.1.1"').hosts == set())

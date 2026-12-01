@@ -16,6 +16,7 @@ Exit codes:
   1 usage/engagement error   2 target out of scope   3 egress unavailable
   4 state-changing without blast radius   5 C2 action while a session is open
   6 command budget exhausted   7 irreversible without a disposition authority
+  8 paused by the operator, or outside the engagement's agreed testing window
 
 Env:
   KRATOS_ENGAGEMENT  engagement slug override (when several exist)
@@ -24,6 +25,7 @@ Env:
   KRATOS_BLAST_RADIUS / KRATOS_ROLLBACK / KRATOS_AUTH_REF  recorded preconditions
   KRATOS_LAB_MODE=1  required for any pre-check bypass (never for client work)
   KRATOS_EGRESS_OFFLINE=1  skip the egress health check (needs KRATOS_LAB_MODE=1)
+  KRATOS_AUTH=<profile>    load this engagement's stored auth headers into the sandbox
 #>
 param(
     [switch]$DryRun,
@@ -306,6 +308,48 @@ if (-not $slug) { throw "No engagement found - run engagement-start first (creat
 $cmd = ($Command -join ' ').Trim()
 if (-not $cmd) { throw 'usage: kx "<command to run inside kratos-tools>"' }
 
+# ------ stop conditions (operator pause, agreed testing window) ----------------------------------
+# Doctrine: a client complaint is an immediate stop, and the engagement's window is a contract
+# term. Both are enforced here rather than remembered, because "carry on and sort it out later"
+# is exactly the failure the stop conditions exist to prevent. Either one means exit 8.
+$pauseFile = Join-Path $Root ".pentest\pause.json"
+if (Test-Path $pauseFile) {
+    $pauseJson = ""
+    try { $pauseJson = Get-Content $pauseFile -Raw } catch { $pauseJson = "" }
+    if ($pauseJson -match '"paused"\s*:\s*true') {
+        $reason = ""
+        if ($pauseJson -match '"reason"\s*:\s*"([^"]*)"') { $reason = $Matches[1] }
+        if ($reason) { Write-Host "PAUSED: the operator stopped work on this engagement - $reason" }
+        else { Write-Host "PAUSED: the operator stopped work on this engagement." }
+        Write-Host "  resume: .\kratos.ps1 unpause"
+        exit 8
+    }
+}
+$metaFile = Join-Path $Root ".pentest\engagement\$slug\metadata.json"
+if (Test-Path $metaFile) {
+    $windowStart = $null
+    $windowEnd = $null
+    $meta = $null
+    try { $meta = Get-Content $metaFile -Raw | ConvertFrom-Json } catch { $meta = $null }
+    if ($meta -and $meta.window) {
+        try {
+            if ($meta.window.start) { $windowStart = [datetimeoffset]::Parse([string]$meta.window.start).ToUniversalTime() }
+            if ($meta.window.end) { $windowEnd = [datetimeoffset]::Parse([string]$meta.window.end).ToUniversalTime() }
+        } catch {
+            Write-Host "REFUSED: metadata.json window is not a parseable ISO-8601 time."
+            Write-Host "  fix window.start / window.end (e.g. 2026-12-01T09:00:00Z) or remove the window"
+            exit 1
+        }
+        $utcNow = [datetimeoffset]::UtcNow
+        if (($windowStart -and $utcNow -lt $windowStart) -or ($windowEnd -and $utcNow -gt $windowEnd)) {
+            Write-Host "OUTSIDE WINDOW: the engagement's agreed testing window does not cover now."
+            Write-Host "  window: $windowStart .. $windowEnd (UTC), now $($utcNow.ToString('u'))"
+            Write-Host "  kx refuses traffic outside it - metadata.json changes only when the client agrees"
+            exit 8
+        }
+    }
+}
+
 # Command budget (a turn budget): an optional per-engagement ceiling on executed commands,
 # counted from the ledger. 0 or absent means unlimited. This is not a token budget -- kx cannot
 # see model usage; it bounds how many target-touching commands an engagement may spend.
@@ -444,6 +488,35 @@ if ([string]$config.scope_enforcement -eq 'strict') {
 
 $cmd = Add-RateGuard -Command $cmd -Config $config
 
+# ------ auth profile (KRATOS_AUTH) ---------------------------------------------------------------
+# Headers are written to a 600 env file inside the engagement and sourced by the sandbox shell, so
+# no cookie or token appears on a command line, in the ledger, or in this process's arguments.
+$authProfile = [string]$env:KRATOS_AUTH
+$authEnvRel = ""
+if ($authProfile) {
+    $pyAuth = $null
+    foreach ($c in @('python', 'python3', 'py')) {
+        $found = Get-Command $c -ErrorAction SilentlyContinue
+        if ($found) {
+            try {
+                $v = & $found.Source --version 2>&1
+                if ($LASTEXITCODE -eq 0 -and "$v" -match 'Python 3') { $pyAuth = $found.Source; break }
+            } catch { }
+        }
+    }
+    if (-not $pyAuth) {
+        Write-Host "REFUSED: KRATOS_AUTH=$authProfile needs python 3 to load the profile."
+        exit 1
+    }
+    $authEnvRel = (& $pyAuth (Join-Path $Root "scripts\kratos-auth.py") env $authProfile --quiet 2>$null | Out-String).Trim()
+    if ($LASTEXITCODE -ne 0 -or -not $authEnvRel) {
+        Write-Host "REFUSED: auth profile '$authProfile' could not be loaded."
+        Write-Host "  create it: python scripts\kratos-auth.py set $authProfile --cookie '<value>'"
+        exit 1
+    }
+    Write-Host "auth: profile '$authProfile' loaded inside the sandbox (headers as `$KRATOS_H_* variables)"
+}
+
 # ------ pre-check bypasses require lab mode (validated before any early exit) ----------------------------
 $egressBypass = $false
 if ($env:KRATOS_EGRESS_OFFLINE -eq '1') {
@@ -513,7 +586,8 @@ try { docker exec kratos-tools ln -sfn "/engagements/$slug" /workspace 2>$null |
 # Transport the command via base64: PowerShell 5.1 mangles embedded double quotes
 # when forwarding an interpolated string to a native command, which truncates
 # scripts containing quotes. Base64 makes the exec argument quote-proof.
-$wrapped = "cd /workspace && $cmd"
+if ($authEnvRel) { $wrapped = ". /engagements/$slug/$authEnvRel && cd /workspace && $cmd" }
+else { $wrapped = "cd /workspace && $cmd" }
 $b64 = [Convert]::ToBase64String([System.Text.Encoding]::UTF8.GetBytes($wrapped))
 $startEpoch = [DateTimeOffset]::UtcNow.ToUnixTimeSeconds()
 docker exec kratos-tools bash -lc "echo $b64 | base64 -d | bash"
@@ -540,6 +614,7 @@ $line = '{"ts":"' + $ts + '","event":"exec","cmd":' + (ConvertTo-Json -InputObje
         ',"class":"' + $cmdClass + '","targets":' + (ConvertTo-Json -InputObject $targets -Compress) +
         ',"scope_check":"' + $scopeState + '","egress_bypass":' + $egressFlag +
         ',"egress_ip":' + (ConvertTo-Json -InputObject $egressIp -Compress) +
+        ',"auth":' + (ConvertTo-Json -InputObject $authProfile -Compress) +
         ',"blast_radius":' + (ConvertTo-Json -InputObject $blastRadius -Compress) +
         ',"rollback":' + (ConvertTo-Json -InputObject $rollback -Compress) +
         ',"auth_ref":' + (ConvertTo-Json -InputObject $authRef -Compress) +

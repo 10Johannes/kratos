@@ -3,3 +3,6 @@
 # entrypoints and produced the half-mangled `kx` command this repo already hit.
 *.sh text eol=lf
 *.conf text eol=lf
+
+# The pre-commit hook is executed by sh: a CRLF first line makes the shebang unrunnable.
+scripts/git-hooks/* text eol=lf

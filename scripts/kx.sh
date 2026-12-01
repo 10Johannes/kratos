@@ -4,7 +4,8 @@
 # Refuses when the engagement's command budget (pentest.json budgets.max_commands) is spent.
 #
 # Exit: 1 usage/engagement, 2 out of scope, 3 egress down, 4 state-changing without blast radius,
-#       5 C2 session open, 6 command budget exhausted, 7 irreversible without disposition authority
+#       5 C2 session open, 6 command budget exhausted, 7 irreversible without disposition authority,
+#       8 paused by the operator or outside the engagement's agreed testing window
 #       Exclusions in scope.txt (!host: / !ip: / !cidr:) override includes: deny wins.
 #
 # Usage: ./scripts/kx.sh 'nmap -Pn -sV in-scope-host'
@@ -14,6 +15,7 @@
 #        KRATOS_BLAST_RADIUS / KRATOS_ROLLBACK / KRATOS_AUTH_REF  recorded preconditions
 #        KRATOS_LAB_MODE=1    required for any pre-check bypass (never for client work)
 #        KRATOS_EGRESS_OFFLINE=1  skip the egress health check (needs KRATOS_LAB_MODE=1)
+#        KRATOS_AUTH=<profile>    load this engagement's stored auth headers into the sandbox
 set -uo pipefail
 
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
@@ -48,6 +50,53 @@ if [[ -z "$SLUG" ]]; then
   else echo "No engagement found --- run engagement-start first" >&2; exit 1; fi
 fi
 SCOPE_FILE="$ROOT/.pentest/engagement/$SLUG/scope.txt"
+
+# ------ stop conditions (operator pause, agreed testing window) ------------------------------------
+# Doctrine: a client complaint is an immediate stop, and the engagement's window is a contract term.
+# Both are enforced here rather than remembered; either one means exit 8.
+require_python() {
+  local c
+  for c in python3 python py; do
+    if command -v "$c" >/dev/null 2>&1 && "$c" -c "" >/dev/null 2>&1; then printf '%s' "$c"; return 0; fi
+  done
+  return 1
+}
+
+PAUSE_FILE="$ROOT/.pentest/pause.json"
+if [[ -f "$PAUSE_FILE" ]] && grep -q '"paused"[[:space:]]*:[[:space:]]*true' "$PAUSE_FILE" 2>/dev/null; then
+  reason="$(sed -n 's/.*"reason"[[:space:]]*:[[:space:]]*"\([^"]*\)".*/\1/p' "$PAUSE_FILE" 2>/dev/null | head -1)"
+  echo "PAUSED: the operator stopped work on this engagement${reason:+ - $reason}" >&2
+  echo "  resume: ./kratos.sh unpause   (or .\\kratos.ps1 unpause)" >&2
+  exit 8
+fi
+
+META_FILE="$ROOT/.pentest/engagement/$SLUG/metadata.json"
+if [[ -f "$META_FILE" ]]; then
+  if command -v jq >/dev/null 2>&1; then
+    W_START="$(jq -r '.window.start // empty' "$META_FILE" 2>/dev/null)"
+    W_END="$(jq -r '.window.end // empty' "$META_FILE" 2>/dev/null)"
+  else
+    W_START="$(sed -n 's/.*"start"[[:space:]]*:[[:space:]]*"\([^"]*\)".*/\1/p' "$META_FILE" 2>/dev/null | head -1)"
+    W_END="$(sed -n 's/.*"end"[[:space:]]*:[[:space:]]*"\([^"]*\)".*/\1/p' "$META_FILE" 2>/dev/null | head -1)"
+  fi
+  if [[ -n "${W_START:-}${W_END:-}" ]]; then
+    s_ep=""; e_ep=""
+    [[ -n "${W_START:-}" ]] && s_ep="$(date -u -d "$W_START" +%s 2>/dev/null || true)"
+    [[ -n "${W_END:-}" ]] && e_ep="$(date -u -d "$W_END" +%s 2>/dev/null || true)"
+    if { [[ -n "${W_START:-}" && -z "$s_ep" ]]; } || { [[ -n "${W_END:-}" && -z "$e_ep" ]]; }; then
+      echo "REFUSED: the testing window in metadata.json is not a parseable ISO-8601 time." >&2
+      echo "  fix window.start / window.end (e.g. 2026-12-01T09:00:00Z) or remove the window" >&2
+      exit 1
+    fi
+    now_ep="$(date -u +%s)"
+    if { [[ -n "$s_ep" ]] && (( now_ep < s_ep )); } || { [[ -n "$e_ep" ]] && (( now_ep > e_ep )); }; then
+      echo "OUTSIDE WINDOW: the agreement does not cover now." >&2
+      echo "  window: ${W_START:-(open)} .. ${W_END:-(open)} (UTC)" >&2
+      echo "  kx refuses traffic outside it --- metadata.json changes only when the client agrees" >&2
+      exit 8
+    fi
+  fi
+fi
 
 # ------ exclusions (deny wins) ----------------------------------------------------------------------
 # A RoE exclusion (!host: / !ip: / !cidr:) is subtracted before validation: it beats any include and
@@ -400,6 +449,25 @@ if [[ "$MAX_RATE" -gt 0 ]]; then
   esac
 fi
 
+# auth profile: headers live in a 600 env file inside the engagement and are sourced by the sandbox
+# shell, so no cookie or token appears on a command line, in the ledger, or in this argv.
+AUTH_PROFILE="${KRATOS_AUTH:-}"
+AUTH_ENV_REL=""
+if [[ -n "$AUTH_PROFILE" ]]; then
+  PY_FOR_AUTH="$(require_python || true)"
+  if [[ -z "${PY_FOR_AUTH:-}" ]]; then
+    echo "REFUSED: KRATOS_AUTH=$AUTH_PROFILE needs python 3 to load the profile." >&2
+    exit 1
+  fi
+  if AUTH_ENV_REL="$("$PY_FOR_AUTH" "$ROOT/scripts/kratos-auth.py" env "$AUTH_PROFILE" --quiet 2>/dev/null)" && [[ -n "$AUTH_ENV_REL" ]]; then
+    echo "auth: profile '$AUTH_PROFILE' loaded inside the sandbox (headers as \$KRATOS_H_* variables)" >&2
+  else
+    echo "REFUSED: auth profile '$AUTH_PROFILE' could not be loaded." >&2
+    echo "  create it: python scripts/kratos-auth.py set $AUTH_PROFILE --cookie '<value>'" >&2
+    exit 1
+  fi
+fi
+
 if [[ "${KRATOS_DRY_RUN:-0}" == "1" ]]; then
   echo "DRY RUN - would run inside kratos-tools: cd /workspace && $CMD"
   exit 0
@@ -435,10 +503,16 @@ fi
 # /workspace is container-local (created at build), so pointing it at the engagement keeps the
 # shared host mount clean: writing a symlink into the bind-mounted engagement root produced a
 # reparse point Windows cannot follow and broke directory enumeration on the host.
-docker exec kratos-tools ln -sfn "/engagements/$SLUG" /workspace >/dev/null
+# MSYS (Git Bash) rewrites a bare /path argument into a Windows path before docker sees it,
+# which left /workspace unset and made every 'cd /workspace' fail. Opt that one call out.
+MSYS2_ARG_CONV_EXCL='*' MSYS2_NO_PATHCONV=1 docker exec kratos-tools ln -sfn "/engagements/$SLUG" /workspace >/dev/null 2>&1 || true
 
 START_EPOCH=$(date +%s)
-docker exec kratos-tools bash -lc "cd /workspace && $CMD"
+if [[ -n "$AUTH_ENV_REL" ]]; then
+  docker exec kratos-tools bash -lc ". /engagements/$SLUG/$AUTH_ENV_REL && cd /workspace && $CMD"
+else
+  docker exec kratos-tools bash -lc "cd /workspace && $CMD"
+fi
 RC=$?
 END_EPOCH=$(date +%s)
 
@@ -461,6 +535,6 @@ if [[ -f "$META_FILE" ]]; then
   [[ "$EGRESS_IP" == "null" ]] && EGRESS_IP=""
 fi
 
-ledger "{\"ts\":\"$(now_iso)\",\"event\":\"exec\",\"cmd\":\"$(json_escape "$CMD")\",\"class\":\"$CMD_CLASS\",\"targets\":\"$(json_escape "$TARGETS")\",\"scope_check\":\"$([[ $SCOPE_BYPASS -eq 1 ]] && echo skipped || echo enforced)\",\"egress_bypass\":$([[ $EGRESS_BYPASS -eq 1 ]] && echo true || echo false),\"egress_ip\":\"$(json_escape "$EGRESS_IP")\",\"blast_radius\":\"$(json_escape "$BLAST_RADIUS")\",\"rollback\":\"$(json_escape "$ROLLBACK")\",\"auth_ref\":\"$(json_escape "$AUTH_REF")\",\"exit\":$RC,\"duration_s\":$((END_EPOCH - START_EPOCH))}"
+ledger "{\"ts\":\"$(now_iso)\",\"event\":\"exec\",\"cmd\":\"$(json_escape "$CMD")\",\"class\":\"$CMD_CLASS\",\"targets\":\"$(json_escape "$TARGETS")\",\"scope_check\":\"$([[ $SCOPE_BYPASS -eq 1 ]] && echo skipped || echo enforced)\",\"egress_bypass\":$([[ $EGRESS_BYPASS -eq 1 ]] && echo true || echo false),\"egress_ip\":\"$(json_escape "$EGRESS_IP")\",\"auth\":\"$(json_escape "$AUTH_PROFILE")\",\"blast_radius\":\"$(json_escape "$BLAST_RADIUS")\",\"rollback\":\"$(json_escape "$ROLLBACK")\",\"auth_ref\":\"$(json_escape "$AUTH_REF")\",\"exit\":$RC,\"duration_s\":$((END_EPOCH - START_EPOCH))}"
 
 exit $RC

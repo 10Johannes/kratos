@@ -99,6 +99,11 @@ docker exec kratos-tools bash -lc 'curl -s --max-time 10 https://ifconfig.me'
 Record the returned address as `egress.verified_ip`, replacing the `null` placeholder. If the call
 fails, stop: do not test from the bare IP. Diagnose with `scripts/egress-check.sh` / `.ps1` first.
 
+Record the agreed testing window as `window.start` / `window.end` (ISO-8601 UTC) in
+`metadata.json`. `kx` enforces it: outside the window every command is refused with exit 8, and a
+window it cannot parse is refused with exit 1. Omit the field only when the engagement has no
+window at all.
+
 ### Phase 5 — Route to recon
 
 Summarize the engagement back to the operator (scope, exclusions, intensity,

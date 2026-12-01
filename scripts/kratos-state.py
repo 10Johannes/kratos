@@ -271,7 +271,9 @@ def build(root: Path, slug: str | None):
     for host, port, proto, name, product, version in services:
         detail = " ".join(x for x in (name, product, version) if x)
         key = (host, port, proto)
-        if len(detail) > len(best.get(key, "")):
+        # A port with no product string (masscan's whole output, for one) still has to become a
+        # node: comparing lengths alone dropped every empty detail, so those services vanished.
+        if key not in best or len(detail) > len(best[key]):
             best[key] = detail
     for (host, port, proto), detail in best.items():
         obs.add(("service", f"{host}:{port}/{proto}" + (f" {detail}" if detail else "")))

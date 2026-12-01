@@ -106,6 +106,15 @@ And one entry appended to `findings.md`:
 - PoC: the marker payload and the marker output received
 ```
 
+### Phase rules - stop conditions and authentication
+
+- **Stop conditions.** `kratos.ps1 pause "reason"` writes `.pentest/pause.json`; `kx` refuses every
+  command (exit 8) until `unpause`, and enforces a `window.start`/`window.end` recorded in
+  `metadata.json`. A client complaint means `pause`, then a report.
+- **Authentication.** `python scripts/kratos-auth.py set <profile> --cookie '<value>'` stores headers
+  once per engagement; `KRATOS_AUTH=<profile>` surfaces them in the sandbox as `$KRATOS_H_<HEADER>`
+  (`-H "$KRATOS_H_COOKIE"`). They stay out of evidence, the ledger and chat.
+
 ### Phase rules — retest
 
 A finding is closed only by a retest, never by assumption. `kratos-retest.py replay` rebuilds the

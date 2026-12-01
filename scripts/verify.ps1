@@ -64,6 +64,9 @@ Write-Host ""
 
 # ---------------------------------------------------------------- structure
 $required = @(
+    "scripts/kratos-oob.py", "scripts/kratos-auth.py", "scripts/kratos-plan.py",
+    "scripts/kratos-merge.py", "scripts/check-secrets.py", "scripts/check-intel.py",
+    "scripts/git-hooks/pre-commit",
     "README.md", "AGENTS.md", "CONTRIBUTING.md", "LICENSE", ".gitignore",
     "pentest.example.json", "kratos.ps1", "scripts\kratos.ps1", "scripts\kx.ps1", "scripts\kx.sh",
     "scripts\lint-playbooks.py", "scripts\doctor.ps1", "scripts\doctor.sh",
@@ -608,8 +611,10 @@ try {
         Copy-Item (Join-Path $Root "scripts\fixtures\*") (Join-Path $scratch5 "logs\recon") -Force
         try {
             $bout = (& $python $stateScript build --engagement "t-parsers-check" 2>&1 | Out-String)
-            $hitsOk = $bout -match "tool detections \(unreviewed\): 2"
-            $svcOk = $bout -match "'service': 2"
+            # fixtures: nuclei 2 + testssl 1 + nikto 1 detections; nmap xml/text + masscan + testssl
+            # give four distinct service nodes (22/443 on 10.0.0.5, 443/8080 on 203.0.113.10).
+            $hitsOk = $bout -match "tool detections \(unreviewed\): 4"
+            $svcOk = $bout -match "'service': 4"
             if ($hitsOk -and $svcOk) { Pass "state build consumes parsed output (services + tool detections)" }
             else { Fail "state build wiring: hits=$hitsOk services=$svcOk" }
         }
@@ -1152,6 +1157,170 @@ finally {
     $env:KRATOS_DRY_RUN = $oldDry
     Remove-Item -Recurse -Force $engDir -ErrorAction SilentlyContinue
 }
+
+# ---------------------------------------------------------------- stop conditions, auth, oob, intel
+# 28-34. The doctrine is only real where it is mechanical: a stop must stop, an auth profile must
+#        not leak, and the OOB harness must be the thing the blind playbooks poll.
+$gateSlug = "t-gates"
+$gateDir = Join-Path $Root ".pentest/engagement/$gateSlug"
+$oldEngG = $env:KRATOS_ENGAGEMENT
+$oldDryG = $env:KRATOS_DRY_RUN
+$kxShPath = Join-Path $Root "scripts/kx.sh"
+$kratosCli = Join-Path $PSScriptRoot "kratos.ps1"
+function Invoke-Kx([string]$wrapper, [string]$cmd) {
+    if ($wrapper -eq "ps1") { & powershell -NoProfile -ExecutionPolicy Bypass -File $kx $cmd *> $null }
+    else { & $bash $kxShPath $cmd *> $null }
+    return $LASTEXITCODE
+}
+try {
+    New-Item -ItemType Directory -Force -Path $gateDir | Out-Null
+    Set-Content (Join-Path $gateDir "scope.txt") -Value "host:example.com"
+    $env:KRATOS_ENGAGEMENT = $gateSlug
+    $env:KRATOS_DRY_RUN = "1"
+
+    # 28. pause: a client complaint is an immediate stop, so it must be a switch and not a memory
+    & powershell -NoProfile -ExecutionPolicy Bypass -File $kratosCli pause "verify fixture" *> $null
+    $pauseExists = Test-Path (Join-Path $Root ".pentest/pause.json")
+    $ps1Pause = Invoke-Kx "ps1" "nmap -Pn example.com"
+    $shPause = if ($bash) { Invoke-Kx "sh" "nmap -Pn example.com" } else { 8 }
+    & powershell -NoProfile -ExecutionPolicy Bypass -File $kratosCli unpause *> $null
+    $ps1Resumed = Invoke-Kx "ps1" "nmap -Pn example.com"
+    if ($pauseExists -and $ps1Pause -eq 8 -and $shPause -eq 8 -and $ps1Resumed -eq 0) {
+        Pass "pause gate (both wrappers exit 8 while paused, 0 after unpause)"
+    } else { Fail "pause gate: file=$pauseExists ps1=$ps1Pause sh=$shPause resumed=$ps1Resumed" }
+
+    # 29. test window: a contract term, enforced from metadata.json, fail-closed when unreadable
+    $nowUtc = [datetimeoffset]::UtcNow
+    function Set-Window([string]$wStart, [string]$wEnd) {
+        $obj = @{ engagement_id = "ENG-TEST"; scope = @(); window = @{ start = $wStart; end = $wEnd } }
+        [IO.File]::WriteAllText((Join-Path $gateDir "metadata.json"),
+            ($obj | ConvertTo-Json -Depth 5), (New-Object System.Text.UTF8Encoding($false)))
+    }
+    Set-Window $nowUtc.AddDays(-5).ToString("o") $nowUtc.AddDays(-3).ToString("o")
+    $wClosedPs1 = Invoke-Kx "ps1" "nmap -Pn example.com"
+    $wClosedSh = if ($bash) { Invoke-Kx "sh" "nmap -Pn example.com" } else { 8 }
+    Set-Window $nowUtc.AddDays(2).ToString("o") $nowUtc.AddDays(3).ToString("o")
+    $wFuture = Invoke-Kx "ps1" "nmap -Pn example.com"
+    Set-Window $nowUtc.AddHours(-1).ToString("o") $nowUtc.AddHours(1).ToString("o")
+    $wOpenPs1 = Invoke-Kx "ps1" "nmap -Pn example.com"
+    $wOpenSh = if ($bash) { Invoke-Kx "sh" "nmap -Pn example.com" } else { 0 }
+    Set-Window "not-a-date" ""
+    $wBad = Invoke-Kx "ps1" "nmap -Pn example.com"
+    if ($wClosedPs1 -eq 8 -and $wClosedSh -eq 8 -and $wFuture -eq 8 -and $wOpenPs1 -eq 0 -and $wOpenSh -eq 0 -and $wBad -eq 1) {
+        Pass "test window (closed, not yet open, open, unparseable fails closed)"
+    } else {
+        Fail "test window: closed ps1=$wClosedPs1 sh=$wClosedSh future=$wFuture open ps1=$wOpenPs1 sh=$wOpenSh bad=$wBad"
+    }
+    Remove-Item (Join-Path $gateDir "metadata.json") -Force -ErrorAction SilentlyContinue
+
+    if ($python) {
+        # 30. auth profiles: headers reach the sandbox as variables, never a ledger line or stdout
+        $authScript = Join-Path $Root "scripts/kratos-auth.py"
+        & $python $authScript set authtest --cookie "session=SENTINEL123" --header "X-Env: verify" *> $null
+        $authSet = $LASTEXITCODE
+        & $python $authScript env authtest *> $null
+        $envFile = Join-Path $gateDir "auth/.env-authtest"
+        $envText = if (Test-Path $envFile) { [IO.File]::ReadAllText($envFile) } else { "" }
+        $showText = (& $python $authScript show authtest 2>&1 | Out-String)
+        $env:KRATOS_AUTH = "authtest"
+        $authPs1 = Invoke-Kx "ps1" "nmap -Pn example.com"
+        $authSh = if ($bash) { Invoke-Kx "sh" "nmap -Pn example.com" } else { 0 }
+        $env:KRATOS_AUTH = "missingprofile"
+        $missPs1 = Invoke-Kx "ps1" "nmap -Pn example.com"
+        $missSh = if ($bash) { Invoke-Kx "sh" "nmap -Pn example.com" } else { 1 }
+        Remove-Item Env:\KRATOS_AUTH -ErrorAction SilentlyContinue
+        $crumb = ($envText -match "KRATOS_H_COOKIE='Cookie: session=SENTINEL123'") -and
+                 ($envText -match "KRATOS_H_X_ENV='X-Env: verify'") -and ($envText -notmatch "`r")
+        $redacted = ($showText -notmatch "SENTINEL123") -and ($showText -match "Cookie:")
+        if ($authSet -eq 0 -and $crumb -and $redacted -and $authPs1 -eq 0 -and $authSh -eq 0 -and $missPs1 -eq 1 -and $missSh -eq 1) {
+            Pass "auth profiles (env file LF + headers, show redacts, missing profile refuses)"
+        } else {
+            Fail "auth profiles: set=$authSet env=$crumb redacted=$redacted load ps1=$authPs1 sh=$authSh missing ps1=$missPs1 sh=$missSh"
+        }
+
+        # 31. OOB harness: the callback log five playbooks poll, now produced by a script
+        $oobScript = Join-Path $Root "scripts/kratos-oob.py"
+        [IO.File]::WriteAllText((Join-Path $gateDir "metadata.json"),
+            '{"engagement_id":"ENG-TEST","scope":[]}', (New-Object System.Text.UTF8Encoding($false)))
+        & $python $oobScript init --domain "ENG-TEST.oast.example" *> $null
+        $oobInit = $LASTEXITCODE
+        $scopeNow = Get-Content (Join-Path $gateDir "scope.txt") -Raw
+        $metaNow = Get-Content (Join-Path $gateDir "metadata.json") -Raw
+        & $python $oobScript init --domain "app.example.com" *> $null
+        $oobRefused = $LASTEXITCODE
+        $clientFile = Join-Path $gateDir "evidence/oob/client.jsonl"
+        New-Item -ItemType Directory -Force -Path (Split-Path $clientFile) | Out-Null
+        [IO.File]::WriteAllText($clientFile,
+            '{"protocol":"dns","full-id":"ENG-TEST.oast.example","remote-address":"203.0.113.9:53","timestamp":"2026-12-01T00:00:00Z"}' + "`n",
+            (New-Object System.Text.UTF8Encoding($false)))
+        & $python $oobScript ingest *> $null
+        $oobIng1 = $LASTEXITCODE
+        & $python $oobScript ingest *> $null
+        $oobIng2 = $LASTEXITCODE
+        $hitLedger = Join-Path $gateDir "evidence/oob/oob.jsonl"
+        $hitCount = if (Test-Path $hitLedger) { @(Get-Content $hitLedger | Where-Object { $_.Trim() }).Count } else { 0 }
+        $tagged = (Test-Path $hitLedger) -and ((Get-Content $hitLedger -Raw) -match '"tagged": true')
+        $scopeLine = [bool]($scopeNow -match "service:ENG-TEST\.oast\.example")
+        if ($oobInit -eq 0 -and $scopeLine -and ($metaNow -match "oast\.example") -and
+            $oobRefused -eq 1 -and $oobIng1 -eq 0 -and $oobIng2 -eq 0 -and $hitCount -eq 1 -and $tagged) {
+            Pass "oob harness (service: scope entry, in-scope domain refused, ingest deduped, marker tagged)"
+        } else {
+            Fail "oob harness: init=$oobInit scope=$scopeLine refused=$oobRefused ing=$oobIng1/$oobIng2 hits=$hitCount tagged=$tagged"
+        }
+
+        # 32. planner, duplicate grouper, intel freshness
+        $planOut = (& $python (Join-Path $Root "scripts/kratos-plan.py") 2>&1 | Out-String)
+        $planCode = $LASTEXITCODE
+        $fjObj = @{ engagement = $gateSlug; findings = @(
+            [ordered]@{ id = "F-01"; title = "Reflected XSS in search"; class = "xss"; cvss = "3.1/AV:N"; asset = "host:app.example.com" },
+            [ordered]@{ id = "F-02"; title = "Reflected XSS in search"; class = "xss"; cvss = "3.1/AV:N"; asset = "host:api.example.com" }) }
+        [IO.File]::WriteAllText((Join-Path $gateDir "findings.json"),
+            ($fjObj | ConvertTo-Json -Depth 6), (New-Object System.Text.UTF8Encoding($false)))
+        $dupOut = (& $python (Join-Path $Root "scripts/kratos-merge.py") 2>&1 | Out-String)
+        $dupCode = $LASTEXITCODE
+        & $python (Join-Path $Root "scripts/check-intel.py") --quiet *> $null
+        $intelCode = $LASTEXITCODE
+        if ($planCode -eq 0 -and $planOut -match "Coverage gaps" -and $dupCode -eq 0 -and
+            $dupOut -match "F-01, F-02" -and $intelCode -eq 0) {
+            Pass "plan + duplicates + intel (probe order, duplicate group, freshness)"
+        } else { Fail "plan/dup/intel: plan=$planCode dup=$dupCode intel=$intelCode" }
+
+        # 33. secret guard: refuses a key, never echoes it, passes a clean file
+        $scanDir = Join-Path $Root ".pentest/secretscan-$gateSlug"
+        New-Item -ItemType Directory -Force -Path $scanDir | Out-Null
+        $fakeKey = "AKIA" + "ABCDEFGHIJKLMNOP"
+        $fakeFile = Join-Path $scanDir "fixture.txt"
+        [IO.File]::WriteAllText($fakeFile, "aws_key = $fakeKey`n", (New-Object System.Text.UTF8Encoding($false)))
+        $scanOut = (& $python (Join-Path $Root "scripts/check-secrets.py") $fakeFile 2>&1 | Out-String)
+        $scanCode = $LASTEXITCODE
+        $leaked = $scanOut -match $fakeKey
+        $cleanFile = Join-Path $scanDir "clean.txt"
+        [IO.File]::WriteAllText($cleanFile, "nothing to see here`n", (New-Object System.Text.UTF8Encoding($false)))
+        & $python (Join-Path $Root "scripts/check-secrets.py") $cleanFile *> $null
+        $cleanCode = $LASTEXITCODE
+        Remove-Item $scanDir -Recurse -Force -ErrorAction SilentlyContinue
+        if ($scanCode -eq 1 -and -not $leaked -and $cleanCode -eq 0) {
+            Pass "secret guard (refuses a key, never prints it, clean file passes)"
+        } else { Fail "secret guard: rc=$scanCode leaked=$leaked clean=$cleanCode" }
+    } else { Skip "auth/oob/plan/secret checks (python missing)" }
+
+    # 34. the hook is installed by the CLI, calls the guard, and is LF (a CRLF shebang never runs)
+    & powershell -NoProfile -ExecutionPolicy Bypass -File $kratosCli hooks *> $null
+    $hookCode = $LASTEXITCODE
+    $hookPath = Join-Path $Root ".git/hooks/pre-commit"
+    $hookText = if (Test-Path $hookPath) { [IO.File]::ReadAllText($hookPath) } else { "" }
+    if ($hookCode -eq 0 -and $hookText -match "check-secrets\.py" -and $hookText -notmatch "`r") {
+        Pass "pre-commit hook (installed by the CLI, calls the guard, LF only)"
+    } else { Fail "pre-commit hook: rc=$hookCode present=$([bool]$hookText)" }
+}
+finally {
+    Remove-Item Env:\KRATOS_AUTH -ErrorAction SilentlyContinue
+    $env:KRATOS_ENGAGEMENT = $oldEngG
+    $env:KRATOS_DRY_RUN = $oldDryG
+    Remove-Item (Join-Path $Root ".pentest/pause.json") -Force -ErrorAction SilentlyContinue
+    Remove-Item -Recurse -Force $gateDir -ErrorAction SilentlyContinue
+}
+
 
 # ---------------------------------------------------------------- summary
 Write-Host ""

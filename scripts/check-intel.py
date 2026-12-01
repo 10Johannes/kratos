@@ -1,0 +1,80 @@
+#!/usr/bin/env python3
+"""check-intel -- how old is the intel layer?
+
+`intel/cve-families.json` carries an `as_of` date and decays: a probe built on a
+six-month-old family list is a claim about the past. The handoff said "refresh monthly"
+and nothing checked it.
+
+  python scripts/check-intel.py [--max-age 30] [--fail-age 90] [--quiet]
+
+Prints one line per intel file. Exit 0 when every date is within --fail-age, 1 when one
+is past it or unparseable (so the status command can surface it).
+
+Usage in the status path: `python scripts/check-intel.py --quiet` prints only problems.
+"""
+from __future__ import annotations
+
+import argparse
+import json
+import sys
+from datetime import date
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parent.parent
+INTEL = ROOT / "intel"
+
+
+def age(stamp: str) -> int | None:
+    try:
+        return (date.today() - date.fromisoformat(str(stamp)[:10])).days
+    except (ValueError, TypeError):
+        return None
+
+
+def main() -> int:
+    ap = argparse.ArgumentParser(description="Kratos intel freshness")
+    ap.add_argument("--max-age", type=int, default=30)
+    ap.add_argument("--fail-age", type=int, default=90)
+    ap.add_argument("--quiet", action="store_true")
+    args = ap.parse_args()
+
+    if not INTEL.is_dir():
+        print("no intel/ directory")
+        return 1
+
+    problems = 0
+    rows = []
+    for path in sorted(INTEL.glob("*.json")):
+        try:
+            data = json.loads(path.read_text(encoding="utf-8-sig"))
+        except (OSError, json.JSONDecodeError) as exc:
+            rows.append((path.name, None, f"unreadable ({exc})", "fail"))
+            problems += 1
+            continue
+        meta = data.get("_meta") or {}
+        stamp = meta.get("updated")
+        days = age(stamp) if stamp else None
+        if days is None:
+            rows.append((path.name, None, "no _meta.updated date", "fail"))
+            problems += 1
+        elif days > args.fail_age:
+            rows.append((path.name, days, f"past refresh ({days}d > {args.max_age}d)", "fail"))
+            problems += 1
+        elif days > args.max_age:
+            rows.append((path.name, days, f"stale ({days}d > {args.max_age}d) - refresh before use", "warn"))
+        else:
+            rows.append((path.name, days, "fresh", "ok"))
+
+    if not args.quiet or problems:
+        for name, days, note, level in rows:
+            shown = f"{days}d" if days is not None else "?"
+            print(f"  {level:<4} {name:<28} {shown:<6} {note}")
+        if not rows:
+            print("  fail no intel files found")
+            problems += 1
+
+    return 1 if problems else 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

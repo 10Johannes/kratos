@@ -11,6 +11,13 @@ Kratos control CLI - one command to go from zero to a working sandbox.
   .\kratos.ps1 install         register the OpenCode plugin + agents
   .\kratos.ps1 engagement <host-or-cidr>   scaffold an engagement
   .\kratos.ps1 shell           interactive shell inside kratos-tools
+  .\kratos.ps1 pause [reason] / unpause     stop / resume target traffic (kx exit 8)
+  .\kratos.ps1 oob <init|ingest|list|status>  out-of-band callback harness
+  .\kratos.ps1 auth <set|list|show|env|rm>    per-engagement auth profiles
+  .\kratos.ps1 plan [eng]      per-asset probe order from the asset graph + intel
+  .\kratos.ps1 duplicates [eng] findings that look like the same bug on several hosts
+  .\kratos.ps1 intel           intel freshness
+  .\kratos.ps1 hooks           install the pre-commit secret guard
   .\kratos.ps1 logs [gateway|tools]
   .\kratos.ps1 help
 
@@ -20,6 +27,7 @@ Flags: -SkipBuild (never build on up), -NoInstall (skip plugin registration),
 param(
     [Parameter(Position = 0)][string]$Command = "up",
     [Parameter(Position = 1)][string]$Argument,
+    [Parameter(Position = 2, ValueFromRemainingArguments = $true)][string[]]$Extra,
     [ValidateSet("core", "full")][string]$Profile = "core",
     [switch]$SkipBuild,
     [switch]$NoInstall,
@@ -228,6 +236,13 @@ function Invoke-Status {
     }
     if ($registered) { OK "OpenCode plugin registered" } else { Warn "plugin not registered - run: .\kratos.ps1 install" }
 
+    if (Test-Path (Join-Path $Root ".pentest\pause.json")) { Warn "PAUSED - kx refuses commands (unpause: .\kratos.ps1 unpause)" }
+    $intelScript = Join-Path $PSScriptRoot "check-intel.py"
+    $pyStatus = Get-PythonExe
+    if ($pyStatus -and (Test-Path $intelScript)) {
+        & $pyStatus $intelScript --quiet *> $null
+        if ($LASTEXITCODE -eq 0) { OK "intel current" } else { Warn "intel needs refresh - run: .\kratos.ps1 intel" }
+    }
     $eng = Join-Path $Root ".pentest\engagement"
     if (Test-Path $eng) {
         $slugs = @(Get-ChildItem $eng -Directory -ErrorAction SilentlyContinue | Select-Object -ExpandProperty Name)
@@ -334,6 +349,61 @@ function Invoke-Report {
     return $LASTEXITCODE
 }
 
+function Invoke-Py([string]$script, [string[]]$scriptArgs = @()) {
+    $py = Get-PythonExe
+    if (-not $py) { Write-Host "python 3 is required for '$script'"; return 1 }
+    $path = Join-Path $PSScriptRoot $script
+    if (-not (Test-Path $path)) { Write-Host "missing: $path"; return 1 }
+    $clean = @($scriptArgs | Where-Object { $_ -ne $null -and $_ -ne "" })
+    & $py $path @clean | Out-Host
+    return $LASTEXITCODE
+}
+
+function Get-CommandArgs {
+    $a = @()
+    if ($Argument) { $a += $Argument }
+    if ($Extra) { $a += @($Extra | Where-Object { $_ }) }
+    return $a
+}
+
+function Invoke-Pause([string]$reason) {
+    $dir = Join-Path $Root ".pentest"
+    New-Item -ItemType Directory -Force -Path $dir | Out-Null
+    $obj = [ordered]@{
+        paused = $true
+        reason = $reason
+        by     = $env:USERNAME
+        ts     = (Get-Date).ToUniversalTime().ToString("yyyy-MM-ddTHH:mm:ssZ")
+    }
+    [IO.File]::WriteAllText((Join-Path $dir "pause.json"), ($obj | ConvertTo-Json -Compress),
+        (New-Object System.Text.UTF8Encoding($false)))
+    OK "engagement paused - kx refuses every command now (exit 8)"
+    if ($reason) { Write-Host "  reason: $reason" -ForegroundColor DarkGray }
+    Info "resume: .\kratos.ps1 unpause"
+    return 0
+}
+
+function Invoke-Unpause {
+    $path = Join-Path $Root ".pentest\pause.json"
+    if (Test-Path $path) { Remove-Item $path -Force; OK "pause lifted - kx accepts commands again" }
+    else { Info "not paused" }
+    return 0
+}
+
+function Invoke-Hooks {
+    if (-not (Test-Path (Join-Path $Root ".git"))) { Fail "not a git repository"; return 1 }
+    $src = Join-Path $PSScriptRoot "git-hooks\pre-commit"
+    if (-not (Test-Path $src)) { Fail "missing $src"; return 1 }
+    New-Item -ItemType Directory -Force -Path (Join-Path $Root ".git\hooks") | Out-Null
+    $dst = Join-Path $Root ".git\hooks\pre-commit"
+    # LF only: a CRLF first line makes the shebang unrunnable.
+    $text = ([IO.File]::ReadAllText($src)) -replace "`r`n", "`n"
+    [IO.File]::WriteAllText($dst, $text, (New-Object System.Text.UTF8Encoding($false)))
+    OK "pre-commit secret guard installed"
+    Info "test it: python scripts\check-secrets.py --staged"
+    return 0
+}
+
 switch ($Command.ToLower()) {
     "up"         { exit (Invoke-Up) }
     "full"       { exit (Invoke-Profile "full") }
@@ -349,6 +419,14 @@ switch ($Command.ToLower()) {
     "accounting" { exit (Invoke-State "accounting" $Argument) }
     "resume"     { exit (Invoke-State "resume" $Argument) }
     "report"     { exit (Invoke-Report $Argument) }
+    "pause"      { exit (Invoke-Pause $Argument) }
+    "unpause"    { exit (Invoke-Unpause) }
+    "oob"        { exit (Invoke-Py "kratos-oob.py" (Get-CommandArgs)) }
+    "auth"       { exit (Invoke-Py "kratos-auth.py" (Get-CommandArgs)) }
+    "plan"       { exit (Invoke-Py "kratos-plan.py" (Get-CommandArgs)) }
+    "duplicates" { exit (Invoke-Py "kratos-merge.py" (Get-CommandArgs)) }
+    "intel"      { exit (Invoke-Py "check-intel.py" @()) }
+    "hooks"      { exit (Invoke-Hooks) }
     "shell"      { docker exec -it kratos-tools bash; exit $LASTEXITCODE }
     "logs" {
         $which = if ($Argument -eq "tools") { "kratos-tools" } else { "kratos-vpn-gateway" }
@@ -373,6 +451,14 @@ Kratos CLI
   .\kratos.ps1 accounting [eng]    command counts, failures, bypass events
   .\kratos.ps1 resume [eng]        everything a fresh session needs to continue
   .\kratos.ps1 report [eng]        assemble the engagement report from artifacts on disk
+  .\kratos.ps1 pause [reason]      stop target traffic (kx exit 8 until unpause)
+  .\kratos.ps1 unpause             resume target traffic
+  .\kratos.ps1 oob <init|ingest|list|status>   out-of-band callback harness
+  .\kratos.ps1 auth <set|list|show|env|rm>     per-engagement auth profiles
+  .\kratos.ps1 plan [eng]          per-asset probe order from the asset graph + intel
+  .\kratos.ps1 duplicates [eng]    findings that look like the same bug on several hosts
+  .\kratos.ps1 intel               intel freshness
+  .\kratos.ps1 hooks               install the pre-commit secret guard
   .\kratos.ps1 shell               shell inside kratos-tools
   .\kratos.ps1 logs [gateway|tools]
 

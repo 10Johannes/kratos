@@ -208,6 +208,194 @@ def parse_ffuf(text: str) -> Parsed:
     return p
 
 
+# ---------------------------------------------------------------- masscan
+
+MASSCAN_LIST_RE = re.compile(r"^open\s+(tcp|udp)\s+(\d{1,5})\s+(\S+)\s*(.*)$", re.I)
+
+
+def parse_masscan(text: str) -> Parsed:
+    """masscan -oJ (a JSON array) and -oL (one open port per line)."""
+    p = Parsed()
+    body = text.lstrip("\ufeff").strip()
+    if body.startswith("["):
+        try:
+            rows = json.loads(body)
+        except json.JSONDecodeError:
+            rows = None
+        if isinstance(rows, list):
+            p.tools.add("masscan")
+            for row in rows:
+                if not isinstance(row, dict):
+                    continue
+                ip = str(row.get("ip") or row.get("host") or "").strip()
+                if ip:
+                    p.host(ip)
+                for port in row.get("ports") or []:
+                    if not isinstance(port, dict):
+                        continue
+                    if str(port.get("status") or "open").lower() != "open":
+                        continue
+                    p.services.append((
+                        ip,
+                        str(port.get("port") or ""),
+                        str(port.get("proto") or "tcp").lower(),
+                        str(port.get("service") or ""),
+                        "",
+                        "",
+                    ))
+            return p
+    for raw in text.splitlines():
+        m = MASSCAN_LIST_RE.match(raw.strip())
+        if not m:
+            continue
+        p.tools.add("masscan")
+        ip = m.group(3)
+        p.host(ip)
+        p.services.append((ip, m.group(2), m.group(1).lower(), (m.group(4) or "").strip(), "", ""))
+    return p
+
+
+# ---------------------------------------------------------------- testssl
+
+TESTSSL_SEVERITIES = {"critical", "high", "medium", "low"}
+
+
+def parse_testssl(text: str) -> Parsed:
+    """testssl.sh --jsonfile: a scanResult array of per-test objects."""
+    p = Parsed()
+    try:
+        data = json.loads(text.lstrip("\ufeff"))
+    except json.JSONDecodeError:
+        return p
+    if not isinstance(data, dict) or not isinstance(data.get("scanResult"), list):
+        return p
+    p.tools.add("testssl")
+    for row in data["scanResult"]:
+        if not isinstance(row, dict):
+            continue
+        ip = str(row.get("ip") or "")
+        port = str(row.get("port") or "443")
+        if ip:
+            p.host(ip)
+        if str(row.get("id") or "") == "service" and ip:
+            p.services.append((ip, port, "tcp", "tls", str(row.get("finding") or ""), ""))
+        sev = str(row.get("severity") or "").lower()
+        if sev not in TESTSSL_SEVERITIES:
+            continue
+        p.hits.append({
+            "tool": "testssl",
+            "template": str(row.get("id") or "testssl"),
+            "severity": sev,
+            "name": str(row.get("finding") or row.get("id") or ""),
+            "host": ip,
+            "matched_at": f"{ip}:{port}" if ip else port,
+        })
+    return p
+
+
+# ---------------------------------------------------------------- nikto
+
+NIKTO_TARGET_RE = re.compile(r"^\+ Target (IP|Hostname|Port):\s*(.+?)\s*$", re.I)
+NIKTO_PATH_RE = re.compile(r"^\+\s+(/[^:]*?):\s*(.*)$")
+NIKTO_CVE_RE = re.compile(r"\bCVE-\d{4}-\d{4,7}\b", re.I)
+
+
+def parse_nikto(text: str) -> Parsed:
+    p = Parsed()
+    ip = host = port = ""
+    for raw in text.splitlines():
+        line = raw.strip()
+        m = NIKTO_TARGET_RE.match(line)
+        if m:
+            key, value = m.group(1).lower(), m.group(2)
+            if key == "ip":
+                ip = value
+                p.host(ip)
+            elif key == "hostname":
+                host = value
+                p.host(host)
+            else:
+                port = value
+            continue
+        path_m = NIKTO_PATH_RE.match(line)
+        if path_m and (host or ip):
+            base = host or ip
+            if port and port not in ("80", "443"):
+                base = f"{base}:{port}"
+            path = path_m.group(1).rstrip("/") or "/"
+            p.endpoint(f"https://{base}{path}")
+        if NIKTO_CVE_RE.search(line):
+            cve = NIKTO_CVE_RE.search(line).group(0).upper()
+            p.hits.append({
+                "tool": "nikto",
+                "template": cve,
+                "severity": "",
+                "name": line.lstrip("+ ")[:120],
+                "host": host or ip,
+                "matched_at": f"{host or ip}:{port}" if port else (host or ip),
+            })
+    if ip or host:
+        p.tools.add("nikto")
+    return p
+
+
+# ---------------------------------------------------------------- feroxbuster
+
+FEROX_TEXT_RE = re.compile(
+    r"^(\d{3})\s+(GET|POST|HEAD|PUT|DELETE|OPTIONS|PATCH)\s+.*?\s(https?://\S+)", re.I)
+
+
+def parse_feroxbuster(text: str) -> Parsed:
+    """feroxbuster --json (JSONL) and its default table output."""
+    p = Parsed()
+    for raw in text.splitlines():
+        line = raw.strip()
+        if not line:
+            continue
+        if line.startswith("{"):
+            try:
+                row = json.loads(line)
+            except json.JSONDecodeError:
+                continue
+            if isinstance(row, dict) and row.get("url"):
+                p.tools.add("feroxbuster")
+                p.endpoint(str(row["url"]))
+            continue
+        m = FEROX_TEXT_RE.match(line)
+        if m and m.group(1) not in ("000", "404"):
+            p.tools.add("feroxbuster")
+            p.endpoint(m.group(3))
+    return p
+
+
+# ---------------------------------------------------------------- katana
+
+
+def parse_katana(text: str) -> Parsed:
+    """katana -jsonl: one request/response object per line."""
+    p = Parsed()
+    for raw in text.splitlines():
+        line = raw.strip()
+        if not line.startswith("{"):
+            continue
+        try:
+            row = json.loads(line)
+        except json.JSONDecodeError:
+            continue
+        if not isinstance(row, dict):
+            continue
+        req = row.get("request")
+        endpoint = None
+        if isinstance(req, dict):
+            endpoint = req.get("endpoint") or req.get("url")
+        endpoint = endpoint or row.get("url")
+        if not endpoint:
+            continue
+        p.tools.add("katana")
+        p.endpoint(str(endpoint))
+    return p
+
+
 # ---------------------------------------------------------------- dispatch
 
 def sniff(text: str) -> str:
@@ -215,8 +403,14 @@ def sniff(text: str) -> str:
     head = text.lstrip()[:400]
     if head.startswith("<"):
         return "nmap_xml" if "<nmaprun" in head or "<nmaprun" in text[:4000] else ""
+    if head.startswith("[") and '"ports"' in text[:6000]:
+        return "masscan"
+    if '"scanResult"' in text[:6000]:
+        return "testssl"
     if "Nmap scan report for" in text[:4000]:
         return "nmap_text"
+    if "+ Target IP:" in text[:4000] or "+ Target Hostname:" in text[:4000]:
+        return "nikto"
     lines = [ln.strip() for ln in text.splitlines() if ln.strip()][:40]
     for line in lines:
         if line.startswith("{"):
@@ -227,6 +421,10 @@ def sniff(text: str) -> str:
             if isinstance(row, dict):
                 if "template-id" in row or "templateID" in row:
                     return "nuclei"
+                if isinstance(row.get("request"), dict):
+                    return "katana"
+                if "url" in row and "status" in row and "status_code" not in row:
+                    return "feroxbuster"
                 if "url" in row and ("status_code" in row or "tech" in row or "title" in row):
                     return "httpx"
                 if isinstance(row.get("results"), list):
@@ -234,6 +432,8 @@ def sniff(text: str) -> str:
     for line in lines:
         if HTTPX_LINE_RE.match(line):
             return "httpx"
+        if FEROX_TEXT_RE.match(line) and line[:3] not in ("000", "404"):
+            return "feroxbuster"
     return ""
 
 
@@ -243,6 +443,11 @@ PARSERS = {
     "nuclei": parse_nuclei_jsonl,
     "httpx": parse_httpx,
     "ffuf": parse_ffuf,
+    "masscan": parse_masscan,
+    "testssl": parse_testssl,
+    "nikto": parse_nikto,
+    "feroxbuster": parse_feroxbuster,
+    "katana": parse_katana,
 }
 
 

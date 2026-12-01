@@ -10,18 +10,19 @@ Last updated: 2026-11-23, branch `doctrine/flat-authority`.
 
 | Area | Delivered |
 |---|---|
-| Playbooks | **66** across `_meta · recon(5) · web(28) · network(5) · ad(8) · cloud(4) · creds · c2-evasion(6) · phishing(3) · post-exploit(2) · report` — lint-clean |
+| Playbooks | **70** across `_meta · recon(5) · web(32) · network(5) · ad(8) · cloud(4) · creds · c2-evasion(6) · phishing(3) · post-exploit(2) · report` — lint-clean |
 | Doctrine | flat authority: scope + law are the boundary; PoC is the default proof, not a ceiling; reversible continuation replaces approval gates, irreversible actions take one confirmation and a disposition authority; unbounded DoS excluded, bounded fault injection in scope |
 | Exploit chains | `C-xx` entries are first-class: parser (`kind`/`members`/`rung`), **Attack chains** report section with constituents, chain retest with `broken_at`, `E0-negative` under untested/negative. `playbooks/_meta/exploit-chains/` holds 46 templates, the E0–E3 ladder and the per-family artifact gate |
 | Sandbox | `kratos-tools:core-v1` (Kali, **32 tools verified runnable**, **8.83 GB**) + `kratos-vpn-gateway:v1` (41.2 MB) |
-| Enforcement | `kx` (scope validation with deny-first `!host:` / `!ip:` / `!cidr:` exclusions and bare-hostname refusal, base64 transport, egress gate, aggression guard, two-class destructive precondition: exit 4 / exit 7), ps1 + sh |
+| Enforcement | `kx` (scope validation with deny-first `!host:` / `!ip:` / `!cidr:` exclusions and bare-hostname refusal, base64 transport, egress gate, aggression guard, two-class destructive precondition: exit 4 / exit 7; stop-condition gate for pause and the
+  engagement window: exit 8; auth profiles via `KRATOS_AUTH`), ps1 + sh |
 | Ledger | `.pentest/engagement/<slug>/ledger.jsonl` — every exec and every bypass, with scope/egress flags |
 | State model | `scripts/kratos-state.py` → `findings.json` + `graph.db` (assets, scope coverage, runs) |
 | C2 sessions | `scripts/c2-session.py` + `sessions.json`; `kx` refuses new C2 actions while a session is open (exit 5) |
 | Traffic capture | **not implemented** — mitmproxy is in the image, but per-command wiring proved unstable (see limitations) |
 | Report | `scripts/kratos-report.py`, `kratos.ps1 report`, MCP `kratos_report` — works in any harness |
 | MCP | `adapters/mcp/kratos_mcp.py` — stdio server, 12 tools, untrusted-output framing |
-| Harness | `scripts/verify.ps1` — 51 checks: **51 pass / 0 fail / 0 skip** |
+| Harness | `scripts/verify.ps1` — 58 checks: **58 pass / 0 fail / 0 skip** |
 | OpenCode | plugin `kratos`: 7 tools, 3 commands, 3 agents, skills auto-registered |
 | Cline + Freebuff | `sync-playbooks` adapters, `.clinerules`, `AGENTS.md`, tutorials |
 | Intel / coverage | `coverage.md` (48 ATT&CK / 24 WSTG), 18 chains, `intel/cve-families.json` (15 CVEs, dated), 25 ports, 17 technologies |
@@ -30,12 +31,12 @@ Last updated: 2026-11-23, branch `doctrine/flat-authority`.
 ## 2. Validated vs not
 
 **Validated end to end (this machine, images built, stack running):**
-- `verify.ps1` — **51 pass / 0 fail / 0 skip**, including live gateway enforcement (in-scope `200`, out-of-scope `000`, excluded `000`), the exclusion matrix on both wrappers, and the kill-switch (no config / dead peer: gateway up, deny-by-default, egress dark)
+- `verify.ps1` — **58 pass / 0 fail / 0 skip**, including live gateway enforcement (in-scope `200`, out-of-scope `000`, excluded `000`), the exclusion matrix on both wrappers, and the kill-switch (no config / dead peer: gateway up, deny-by-default, egress dark)
 - Egress — WireGuard handshake fresh, exit IP `149.40.62.107`, DNS resolved through the tunnel
 - `check-tools.py` — 32 tools verified runnable inside the image, 0 required missing
 - **First engagement run through the full path** — OWASP Juice Shop as a lab target on loopback inside the gateway namespace (never traverses egress), `vuln-sqli` found a pre-auth login bypass: `401` → `200` with an admin JWT; evidence package, `findings.md`, `ledger.jsonl` (2 runs) and `graph.db`/`findings.json` all populated
 - **MCP driven by a real client** — OpenCode connected to `adapters/mcp`, `kratos_state` / `kratos_assets` / `kratos_ledger` returned nonce-framed results
-- `lint-playbooks.py` — 66 playbooks, 0 errors
+- `lint-playbooks.py` — 70 playbooks, 0 errors
 - `check-config.py` — every `pentest.json` key and every `tools.yml` entry is consumed or structurally valid
 - `check-refs.py` — 222 playbook cross-references resolve
 - `kx` behaviour, exercised directly: empty scope → exit 2; `service:` scope entry allowed; file target list → exit 2; lab-mode gate + ledger record; intensity from config on **both** wrappers
@@ -44,6 +45,9 @@ Last updated: 2026-11-23, branch `doctrine/flat-authority`.
 **Not yet validated:**
 - A second, different class end to end (the SQLi path proved the loop; injection classes share it)
 - `vuln-shell-cves` against a live host, and `intel/cve-families.json` freshness after 2026-11-23
+- **The OOB harness against a live interactsh client.** `init` and `ingest` are verified with a
+  synthetic callback; no real registration, DNS hit or HTTP hit has been exercised here yet, so the
+  client command in the playbooks is documented rather than observed.
 - Traffic capture and the `full` profile (see §6)
 
 **Historical, from the earlier machine (not re-verified here):**
@@ -103,9 +107,9 @@ Rotating the key in the provider dashboard is what revokes the old one — delet
 - **No token budgets.** Turn budgets exist (`budgets.max_commands` in `pentest.json` → `kx` exit 6;
   `budgets.max_mcp_calls` per MCP session), but neither layer can see model token usage —
   `accounting` counts commands and duration, not spend.
-- **Tool output parsers cover five formats.** `kratos_parsers.py` handles nmap XML/text, nuclei
-  JSONL, httpx JSONL/text and ffuf JSON; anything else still falls back to the generic URL/host
-  scan, and a pretty-printed multi-line ffuf JSON is not detected.
+- **Tool output parsers cover ten formats.** `kratos_parsers.py` handles nmap XML/text, nuclei
+  JSONL, httpx JSONL/text, ffuf JSON, masscan JSON/list, testssl JSON, nikto text, feroxbuster
+  JSONL/table and katana JSONL; anything else still falls back to the generic URL/host scan.
 - MCP server is exercised by OpenCode; other clients (Cline, Claude Code) remain untested
 - **Full profile not built** — sliver/metasploit/set/gophish/evilginx3 live only in `full-v1`, so the C2 playbooks are not executable here; the session/teardown harness is tool-agnostic and enforced already
 - **C2 session establishment untested** — needs a listener on operator-owned infrastructure; the loopback lab proved the harness, not a real callback path

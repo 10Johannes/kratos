@@ -1,6 +1,6 @@
 # Kratos Coverage Matrix
 
-Generated from **66 playbooks**. Regenerate with `scripts/coverage-report.ps1`.
+Generated from **70 playbooks**. Regenerate with `scripts/coverage-report.ps1`.
 
 | Domain | Playbooks | ATT&CK techniques | WSTG tests |
 |---|---|---|---|
@@ -14,8 +14,8 @@ Generated from **66 playbooks**. Regenerate with `scripts/coverage-report.ps1`.
 | post-exploit | 2 | 4 | 0 |
 | recon | 5 | 4 | 0 |
 | report | 1 | 0 | 0 |
-| web | 28 | 5 | 24 |
-| **total** | **66** | **48** | **24** |
+| web | 32 | 7 | 24 |
+| **total** | **70** | **49** | **24** |
 
 ## ATT&CK technique index
 
@@ -30,7 +30,7 @@ Generated from **66 playbooks**. Regenerate with `scripts/coverage-report.ps1`.
 - `T1069.002` — ad/ad-bloodhound
 - `T1070` — c2-evasion/evasion-linux, c2-evasion/siem-evasion
 - `T1071` — c2-evasion/c2-frameworks, network/net-reverse-shells
-- `T1078` — c2-evasion/adversary-emulation
+- `T1078` — c2-evasion/adversary-emulation, web/vuln-jwt-oauth
 - `T1078.004` — cloud/cloud-aws, cloud/cloud-entra
 - `T1087` — network/net-protocol-attacks
 - `T1087.002` — ad/ad-bloodhound, ad/ad-recon-enum
@@ -39,7 +39,7 @@ Generated from **66 playbooks**. Regenerate with `scripts/coverage-report.ps1`.
 - `T1105` — c2-evasion/c2-frameworks, network/net-file-transfer-exfil
 - `T1110` — ad/ad-netexec, creds/cred-bruteforce
 - `T1187` — ad/ad-coerced-auth-relay
-- `T1190` — web/vuln-api-inventory, web/vuln-api-spec, web/vuln-bfla, web/vuln-cache-poisoning, web/vuln-deserialization, web/vuln-file-upload, web/vuln-graphql, web/vuln-lfi, web/vuln-log-injection, web/vuln-mass-assignment, web/vuln-race-conditions, web/vuln-rce, web/vuln-request-smuggling, web/vuln-shell-cves, web/vuln-sqli, web/vuln-ssrf, web/vuln-ssti, web/vuln-websocket, web/vuln-xss, web/vuln-xxe, web/waf-bypass
+- `T1190` — web/vuln-api-inventory, web/vuln-api-spec, web/vuln-bfla, web/vuln-cache-poisoning, web/vuln-deserialization, web/vuln-file-upload, web/vuln-graphql, web/vuln-host-header, web/vuln-jwt-oauth, web/vuln-lfi, web/vuln-llm-app, web/vuln-log-injection, web/vuln-mass-assignment, web/vuln-nosql, web/vuln-race-conditions, web/vuln-rce, web/vuln-request-smuggling, web/vuln-shell-cves, web/vuln-sqli, web/vuln-ssrf, web/vuln-ssti, web/vuln-websocket, web/vuln-xss, web/vuln-xxe, web/waf-bypass
 - `T1195` — cloud/cloud-cicd
 - `T1210` — ad/ad-quick-wins
 - `T1484` — ad/ad-privesc-lateral
@@ -47,6 +47,7 @@ Generated from **66 playbooks**. Regenerate with `scripts/coverage-report.ps1`.
 - `T1548.001` — post-exploit/privesc-linux
 - `T1548.002` — post-exploit/privesc-windows
 - `T1548.003` — post-exploit/privesc-linux
+- `T1550` — web/vuln-jwt-oauth
 - `T1550.002` — ad/ad-privesc-lateral
 - `T1552` — recon/recon-secrets-osint
 - `T1557.001` — ad/ad-coerced-auth-relay
@@ -62,7 +63,7 @@ Generated from **66 playbooks**. Regenerate with `scripts/coverage-report.ps1`.
 - `T1584.001` — web/vuln-subdomain-takeover
 - `T1585.001` — phishing/phishing-infrastructure
 - `T1592` — recon/recon-domain, recon/recon-secrets-osint, recon/recon-web
-- `T1595` — recon/recon-aggressive, recon/recon-network, recon/recon-web, web/vuln-api-inventory, web/vuln-api-spec, web/web-aggressive-discovery
+- `T1595` — recon/recon-aggressive, recon/recon-network, recon/recon-web, web/vuln-api-inventory, web/vuln-api-spec, web/vuln-host-header, web/web-aggressive-discovery
 - `T1595.002` — recon/recon-aggressive
 - `T1610` — cloud/cloud-kubernetes
 - `T1615` — ad/ad-recon-enum
@@ -71,7 +72,7 @@ Generated from **66 playbooks**. Regenerate with `scripts/coverage-report.ps1`.
 ## OWASP WSTG index
 
 - `WSTG-ATHN-01` — web/vuln-auth-session
-- `WSTG-ATHN-04` — web/vuln-auth-session
+- `WSTG-ATHN-04` — web/vuln-auth-session, web/vuln-jwt-oauth
 - `WSTG-ATHZ-01` — web/vuln-lfi
 - `WSTG-ATHZ-02` — web/vuln-bfla, web/vuln-mass-assignment
 - `WSTG-ATHZ-04` — web/vuln-idor
@@ -83,22 +84,22 @@ Generated from **66 playbooks**. Regenerate with `scripts/coverage-report.ps1`.
 - `WSTG-CLNT-12` — web/vuln-client-side
 - `WSTG-INPV-01` — web/vuln-xss
 - `WSTG-INPV-02` — web/vuln-log-injection, web/vuln-xss
-- `WSTG-INPV-05` — web/vuln-sqli
+- `WSTG-INPV-05` — web/vuln-nosql, web/vuln-sqli
 - `WSTG-INPV-07` — web/vuln-xxe
 - `WSTG-INPV-11` — web/vuln-rce
 - `WSTG-INPV-12` — web/vuln-rce
-- `WSTG-INPV-15` — web/vuln-request-smuggling
+- `WSTG-INPV-15` — web/vuln-host-header, web/vuln-request-smuggling
 - `WSTG-INPV-18` — web/vuln-ssti
 - `WSTG-INPV-19` — web/vuln-ssrf
 - `WSTG-SESS-01` — web/vuln-auth-session
-- `WSTG-SESS-02` — web/vuln-auth-session
+- `WSTG-SESS-02` — web/vuln-auth-session, web/vuln-jwt-oauth
 - `WSTG-SESS-03` — web/vuln-auth-session
 - `WSTG-SESS-05` — web/vuln-cors-csrf
 
 ## Risk distribution
 
-- high: 47
+- high: 50
 - low: 9
-- medium: 10
+- medium: 11
 
 _ATT&CK and WSTG identifiers are used as taxonomy labels; no third-party text is reproduced._

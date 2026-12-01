@@ -199,6 +199,39 @@ run_report() {
 }
 
 
+run_py() {
+  local script="$1"; shift
+  [ -n "$PYBIN" ] || { bad "python 3 required for $script"; exit 1; }
+  local -a a=()
+  local x
+  for x in "$@"; do [ -n "$x" ] && a+=("$x"); done
+  "$PYBIN" "$ROOT/scripts/$script" "${a[@]}"
+}
+
+do_pause() {
+  local reason="${1:-}"
+  mkdir -p "$ROOT/.pentest"
+  printf '{"paused":true,"reason":"%s","by":"%s","ts":"%s"}\n' \
+    "$(printf '%s' "$reason" | tr -d '"')" "${USER:-operator}" "$(date -u +%Y-%m-%dT%H:%M:%SZ)" \
+    > "$ROOT/.pentest/pause.json"
+  ok "engagement paused - kx refuses every command now (exit 8)"
+  [ -n "$reason" ] && info "reason: $reason"
+  info "resume: ./kratos.sh unpause"
+}
+
+do_unpause() {
+  if [ -f "$ROOT/.pentest/pause.json" ]; then rm -f "$ROOT/.pentest/pause.json"; ok "pause lifted - kx accepts commands again"
+  else info "not paused"; fi
+}
+
+do_hooks() {
+  local src="$ROOT/scripts/git-hooks/pre-commit" dst="$ROOT/.git/hooks/pre-commit"
+  [ -d "$ROOT/.git" ] || { bad "not a git repository"; return 1; }
+  [ -f "$src" ] || { bad "missing $src"; return 1; }
+  mkdir -p "$ROOT/.git/hooks"
+  sed 's/\r$//' "$src" > "$dst" && chmod +x "$dst" && ok "pre-commit secret guard installed"
+}
+
 case "$(echo "$CMD" | tr '[:upper:]' '[:lower:]')" in
   up)         do_up ;;
   full)       do_profile full ;;
@@ -214,6 +247,14 @@ case "$(echo "$CMD" | tr '[:upper:]' '[:lower:]')" in
   accounting) run_state accounting ;;
   resume)     run_state resume ;;
   report)     run_report ;;
+  pause)      do_pause "$ARG" ;;
+  unpause)    do_unpause ;;
+  oob)        run_py kratos-oob.py "$ARG" "${@:3}" ;;
+  auth)       run_py kratos-auth.py "$ARG" "${@:3}" ;;
+  plan)       run_py kratos-plan.py "$ARG" "${@:3}" ;;
+  duplicates) run_py kratos-merge.py "$ARG" "${@:3}" ;;
+  intel)      run_py check-intel.py ;;
+  hooks)      do_hooks ;;
   shell)      docker exec -it kratos-tools bash ;;
   logs)       which="${ARG:-gateway}"; [[ "$which" == "tools" ]] && docker logs --tail 80 kratos-tools || docker logs --tail 80 kratos-vpn-gateway ;;
   help)
@@ -235,6 +276,14 @@ Kratos CLI
   ./kratos.sh accounting [eng]   command counts, failures, bypass events
   ./kratos.sh resume [eng]       everything a fresh session needs to continue
   ./kratos.sh report [eng]       assemble the engagement report from artifacts on disk
+  ./kratos.sh pause [reason]      stop target traffic (kx exit 8 until unpause)
+  ./kratos.sh unpause             resume target traffic
+  ./kratos.sh oob <init|ingest|list|status>   out-of-band callback harness
+  ./kratos.sh auth <set|list|show|env|rm>     per-engagement auth profiles
+  ./kratos.sh plan [eng]          per-asset probe order from the asset graph + intel
+  ./kratos.sh duplicates [eng]    findings that look like the same bug on several hosts
+  ./kratos.sh intel               intel freshness
+  ./kratos.sh hooks               install the pre-commit secret guard
   ./kratos.sh shell               shell inside kratos-tools
   ./kratos.sh logs [gateway|tools]
 
