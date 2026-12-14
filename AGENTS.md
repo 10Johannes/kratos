@@ -122,6 +122,12 @@ top of them.
 - `KRATOS_EGRESS_OFFLINE=1` and `scope_enforcement: "off"` skip `kx`'s pre-check. Both require
   `KRATOS_LAB_MODE=1`, both are recorded in the engagement ledger, and neither weakens the network
   allowlist — that layer is unaffected by either switch.
+- **Client impact envelope:** `kratos impact grant --profile elevated|maximum --ref "<authority>"
+  --until <ISO>` records a client's authorisation to raise the aggression ceiling above the
+  intensity profile; `kratos impact show` and `revoke` read and end it. Stored in
+  `.pentest/guard/<slug>/impact.json` (not writable by the agent), time-boxed, clamped to a hard
+  maximum compiled into `kx`, and every exec records the profile and authority in the ledger. No
+  grant lifts the Refusals — unbounded DoS on production, real users and third parties stay refused.
 - **C2 sessions:** `python scripts/c2-session.py open|close|list` writes `sessions.json`. `kx`
   refuses new C2-class commands (exit 5) while any session is open, and a close without
   killed/removed/verified prints what is unconfirmed. The listener lives on operator-owned

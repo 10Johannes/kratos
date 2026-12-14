@@ -106,6 +106,13 @@ that must be reachable without becoming a target.
 Widening is an operator action (`.\kratos.ps1 scope approve --note "why"` or `scope add host:<fqdn>`)
 and is recorded in the ledger.
 
+**Impact is authorised by the client, not chosen by the operator.** `intensity` is the throttle;
+when a client asks to see how devastating an attack could be, that is an authorisation they issue:
+`.\kratos.ps1 impact grant --profile elevated|maximum --ref "<RoE clause / signed email>"
+--until <ISO>` (and `impact revoke` to end it). It is time-boxed, clamped to a hard maximum in `kx`,
+and every command records the profile and the authority in the ledger. No grant lifts the Refusals:
+unbounded denial of service against production, real users and third parties stay refused.
+
 ## Execution authority
 
 **Hard boundaries** — non-negotiable:

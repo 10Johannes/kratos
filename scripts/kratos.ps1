@@ -437,6 +437,7 @@ switch ($Command.ToLower()) {
     "duplicates" { exit (Invoke-Py "kratos-merge.py" (Get-CommandArgs)) }
     "intel"      { exit (Invoke-Py "check-intel.py" @()) }
     "scope"      { exit (Invoke-Py "scope.py" (Get-CommandArgs)) }
+    "impact"     { exit (Invoke-Py "impact.py" (Get-CommandArgs)) }
     "hooks"      { exit (Invoke-Hooks) }
     "shell"      { docker exec -it kratos-tools bash; exit $LASTEXITCODE }
     "logs" {

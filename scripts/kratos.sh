@@ -255,6 +255,7 @@ case "$(echo "$CMD" | tr '[:upper:]' '[:lower:]')" in
   duplicates) run_py kratos-merge.py "$ARG" "${@:3}" ;;
   intel)      run_py check-intel.py ;;
   scope)      run_py scope.py "$ARG" "${@:3}" ;;
+  impact)     run_py impact.py "$ARG" "${@:3}" ;;
   hooks)      do_hooks ;;
   shell)      docker exec -it kratos-tools bash ;;
   logs)       which="${ARG:-gateway}"; [[ "$which" == "tools" ]] && docker logs --tail 80 kratos-tools || docker logs --tail 80 kratos-vpn-gateway ;;

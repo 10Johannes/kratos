@@ -26,6 +26,16 @@ Ask the operator explicitly and record the answers verbatim:
 3. **Testing window** — dates/times the client expects traffic (affects scheduling)
 4. **Intensity profile** — `stealth` | `balanced` | `aggressive` (default `balanced`)
 5. **Known context** — technologies, credentials/test accounts available, client contacts
+6. **Impact appetite** — ask the client directly whether they want the assessment to show how
+   devastating an attack could be, or to stay within a conservative envelope. Most do not; some
+   explicitly do, and the answer must be recorded rather than assumed.
+   - A conservative answer (or no answer) is the default: nothing beyond the intensity profile.
+   - A request for maximum impact is an **authorisation the client issues**, not an operator
+     preference. Record it with `kratos impact grant` — a named authority (RoE clause, signed
+     email, ticket id), a profile (`elevated` | `maximum`), and an end time (`--until`). It can be
+     revoked in one call with `kratos impact revoke`.
+   - It never covers what the Refusals forbid: unbounded denial of service against production,
+     real users, or third parties. Say that back to the client so the envelope is understood.
 
 If the operator gives vague scope ("the whole company"), narrow it down before
 proceeding. Everything later keys off this list.

@@ -258,6 +258,34 @@ function Add-RateGuard {
     $hydraMax  = switch ($intensity) { "stealth" { 4 } "aggressive" { 64 } default { 16 } }
     if ($guard -and $null -ne $guard.max_rate) { $maxRate = [int]$guard.max_rate }
 
+    # Client-authorised impact envelope (guard, not writable by the agent). It can only raise the
+    # caps to its own numbers, it expires, and it is clamped to the absolute maximum below.
+    $impactProfile = ""
+    $impactRef = ""
+    $impactPath = Join-Path $Root (".pentest\guard\" + $Slug + "\impact.json")
+    if (Test-Path $impactPath) {
+        try {
+            $ia = Get-Content $impactPath -Raw | ConvertFrom-Json
+            $iaActive = (-not $ia.revoked_at) -and $ia.not_after -and
+                        ([datetimeoffset]::Parse([string]$ia.not_after).ToUniversalTime() -ge [datetimeoffset]::UtcNow)
+            if ($iaActive) {
+                $impactProfile = [string]$ia.profile
+                $impactRef = [string]$ia.client_authority_ref
+                if ($ia.ceiling.max_rate -and [int]$ia.ceiling.max_rate -gt $maxRate) { $maxRate = [int]$ia.ceiling.max_rate }
+                if ($ia.ceiling.thread_max -and [int]$ia.ceiling.thread_max -gt $threadMax) { $threadMax = [int]$ia.ceiling.thread_max }
+                if ($ia.ceiling.mass_max -and [int]$ia.ceiling.mass_max -gt $massMax) { $massMax = [int]$ia.ceiling.mass_max }
+                if ($ia.ceiling.hydra_max -and [int]$ia.ceiling.hydra_max -gt $hydraMax) { $hydraMax = [int]$ia.ceiling.hydra_max }
+            }
+        } catch { }
+    }
+    # Absolute maximum compiled in: a bad grant cannot make the wrapper unbounded.
+    if ($maxRate   -gt 400)   { $maxRate = 400 }
+    if ($threadMax -gt 800)   { $threadMax = 800 }
+    if ($massMax   -gt 50000) { $massMax = 50000 }
+    if ($hydraMax  -gt 256)   { $hydraMax = 256 }
+    $script:ImpactProfile = $impactProfile
+    $script:ImpactRef = $impactRef
+
     $rx = '^\s*(?<prefix>proxychains4\s+-q\s+)?(?<tool>ffuf|feroxbuster|nuclei|masscan|hydra)\b(?<args>.*)$'
     $m = [regex]::Match($Command, $rx, [System.Text.RegularExpressions.RegexOptions]::Singleline)
     if (-not $m.Success) { return $Command }
@@ -665,6 +693,8 @@ $line = '{"ts":"' + $ts + '","event":"exec","cmd":' + (ConvertTo-Json -InputObje
         ',"blast_radius":' + (ConvertTo-Json -InputObject $blastRadius -Compress) +
         ',"rollback":' + (ConvertTo-Json -InputObject $rollback -Compress) +
         ',"auth_ref":' + (ConvertTo-Json -InputObject $authRef -Compress) +
+        ',"impact":"' + $script:ImpactProfile + '"' +
+        ',"impact_ref":' + (ConvertTo-Json -InputObject ([string]$script:ImpactRef) -Compress) +
         ',"exit":' + $rc + ',"duration_s":' + ($endEpoch - $startEpoch) + '}'
 Write-Ledger -Slug $slug -Json $line
 

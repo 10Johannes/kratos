@@ -458,6 +458,40 @@ case "$INTENSITY" in
   aggressive) MAX_RATE=100; MASS_MAX=10000; THREAD_MAX=200; HYDRA_MAX=64 ;;
   *)          MAX_RATE=40;  MASS_MAX=2000;  THREAD_MAX=50;  HYDRA_MAX=16 ;;
 esac
+
+# ------ client-authorised impact envelope (guard, not writable by the agent) ---------------------
+# `intensity` is the operator's throttle. When a client asks to see how devastating an attack could
+# be, that answer is an authorisation they issue: recorded in .pentest/guard/<slug>/impact.json with
+# a ceiling, a named authority and an end time. It can only raise the caps to its own numbers, it
+# expires, and it can be revoked in one call. Nothing here lifts the Refusals.
+IMPACT_PROFILE=""; IMPACT_REF=""
+IM_MAX_RATE=""; IM_THREAD_MAX=""; IM_MASS_MAX=""; IM_HYDRA_MAX=""
+ABSOLUTE_MAX_RATE=400; ABSOLUTE_THREAD_MAX=800; ABSOLUTE_MASS_MAX=50000; ABSOLUTE_HYDRA_MAX=256
+IMPACT_FILE="$GUARD_DIR/impact.json"
+if [[ -f "$IMPACT_FILE" ]] && ! grep -q '"revoked_at"[[:space:]]*:[[:space:]]*"[^"]' "$IMPACT_FILE" 2>/dev/null; then
+  ia_end="$(sed -n 's/.*"not_after"[[:space:]]*:[[:space:]]*"\([^"]*\)".*/\1/p' "$IMPACT_FILE" | head -1)"
+  ia_end_ep="$(date -u -d "$ia_end" +%s 2>/dev/null || true)"
+  now_ep="$(date -u +%s)"
+  if [[ -n "$ia_end_ep" ]] && (( now_ep <= ia_end_ep )); then
+    IMPACT_PROFILE="$(sed -n 's/.*"profile"[[:space:]]*:[[:space:]]*"\([^"]*\)".*/\1/p' "$IMPACT_FILE" | head -1)"
+    IMPACT_REF="$(sed -n 's/.*"client_authority_ref"[[:space:]]*:[[:space:]]*"\([^"]*\)".*/\1/p' "$IMPACT_FILE" | head -1)"
+    IM_MAX_RATE="$(sed -n 's/.*"max_rate"[[:space:]]*:[[:space:]]*\([0-9]*\).*/\1/p' "$IMPACT_FILE" | head -1)"
+    IM_THREAD_MAX="$(sed -n 's/.*"thread_max"[[:space:]]*:[[:space:]]*\([0-9]*\).*/\1/p' "$IMPACT_FILE" | head -1)"
+    IM_MASS_MAX="$(sed -n 's/.*"mass_max"[[:space:]]*:[[:space:]]*\([0-9]*\).*/\1/p' "$IMPACT_FILE" | head -1)"
+    IM_HYDRA_MAX="$(sed -n 's/.*"hydra_max"[[:space:]]*:[[:space:]]*\([0-9]*\).*/\1/p' "$IMPACT_FILE" | head -1)"
+    [[ -n "${IM_MAX_RATE:-}" && "$IM_MAX_RATE" -gt "$MAX_RATE" ]] && MAX_RATE="$IM_MAX_RATE"
+    [[ -n "${IM_THREAD_MAX:-}" && "$IM_THREAD_MAX" -gt "$THREAD_MAX" ]] && THREAD_MAX="$IM_THREAD_MAX"
+    [[ -n "${IM_MASS_MAX:-}" && "$IM_MASS_MAX" -gt "$MASS_MAX" ]] && MASS_MAX="$IM_MASS_MAX"
+    [[ -n "${IM_HYDRA_MAX:-}" && "$IM_HYDRA_MAX" -gt "$HYDRA_MAX" ]] && HYDRA_MAX="$IM_HYDRA_MAX"
+  fi
+fi
+# The absolute maximum is compiled in: a typo or a hand-edited grant cannot make the wrapper
+# unbounded.
+(( MAX_RATE  > ABSOLUTE_MAX_RATE  )) && MAX_RATE="$ABSOLUTE_MAX_RATE"
+(( THREAD_MAX > ABSOLUTE_THREAD_MAX )) && THREAD_MAX="$ABSOLUTE_THREAD_MAX"
+(( MASS_MAX  > ABSOLUTE_MASS_MAX  )) && MASS_MAX="$ABSOLUTE_MASS_MAX"
+(( HYDRA_MAX > ABSOLUTE_HYDRA_MAX )) && HYDRA_MAX="$ABSOLUTE_HYDRA_MAX"
+
 if command -v jq >/dev/null 2>&1 && [[ -f "$ROOT/pentest.json" ]]; then
   G_ENABLED="$(jq -r '.aggression_guard.enabled // true' "$ROOT/pentest.json")"
   G_MAX="$(jq -r '.aggression_guard.max_rate // empty' "$ROOT/pentest.json")"
@@ -620,6 +654,6 @@ if [[ -f "$META_FILE" ]]; then
 fi
 
 CMD_INTENT="$(intent_of "$CMD")"
-ledger "{\"ts\":\"$(now_iso)\",\"event\":\"exec\",\"cmd\":\"$(json_escape "$CMD")\",\"class\":\"$CMD_CLASS\",\"intent\":\"$CMD_INTENT\",\"targets\":\"$(json_escape "$TARGETS")\",\"scope_check\":\"$([[ $SCOPE_BYPASS -eq 1 ]] && echo skipped || echo enforced)\",\"egress_bypass\":$([[ $EGRESS_BYPASS -eq 1 ]] && echo true || echo false),\"egress_ip\":\"$(json_escape "$EGRESS_IP")\",\"auth\":\"$(json_escape "$AUTH_PROFILE")\",\"blast_radius\":\"$(json_escape "$BLAST_RADIUS")\",\"rollback\":\"$(json_escape "$ROLLBACK")\",\"auth_ref\":\"$(json_escape "$AUTH_REF")\",\"exit\":$RC,\"duration_s\":$((END_EPOCH - START_EPOCH))}"
+ledger "{\"ts\":\"$(now_iso)\",\"event\":\"exec\",\"cmd\":\"$(json_escape "$CMD")\",\"class\":\"$CMD_CLASS\",\"intent\":\"$CMD_INTENT\",\"targets\":\"$(json_escape "$TARGETS")\",\"scope_check\":\"$([[ $SCOPE_BYPASS -eq 1 ]] && echo skipped || echo enforced)\",\"egress_bypass\":$([[ $EGRESS_BYPASS -eq 1 ]] && echo true || echo false),\"egress_ip\":\"$(json_escape "$EGRESS_IP")\",\"auth\":\"$(json_escape "$AUTH_PROFILE")\",\"blast_radius\":\"$(json_escape "$BLAST_RADIUS")\",\"rollback\":\"$(json_escape "$ROLLBACK")\",\"auth_ref\":\"$(json_escape "$AUTH_REF")\",\"impact\":\"$IMPACT_PROFILE\",\"impact_ref\":\"$(json_escape "$IMPACT_REF")\",\"exit\":$RC,\"duration_s\":$((END_EPOCH - START_EPOCH))}"
 
 exit $RC

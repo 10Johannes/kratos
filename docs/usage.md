@@ -32,6 +32,8 @@ fail-closed WireGuard gateway.
 | `.\kratos.ps1 scope approve --note "why"` | approve `scope.txt`; the enforced copy lands in `.pentest/guard/` |
 | `.\kratos.ps1 scope add host:api.example.com` | add an entry and re-approve in one step |
 | `.\kratos.ps1 scope show` | approved entries, who/when, and whether `scope.txt` has drifted |
+| `.\kratos.ps1 impact grant --profile elevated --ref "RoE s4.2" --until <ISO>` | record a client's authorisation for heavier impact (time-boxed, revocable) |
+| `.\kratos.ps1 impact show` / `impact revoke` | current impact envelope, or end it now |
 | `.\kratos.ps1 shell` | shell inside `kratos-tools` |
 | `.\kratos.ps1 logs [gateway|tools]` | container logs |
 

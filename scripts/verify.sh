@@ -104,6 +104,26 @@ else
 fi
 rm -rf "$sap" "$sgp"
 
+# client-authorised impact envelope: raises the ceiling only while granted, and is time-boxed
+ie="$ROOT/.pentest/engagement/_verify-impact"; ig="$ROOT/.pentest/guard/_verify-impact"
+rm -rf "$ie" "$ig"; mkdir -p "$ie"
+printf 'host:example.com\n' > "$ie/scope.txt"
+if [[ -n "$PY" ]]; then "$PY" "$ROOT/scripts/scope.py" approve --engagement _verify-impact --note verify >/dev/null 2>&1; fi
+imp_probe() { KRATOS_ENGAGEMENT=_verify-impact KRATOS_DRY_RUN=1 bash "$ROOT/scripts/kx.sh" "ffuf -u https://example.com -w x -rate 500" 2>&1 | grep -oE -- '-rate [0-9]+' | head -1; }
+imp_base="$(imp_probe)"
+if [[ -n "$PY" ]]; then
+  "$PY" "$ROOT/scripts/impact.py" grant --engagement _verify-impact --profile elevated --ref "verify fixture" --until 2099-01-01T00:00:00Z >/dev/null 2>&1
+fi
+imp_granted="$(imp_probe)"
+if [[ -n "$PY" ]]; then "$PY" "$ROOT/scripts/impact.py" revoke --engagement _verify-impact >/dev/null 2>&1; fi
+imp_revoked="$(imp_probe)"
+if [[ "$imp_base" == "-rate 40" && "$imp_granted" == "-rate 200" && "$imp_revoked" == "-rate 40" ]]; then
+  p "impact envelope (default 40, client-granted 200, revoked 40)"
+else
+  f "impact envelope: base='$imp_base' granted='$imp_granted' revoked='$imp_revoked' (want -rate 40, -rate 200, -rate 40)"
+fi
+rm -rf "$ie" "$ig"
+
 # criticality gate: a Critical claim carries the artifact that earns it, a High only warns, and
 # impact that lands only on the tester is capped.
 if [[ -n "$PY" ]]; then

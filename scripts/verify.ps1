@@ -342,6 +342,44 @@ try {
         }
     } else { Skip "scope approval (python missing)" }
 
+    # ---------------------------------------------------------------- client impact envelope
+    # Raising the throttle above the intensity profile needs an authorisation from the client: a
+    # ceiling, an end time and a named authority, stored in the guard. It lifts only while active.
+    $ip = Join-Path $Root "scripts\impact.py"
+    if ($python -and (Test-Path $ip)) {
+        $iSlug = "_verify-impact"
+        $iEng = Join-Path $Root ".pentest\engagement\$iSlug"
+        $iGuard = Join-Path $Root ".pentest\guard\$iSlug"
+        Remove-Item $iEng, $iGuard -Recurse -Force -ErrorAction SilentlyContinue
+        New-Item -ItemType Directory -Force -Path $iEng | Out-Null
+        Set-Content (Join-Path $iEng "scope.txt") -Value "host:example.com"
+        & $python $sp approve --engagement $iSlug --note "verify" *> $null
+        $savedE2 = $env:KRATOS_ENGAGEMENT
+        $savedD2 = $env:KRATOS_DRY_RUN
+        try {
+            $env:KRATOS_ENGAGEMENT = $iSlug
+            $env:KRATOS_DRY_RUN = "1"
+            $probe = {
+                $o = (& powershell -NoProfile -ExecutionPolicy Bypass -File $kx "ffuf -u https://example.com -w x -rate 500" 2>&1 | Out-String)
+                if ($o -match '-rate\s+(\d+)') { $Matches[1] } else { "n/a" }
+            }
+            $base = & $probe
+            & $python $ip grant --engagement $iSlug --profile elevated --ref "verify fixture" --until 2099-01-01T00:00:00Z *> $null
+            $granted = & $probe
+            & $python $ip revoke --engagement $iSlug *> $null
+            $revoked = & $probe
+            if ($base -eq "40" -and $granted -eq "200" -and $revoked -eq "40") {
+                Pass "impact envelope (default 40, client-granted 200, revoked 40)"
+            } else {
+                Fail "impact envelope: base=$base granted=$granted revoked=$revoked (want 40,200,40)"
+            }
+        } finally {
+            if ($null -eq $savedE2) { Remove-Item Env:\KRATOS_ENGAGEMENT -ErrorAction SilentlyContinue } else { $env:KRATOS_ENGAGEMENT = $savedE2 }
+            if ($null -eq $savedD2) { Remove-Item Env:\KRATOS_DRY_RUN -ErrorAction SilentlyContinue } else { $env:KRATOS_DRY_RUN = $savedD2 }
+            Remove-Item $iEng, $iGuard -Recurse -Force -ErrorAction SilentlyContinue
+        }
+    } else { Skip "impact envelope (python missing)" }
+
     # ------------------------------------------------------------ enforcement checks
     $scopePath = Join-Path $engDir "scope.txt"
     $scopeSaved = Get-Content $scopePath -Raw
