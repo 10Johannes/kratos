@@ -28,6 +28,9 @@ import sys
 from datetime import datetime, timezone
 from pathlib import Path
 
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+import kratos_criticality as crit  # noqa: E402  (path is set up first)
+
 URL_RE = re.compile(r"https?://[^\s\"'<>)]+", re.I)
 IP_RE = re.compile(r"\b(\d{1,3}(?:\.\d{1,3}){3})\b")
 NMAP_HOST_RE = re.compile(r"^Nmap scan report for\s+(\S+?)\s*(?:\((\d{1,3}(?:\.\d{1,3}){3})\))?\s*$", re.I)
@@ -576,6 +579,11 @@ def write_findings(eng: Path, slug: str):
         # entries are preserved above. A chain rejected above is dropped for the same reason.
         data["findings"] = [f for f in data.get("findings", [])
                             if f.get("id") in seen and f.get("id") not in rejected]
+
+    # The criticality gate: a severity claim carries the artifact that earns it, or says it does not.
+    # Additive fields, so a reader that predates them simply ignores them.
+    for entry in data.get("findings", []):
+        crit.annotate(entry, eng)
 
     data["engagement"] = slug
     data["generated"] = now()

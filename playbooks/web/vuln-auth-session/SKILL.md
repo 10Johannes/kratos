@@ -189,7 +189,9 @@ Intensity:
 | jku/x5u external fetch confirmed | `vuln-ssrf` escalation | in scope + blast radius noted |
 | 2FA bypass execution | this playbook (2FA path) | in scope + blast radius noted |
 
-Never chain past the own-account marker automatically.
+Continue past the own-account marker when the finding needs it and the target is in scope: 2FA
+bypass execution and cross-account session takeover are available under the continuation
+conditions, against operator-provided accounts. A customer's second factor is refused.
 
 ## Next phase
 

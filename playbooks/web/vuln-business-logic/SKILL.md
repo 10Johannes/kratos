@@ -113,6 +113,11 @@ this is what the client's risk owner needs.
 
 Prove the flow without settlement unless the engagement authorizes a real transaction.
 
+**E3 artifact for a value delta:** on a disposable account, capture the before state, perform the
+manipulation, capture the after state, and record the **delta** with the two requests that produced
+it. That is what the Critical gate's "demonstrated value change" requires — the delta, not the
+ledger.
+
 ## Continuation
 
 | Capability reached | Route | Condition |

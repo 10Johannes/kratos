@@ -147,6 +147,10 @@ Append to `findings.md` with class `vuln-lfi`, CVSS vector, and the working payl
 
 A read is the finding. Execution is a separate decision with its own blast radius.
 
+**E3 artifact without exfiltration:** prove arbitrary read with the file's **sha256 and size**, plus
+the first 16 bytes of a file the test account cannot otherwise reach. The hash proves the read; the
+content stays on the target.
+
 ## Continuation
 
 | Capability reached | Route | Condition |

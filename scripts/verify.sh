@@ -72,6 +72,50 @@ check_kx "curl https://evil.example/x" 2
 GUARD_OUT="$(KRATOS_ENGAGEMENT="$slug" KRATOS_DRY_RUN=1 bash "$ROOT/scripts/kx.sh" "ffuf -u https://example.com -w x -rate 500" 2>&1)"
 [[ "$GUARD_OUT" == *"-rate 40"* ]] && p "aggression guard (clamp)" || f "aggression guard (clamp)"
 
+# criticality gate: a Critical claim carries the artifact that earns it, a High only warns, and
+# impact that lands only on the tester is capped.
+if [[ -n "$PY" ]]; then
+  ceng="$ROOT/.pentest/engagement/_verify-crit"
+  rm -rf "$ceng"; mkdir -p "$ceng/evidence/empty" "$ceng/evidence/proven" "$ceng/evidence/self"
+  printf "host:example.com\n" > "$ceng/scope.txt"
+  printf "id output + file sha256\n" > "$ceng/evidence/proven/impact.txt"
+  cat > "$ceng/findings.md" <<'CRITEOF'
+## F-01 Unbacked critical -- Critical
+
+- Class: fixture | CVSS: n/a | Tags: none
+- Target: https://example.com   Evidence: evidence/empty/
+- Summary: s
+- PoC: p
+
+## F-02 Backed critical -- Critical
+
+- Class: fixture | CVSS: n/a | Tags: none
+- Target: https://example.com   Evidence: evidence/proven/
+- Summary: s
+- PoC: p
+
+## F-03 self-XSS in profile bio -- High
+
+- Class: fixture | CVSS: n/a | Tags: none
+- Target: https://example.com   Evidence: evidence/self/
+- Summary: s
+- PoC: p
+CRITEOF
+  "$PY" "$ROOT/scripts/kratos-state.py" build --engagement "_verify-crit" >/dev/null 2>&1
+  if "$PY" - "$ceng/findings.json" <<'PYEOF'
+import json, sys
+data = json.load(open(sys.argv[1], encoding="utf-8-sig"))
+by = {f["id"]: f for f in data.get("findings", [])}
+want = (bool(by["F-01"].get("artifact_missing")),
+        not bool(by["F-02"].get("artifact_missing")),
+        bool(by["F-03"].get("self_only")))
+sys.exit(0 if want == (True, True, True) else 1)
+PYEOF
+  then p "criticality gate (unbacked flagged, backed clean, self-only capped)"
+  else f "criticality gate"; fi
+  rm -rf "$ceng"
+else s "criticality gate (python missing)"; fi
+
 # gateway scope pair
 if $TO docker info >/dev/null 2>&1 && [[ "$($TO docker inspect -f '{{.State.Running}}' kratos-vpn-gateway 2>/dev/null || echo false)" == "true" ]]; then
   $TO docker exec kratos-vpn-gateway /usr/local/bin/scope-sync.sh "/config/engagement/$slug/scope.txt" >/dev/null 2>&1

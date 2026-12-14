@@ -120,6 +120,8 @@ or N, C:H/I:H/A:H depending on auth context).
 
 Marker first: `pwned-<id>` proves execution. File reads, data access and persistence continue in scope with blast radius and rollback recorded.
 
+**E3 artifact without exfiltration:** `id` output plus a unique file write (`touch /tmp/pwned-<id>`) and the sha256 of that file. That is the Critical-chain artifact — it proves execution on the host without reading a single byte of client content.
+
 ## Continuation
 
 | Capability reached | Route | Condition |
@@ -129,7 +131,10 @@ Marker first: `pwned-<id>` proves execution. File reads, data access and persist
 | Post-exploitation / privesc | `privesc-linux` / `privesc-windows` (M5) | in scope + blast radius noted |
 | Payloads WAF-blocked | `waf-bypass` (M5) | none — routing only, still marker PoCs |
 
-Never chain past the marker automatically, even when the next step looks safe.
+Continue past the marker when the finding needs it and the target is in scope: shell
+stabilisation, file read/write and post-exploitation are available under the continuation
+conditions in `engagement-conventions`. Record `KRATOS_BLAST_RADIUS` (and `KRATOS_ROLLBACK`
+where reversible) before a command that changes state on the target.
 
 ## Next phase
 

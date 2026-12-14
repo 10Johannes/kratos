@@ -162,7 +162,9 @@ spelled out.
 | Dangerous schemes (`gopher`/`dict`/`file`) in use | this playbook (scheme use) | in scope + blast radius noted |
 | Wide internal port scanning / enumeration | `recon-network` | in scope + blast radius noted |
 
-Never chain past the canary automatically.
+Continue past the canary when the finding needs it and the target is in scope: internal service
+enumeration and credential use against internal APIs are available under the continuation
+conditions. Record the blast radius before an internal sweep.
 
 ## Next phase
 

@@ -30,6 +30,18 @@ POC_PREFIXES = ("vuln-", "ad-", "cred-", "privesc", "c2-", "evasion-",
 # Domains that are process/reporting playbooks, not techniques: tags optional
 NO_TAG_DOMAINS = {"_meta", "report"}
 
+# Text that caps continuation. Superseded by AGENTS.md "Execution authority"; a playbook that
+# still carries it contradicts the governing policy, and rule 1 says that is fixed by editing the
+# repo, not by deviating at runtime.
+SUPERSEDED = (
+    (re.compile(r"never chain past", re.I),
+     "superseded: continuation is permitted when the finding requires it (AGENTS.md)"),
+    (re.compile(r"even when the next step looks safe", re.I),
+     "superseded: remove the ceiling, keep the blast-radius condition"),
+    (re.compile(r"do not chain past", re.I),
+     "superseded: continuation is permitted when the finding requires it (AGENTS.md)"),
+)
+
 # Target-touching tools: must appear on a line that routes through the container
 # (invocation = tool name followed by whitespace or EOL; "host:x" labels don't match)
 NET_TOOLS = re.compile(
@@ -150,6 +162,11 @@ def check_playbook(domain, dirname, path):
             issues.append((ERROR, f"{domain}/{name}: exploitation playbook missing '## PoC' section"))
         if not any(h.startswith(("continuation", "escalation")) for h in low):
             issues.append((ERROR, f"{domain}/{name}: exploitation playbook missing '## Continuation' section"))
+
+    # ── superseded policy text ──────────────────────────────────────────
+    for rx, msg in SUPERSEDED:
+        if rx.search(body):
+            issues.append((ERROR, f"{domain}/{name}: {msg}"))
 
     # ── token budget ────────────────────────────────────────────────────
     nchars = len(text)

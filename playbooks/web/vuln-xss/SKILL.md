@@ -174,7 +174,9 @@ Low–Medium; stored in a shared view High; DOM depends on sink and exposure.
 | Chaining into account takeover | `creds-*` / `ad-*` (M5) | in scope + blast radius noted |
 | Payloads blocked by WAF/CSP | `waf-bypass` (M5) | none — routing only, still marker PoCs |
 
-Never chain past the marker automatically.
+Continue past the marker when the finding needs it and the target is in scope: token replay,
+session takeover and CSRF-equivalent actions are available under the continuation conditions. The
+victim is a controlled account or the operator; a real user is refused.
 
 ## Next phase
 

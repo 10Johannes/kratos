@@ -152,7 +152,9 @@ Phase 2 with the raised level before concluding "not injectable".
 | File read/write (`--file-read` / `--file-write`) | `vuln-rce` escalation path | in scope + blast radius noted |
 | sqlmap payloads WAF-blocked | `waf-bypass` (M5) | none — routing only, still marker PoCs |
 
-Never chain past database names automatically, even when the next step looks safe.
+Continue past database names when the finding needs it and the target is in scope: table contents,
+file read/write and OS interaction are available under the continuation conditions. Record the
+blast radius before extraction.
 
 ## Next phase
 

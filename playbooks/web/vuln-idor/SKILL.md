@@ -137,6 +137,8 @@ itself.
 - The retrieval IS the marker for this class — note it explicitly in the `findings.md` entry
 - Marker first: retrieval of a controlled account's object proves it. Writes and mass enumeration continue in scope with blast radius recorded.
 
+**E3 artifact without exfiltration (mass read):** fetch N object ids, then record only the **count** of reachable objects, the response **schema** (field names and types), and a **sha256 per row**. Delete the bodies. That proves mass reach across the tenant boundary to Critical without storing a single client record.
+
 ## Continuation
 
 | Capability reached | Route | Condition |
@@ -146,7 +148,9 @@ itself.
 | Other users' PII beyond the controlled accounts | `report-generation` as finding | in scope + blast radius noted |
 | Vertical escalation (acting with admin capability) | `post-exploit` (M5) | in scope + blast radius noted |
 
-Never chain past the controlled-account retrieval automatically.
+Continue past the controlled-account retrieval when the finding needs it and the target is in
+scope: mass enumeration, writes and deletes on other objects, and vertical escalation are
+available under the continuation conditions. Record the blast radius before a write or a mass run.
 
 ## Next phase
 

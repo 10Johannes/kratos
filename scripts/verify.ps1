@@ -565,6 +565,61 @@ try {
         }
     } else { Skip "state pruning (python missing)" }
 
+    # 12b. criticality gate: a Critical claim carries the artifact that earns it, a High only warns,
+    #     and impact that lands only on the tester is capped. `_meta/exploit-chains` Phase 5.
+    if ($python -and (Test-Path $stateScript)) {
+        $scratchC = Join-Path $Root ".pentest\engagement\t-criticality"
+        Remove-Item $scratchC -Recurse -Force -ErrorAction SilentlyContinue
+        New-Item -ItemType Directory -Force -Path $scratchC | Out-Null
+        New-Item -ItemType Directory -Force -Path (Join-Path $scratchC "evidence/empty") | Out-Null
+        New-Item -ItemType Directory -Force -Path (Join-Path $scratchC "evidence/proven") | Out-Null
+        New-Item -ItemType Directory -Force -Path (Join-Path $scratchC "evidence/self") | Out-Null
+        Set-Content (Join-Path $scratchC "scope.txt") -Value "host:example.com"
+        Set-Content (Join-Path $scratchC "evidence/proven/impact.txt") -Value "id output + file sha256"
+        $critFindings = @"
+## F-01 Unbacked critical -- Critical
+
+- Class: fixture | CVSS: n/a | Tags: none
+- Target: https://example.com   Evidence: evidence/empty/
+- Summary: s
+- PoC: p
+
+## F-02 Backed critical -- Critical
+
+- Class: fixture | CVSS: n/a | Tags: none
+- Target: https://example.com   Evidence: evidence/proven/
+- Summary: s
+- PoC: p
+
+## F-03 self-XSS in profile bio -- High
+
+- Class: fixture | CVSS: n/a | Tags: none
+- Target: https://example.com   Evidence: evidence/self/
+- Summary: s
+- PoC: p
+"@
+        try {
+            Set-Content (Join-Path $scratchC "findings.md") -Value $critFindings -Encoding UTF8
+            & $python $stateScript build --engagement "t-criticality" *> $null
+            $cj = Get-Content (Join-Path $scratchC "findings.json") -Raw | ConvertFrom-Json
+            $f1 = $cj.findings | Where-Object { $_.id -eq "F-01" }
+            $f2 = $cj.findings | Where-Object { $_.id -eq "F-02" }
+            $f3 = $cj.findings | Where-Object { $_.id -eq "F-03" }
+            $f1Flagged = [bool]$f1.artifact_missing
+            $f2Clean = -not [bool]$f2.artifact_missing
+            $f3Capped = [bool]$f3.self_only
+            if ($f1Flagged -and $f2Clean -and $f3Capped) {
+                Pass "criticality gate (unbacked Critical flagged, backed Critical clean, self-only High capped)"
+            }
+            else {
+                Fail "criticality gate: f1=$f1Flagged f2=$f2Clean f3=$f3Capped (want True,True,True)"
+            }
+        }
+        finally {
+            Remove-Item $scratchC -Recurse -Force -ErrorAction SilentlyContinue
+        }
+    } else { Skip "criticality gate (python missing)" }
+
     # 13. BOM tolerance: PowerShell's `Set-Content -Encoding UTF8` and Notepad write a BOM.
     #    A strict utf-8 read used to drop the first scope entry and the first finding.
     if ($python -and (Test-Path $stateScript)) {

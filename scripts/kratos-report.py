@@ -22,6 +22,7 @@ ENGAGEMENTS = ROOT / ".pentest" / "engagement"
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import kratos_cvss as cvss  # noqa: E402  (path is set up first)
+import kratos_criticality as crit  # noqa: E402
 
 
 def now():
@@ -125,6 +126,10 @@ def build(slug, title=None):
                 continue
 
     untested = []
+    # Distinguishes "the graph says nothing is untested" from "there is no graph". Without this the
+    # empty list above printed the same text either way, and a scope that had genuinely been covered
+    # read as unrecorded.
+    coverage_known = False
     tool_hits = []
     db_path = eng / "graph.db"
     if db_path.is_file():
@@ -134,6 +139,7 @@ def build(slug, title=None):
             db = sqlite3.connect(db_path)
             untested = [f"{k}:{v}" for k, v in
                         db.execute("SELECT kind, value FROM scope WHERE tested=0 ORDER BY value")]
+            coverage_known = True
         except sqlite3.Error:
             untested = []
         # Separate block: a graph.db built before tool_findings existed must not also cost us the
@@ -364,6 +370,28 @@ def build(slug, title=None):
                          f"computed base score.")
         lines.append("")
 
+    # The criticality gate. Stated, never auto-applied: `kratos-state.py` takes severity from the
+    # heading on every rebuild, so a demotion is one edit to findings.md.
+    gated, warned, capped = crit.summarise(state.get("findings", []))
+    if gated or warned or capped:
+        lines += [
+            "## Criticality",
+            "",
+            "A severity claim carries the artifact that earns it (`_meta/exploit-chains` Phase 5).",
+            "A **critical** entry without its E3 artifact is listed here; nothing is demoted",
+            "automatically — edit the heading in `findings.md` to change the score.",
+            "",
+        ]
+        for entry, reason in gated:
+            lines.append(f"- `{entry.get('id')}` **{entry.get('severity')}** — {reason}")
+        for entry in capped:
+            lines.append(f"- `{entry.get('id')}` **{entry.get('severity')}** — capped: impact lands "
+                         f"only on the test account; file it as informational")
+        for entry, reason in warned:
+            lines.append(f"- `{entry.get('id')}` high — {reason} (acceptable; state the ceiling in "
+                         f"the entry)")
+        lines.append("")
+
     if tool_hits:
         lines += [
             "## Tool detections (unreviewed)",
@@ -376,6 +404,15 @@ def build(slug, title=None):
             lines.append(f"- `{severity or 'unknown'}` {tool} `{template}` — {matched}")
         lines.append("")
 
+    if untested:
+        coverage_text = "\n".join(f"- untested: `{u}`" for u in untested)
+    elif coverage_known:
+        coverage_text = ("_Every scope entry in `scope.txt` has been observed at least once. This is "
+                         "asset coverage only: a phase that never ran, or a class that was not probed, "
+                         "is not covered by it, and an absent finding is not a negative result._")
+    else:
+        coverage_text = ("_Coverage not recorded: no `graph.db` was available for this scope. Absence "
+                         "here is not evidence of full observation._")
     lines += [
         "## Evidence index",
         "",
@@ -383,8 +420,7 @@ def build(slug, title=None):
         "",
         "## Coverage gaps",
         "",
-        "\n".join(f"- untested: `{u}`" for u in untested) if untested else
-        "_Scope fully observed, or no graph.db yet (run `kratos.ps1 state`)._",
+        coverage_text,
         "",
     ]
 
