@@ -163,6 +163,14 @@ fi
 
 rm -rf "$eng"
 rm -rf "$ROOT/.pentest/guard/$slug"
+# Fixtures remove their engagement directory but each would also have to remember its guard; drop any
+# approval whose engagement is gone so the tree stays tidy for the operator.
+if [[ -d "$ROOT/.pentest/guard" ]]; then
+  for g in "$ROOT/.pentest/guard"/*; do
+    [[ -d "$g" ]] || continue
+    [[ -d "$ROOT/.pentest/engagement/$(basename "$g")" ]] || rm -rf "$g"
+  done
+fi
 
 echo
 echo "$pass passed, $fail failed, $skip skipped"

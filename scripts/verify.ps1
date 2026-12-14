@@ -1287,6 +1287,11 @@ finally {
     $env:KRATOS_DRY_RUN = $oldDry
     Remove-Item -Recurse -Force $engDir -ErrorAction SilentlyContinue
     Remove-Item -Recurse -Force (Join-Path $Root ".pentest\guard\$slug") -ErrorAction SilentlyContinue
+    # Fixtures remove their engagement directory but each would also have to remember its guard; drop
+    # any approval whose engagement is gone so the tree stays tidy for the operator.
+    Get-ChildItem (Join-Path $Root ".pentest\guard") -Directory -ErrorAction SilentlyContinue |
+        Where-Object { -not (Test-Path (Join-Path $Root ".pentest\engagement\$($_.Name)")) } |
+        Remove-Item -Recurse -Force -ErrorAction SilentlyContinue
 }
 
 # ---------------------------------------------------------------- stop conditions, auth, oob, intel
@@ -1465,6 +1470,12 @@ if ($syncGuarded -and $lnGuarded) { Pass "kx.sh container paths (scope sync and 
 else { Fail "kx.sh container paths: sync=$syncGuarded workspace=$lnGuarded" }
 
 # ---------------------------------------------------------------- summary
+# Fixtures remove their engagement directory but each would also have to remember its guard; by the
+# summary every fixture is gone, so drop any approval whose engagement no longer exists.
+Get-ChildItem (Join-Path $Root ".pentest\guard") -Directory -ErrorAction SilentlyContinue |
+    Where-Object { -not (Test-Path (Join-Path $Root ".pentest\engagement\$($_.Name)")) } |
+    Remove-Item -Recurse -Force -ErrorAction SilentlyContinue
+
 Write-Host ""
 Write-Host "$pass passed, $fail failed, $skip skipped"
 if ($fail -gt 0) { Write-Host "VERIFY FAILED" -ForegroundColor Red; exit 1 }
