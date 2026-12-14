@@ -72,9 +72,21 @@ check_kx "nmap -Pn 8.8.8.8" 2
 check_kx "curl https://evil.example/x" 2
 [[ $bad -eq 0 ]] && p "kx.sh scope matrix (4 cases)" || f "kx.sh scope matrix"
 
-# aggression guard clamp
-GUARD_OUT="$(KRATOS_ENGAGEMENT="$slug" KRATOS_DRY_RUN=1 bash "$ROOT/scripts/kx.sh" "ffuf -u https://example.com -w x -rate 500" 2>&1)"
-[[ "$GUARD_OUT" == *"-rate 40"* ]] && p "aggression guard (clamp)" || f "aggression guard (clamp)"
+# aggression guard: injection + clamping, including the concurrency levers that were unclamped
+guard_bad=0
+guard_probe() { KRATOS_ENGAGEMENT="$slug" KRATOS_DRY_RUN=1 bash "$ROOT/scripts/kx.sh" "$1" 2>&1 | tr '\n' ' '; }
+for pair in \
+  "ffuf -u https://example.com -w x|-rate 40" \
+  "ffuf -u https://example.com -w x -rate 500|-rate 40" \
+  "nuclei -u https://example.com -rl 300|-rl 40" \
+  "feroxbuster -u https://example.com -w x -t 200|-t 50" \
+  "feroxbuster -u https://example.com -w x --rate-limit 500|--rate-limit 40" \
+  "nuclei -u https://example.com -c 75|-c 50" \
+  "nuclei -u https://example.com|-c 50"; do
+  gcmd="${pair%%|*}"; gmust="${pair##*|}"
+  grep -qF -- "$gmust" <<< "$(guard_probe "$gcmd")" || guard_bad=$((guard_bad+1))
+done
+[[ $guard_bad -eq 0 ]] && p "aggression guard (7 cases)" || f "aggression guard ($guard_bad/7 cases failed)"
 
 # scope approval: the allowlist the sandbox cannot widen
 sap="$ROOT/.pentest/engagement/_verify-scope"; sgp="$ROOT/.pentest/guard/_verify-scope"

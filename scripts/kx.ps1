@@ -307,14 +307,19 @@ function Add-RateGuard {
             if ($a -match '--rate-limit\s+(\d+)') {
                 if ([int]$Matches[1] -gt $maxRate) { $a = $a -replace '(--rate-limit\s+)\d+', ('${1}' + $maxRate) }
             } else { $a += " --rate-limit $maxRate" }
-            if ($a -match '\s-t\s+(\d+)') {
-                if ([int]$Matches[1] -gt $threadMax) { $a = $a -replace '(\s-t\s+)\d+', ('${1}' + $threadMax) }
-            }
+            # -t / --threads: the lever the playbooks push to 200; clamp when present, set when absent
+            if ($a -match '(?<=\s)(-t|--threads)\s+(\d+)') {
+                if ([int]$Matches[2] -gt $threadMax) { $a = $a -replace '((?<=\s)(?:-t|--threads)\s+)\d+', ('${1}' + $threadMax) }
+            } else { $a += " -t $threadMax" }
         }
         'nuclei' {
-            if ($a -match '-rl\s+(\d+)') {
-                if ([int]$Matches[1] -gt $maxRate) { $a = $a -replace '(-rl\s+)\d+', ('${1}' + $maxRate) }
+            if ($a -match '(-rl|-rate-limit)\s+(\d+)') {
+                if ([int]$Matches[2] -gt $maxRate) { $a = $a -replace '((?:-rl|-rate-limit)\s+)\d+', ('${1}' + $maxRate) }
             } else { $a += " -rl $maxRate" }
+            # -c / -concurrency: previously not clamped at all
+            if ($a -match '(?<=\s)(-c|-concurrency)\s+(\d+)') {
+                if ([int]$Matches[2] -gt $threadMax) { $a = $a -replace '((?<=\s)(?:-c|-concurrency)\s+)\d+', ('${1}' + $threadMax) }
+            } else { $a += " -c $threadMax" }
         }
         'masscan' {
             if ($a -match '--rate\s+(\d+)') {

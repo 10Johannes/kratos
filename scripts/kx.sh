@@ -511,13 +511,29 @@ if [[ "$MAX_RATE" -gt 0 ]]; then
       else CMD="$CMD -t $THREAD_MAX"; fi
       ;;
     feroxbuster\ *|proxychains4\ -q\ feroxbuster\ *)
-      grep -qE -- '--rate-limit[[:space:]]+[0-9]+' <<< "$CMD" || CMD="$CMD --rate-limit $MAX_RATE"
+      # --rate-limit is clamped when present and appended when absent: it used to be only appended,
+      # so `--rate-limit 500` sailed through untouched.
+      if grep -qE -- '--rate-limit[[:space:]]+[0-9]+' <<< "$CMD"; then
+        cur=$(grep -oE -- '--rate-limit[[:space:]]+[0-9]+' <<< "$CMD" | grep -oE '[0-9]+' | head -1)
+        [[ "$cur" -gt "$MAX_RATE" ]] && CMD=$(sed -E "s/(--rate-limit[[:space:]]+)[0-9]+/\1$MAX_RATE/" <<< "$CMD")
+      else CMD="$CMD --rate-limit $MAX_RATE"; fi
+      # concurrency: -t / --threads, the lever the playbooks push to 200
+      if grep -qE -- '(^|[[:space:]])(-t|--threads)[[:space:]]+[0-9]+' <<< "$CMD"; then
+        cur=$(grep -oE -- '(-t|--threads)[[:space:]]+[0-9]+' <<< "$CMD" | grep -oE '[0-9]+' | head -1)
+        [[ "$cur" -gt "$THREAD_MAX" ]] && CMD=$(sed -E "s/((-t|--threads)[[:space:]]+)[0-9]+/\1$THREAD_MAX/" <<< "$CMD")
+      else CMD="$CMD -t $THREAD_MAX"; fi
       ;;
     nuclei\ *|proxychains4\ -q\ nuclei\ *)
-      if grep -qE -- '-rl[[:space:]]+[0-9]+' <<< "$CMD"; then
-        cur=$(grep -oE -- '-rl[[:space:]]+[0-9]+' <<< "$CMD" | grep -oE '[0-9]+' | head -1)
-        [[ "$cur" -gt "$MAX_RATE" ]] && CMD=$(sed -E "s/(-rl[[:space:]]+)[0-9]+/\1$MAX_RATE/" <<< "$CMD")
+      # -rl / -rate-limit: clamp when present, append when absent
+      if grep -qE -- '(-rl|-rate-limit)[[:space:]]+[0-9]+' <<< "$CMD"; then
+        cur=$(grep -oE -- '(-rl|-rate-limit)[[:space:]]+[0-9]+' <<< "$CMD" | grep -oE '[0-9]+' | head -1)
+        [[ "$cur" -gt "$MAX_RATE" ]] && CMD=$(sed -E "s/((-rl|-rate-limit)[[:space:]]+)[0-9]+/\1$MAX_RATE/" <<< "$CMD")
       else CMD="$CMD -rl $MAX_RATE"; fi
+      # concurrency: -c / -concurrency, previously not clamped at all
+      if grep -qE -- '(^|[[:space:]])(-c|-concurrency)[[:space:]]+[0-9]+' <<< "$CMD"; then
+        cur=$(grep -oE -- '(-c|-concurrency)[[:space:]]+[0-9]+' <<< "$CMD" | grep -oE '[0-9]+' | head -1)
+        [[ "$cur" -gt "$THREAD_MAX" ]] && CMD=$(sed -E "s/((-c|-concurrency)[[:space:]]+)[0-9]+/\1$THREAD_MAX/" <<< "$CMD")
+      else CMD="$CMD -c $THREAD_MAX"; fi
       ;;
     masscan\ *)
       if grep -qE -- '--rate[[:space:]]+[0-9]+' <<< "$CMD"; then

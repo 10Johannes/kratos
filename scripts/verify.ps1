@@ -281,14 +281,19 @@ try {
     $guardCases = @(
         @{ cmd = "ffuf -u https://example.com -w x"; must = "-rate 40" },
         @{ cmd = "ffuf -u https://example.com -w x -rate 500"; must = "-rate 40" },
-        @{ cmd = "nuclei -u https://example.com -rl 300"; must = "-rl 40" }
+        @{ cmd = "nuclei -u https://example.com -rl 300"; must = "-rl 40" },
+        # concurrency levers that were unclamped before 3.0
+        @{ cmd = "feroxbuster -u https://example.com -w x -t 200"; must = "-t 50" },
+        @{ cmd = "feroxbuster -u https://example.com -w x --rate-limit 500"; must = "--rate-limit 40" },
+        @{ cmd = "nuclei -u https://example.com -c 75"; must = "-c 50" },
+        @{ cmd = "nuclei -u https://example.com"; must = "-c 50" }
     )
     $guardBad = @()
     foreach ($g in $guardCases) {
         $out = (& powershell -NoProfile -ExecutionPolicy Bypass -File $kx $g.cmd 2>&1 | Out-String)
         if ($out -notmatch [regex]::Escape($g.must)) { $guardBad += $g.cmd }
     }
-    if ($guardBad.Count -eq 0) { Pass "aggression guard (3 cases)" } else { Fail "aggression guard: $($guardBad -join '; ')" }
+    if ($guardBad.Count -eq 0) { Pass "aggression guard (7 cases)" } else { Fail "aggression guard: $($guardBad -join '; ')" }
 
     if ($bash) {
         $bad = @()
