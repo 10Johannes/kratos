@@ -38,6 +38,12 @@ services:
         source: ../.pentest/engagement
         target: /config/engagement
         read_only: true
+      # The approved allowlist. Separate from the engagement tree because that tree is writable from
+      # inside kratos-tools: this mount is how the gateway reads a scope the agent cannot edit.
+      - type: bind
+        source: ../.pentest/guard
+        target: /guard
+        read_only: true
         bind:
           create_host_path: true
       - type: bind

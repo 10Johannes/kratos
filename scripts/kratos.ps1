@@ -298,6 +298,16 @@ function Invoke-Engagement([string]$target) {
     $findings = Join-Path $dir "findings.md"
     if (-not (Test-Path $findings)) { Set-Content $findings "# Findings - $target" }
 
+    # Approve the allowlist into the guard directory. It is the copy the wrappers and the gateway
+    # enforce, and it lives outside the tree the sandbox can write, so a later edit to scope.txt is
+    # drift that kx refuses until an operator re-approves.
+    $scopePy = Join-Path $Root "scripts\scope.py"
+    if (Test-Path $scopePy) {
+        Invoke-Py "scope.py" @("approve", "--engagement", $slug, "--note", "created by engagement") | Out-Null
+        if ($LASTEXITCODE -eq 0) { OK "scope approved (guard: .pentest\guard\$slug\)" }
+        else { Warn "scope approval failed - run .\kratos.ps1 scope approve before using kx" }
+    } else { Warn "scripts\scope.py missing - kx will refuse until the scope is approved" }
+
     Write-Host ""
     OK "engagement ready: $slug"
     Write-Host "  dir:   $dir" -ForegroundColor DarkGray
@@ -426,6 +436,7 @@ switch ($Command.ToLower()) {
     "plan"       { exit (Invoke-Py "kratos-plan.py" (Get-CommandArgs)) }
     "duplicates" { exit (Invoke-Py "kratos-merge.py" (Get-CommandArgs)) }
     "intel"      { exit (Invoke-Py "check-intel.py" @()) }
+    "scope"      { exit (Invoke-Py "scope.py" (Get-CommandArgs)) }
     "hooks"      { exit (Invoke-Hooks) }
     "shell"      { docker exec -it kratos-tools bash; exit $LASTEXITCODE }
     "logs" {

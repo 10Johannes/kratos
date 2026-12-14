@@ -37,9 +37,13 @@ so tool output saved inside the container lands on the host automatically.
 artifacts are reachable by an explicit read or from the shell, not by project-wide search. Do not
 "fix" that by committing engagement state.
 
-`scope.txt` exclusions (`!host:` / `!ip:` / `!cidr:`) are deny-first: an excluded target is refused at
-`kx` (exit 2) and dropped by the gateway allowlist even when the same target also matches an include,
-and an exclusion the wrapper cannot evaluate is refused (exit 1) instead of being skipped.
+`scope.txt` exclusions (`!host:` / `!ip:` / `!cidr:`) are deny-first: refused at `kx` (exit 2) and
+dropped from the gateway allowlist even when an include also matches, and an exclusion the wrapper
+cannot evaluate is refused (exit 1) instead of skipped.
+
+**Scope is approved, not just written.** `/workspace` is writable, so `scope.txt` is a declaration; what
+is enforced is `.pentest/guard/<slug>/scope.approved.txt`, invisible to the sandbox. Editing
+`scope.txt` is drift (exit 2, allowlist unchanged); widening is `kratos scope approve`.
 
 ### Phase rules — proof-first policy
 
@@ -94,7 +98,7 @@ Every finding produces an evidence package at
 - `request.txt` — the exact HTTP request (method, path, headers, body)
 - `response.txt` — the full response
 - `<tool>.log` — full tool output, unedited
-- `README.md` — the exact command lines used and one paragraph of interpretation
+- `README.md` — exact commands and one paragraph of interpretation
 
 And one entry appended to `findings.md`:
 
@@ -109,8 +113,8 @@ And one entry appended to `findings.md`:
 ### Phase rules - stop conditions and authentication
 
 - **Stop conditions.** `kratos.ps1 pause "reason"` writes `.pentest/pause.json`; `kx` refuses every
-  command (exit 8) until `unpause`, and enforces a `window.start`/`window.end` recorded in
-  `metadata.json`. A client complaint means `pause`, then a report.
+  command (exit 8) until `unpause`, and enforces the agreed `window` recorded at approval. A client
+  complaint means `pause`, then a report.
 - **Authentication.** `python scripts/kratos-auth.py set <profile> --cookie '<value>'` stores headers
   once per engagement; `KRATOS_AUTH=<profile>` surfaces them in the sandbox as `$KRATOS_H_<HEADER>`
   (`-H "$KRATOS_H_COOKIE"`). They stay out of evidence, the ledger and chat.
@@ -288,10 +292,9 @@ severity-changing result, a target-set change, a blocked plan or a session hando
 and applies the next-step contract in `AGENTS.md`: where we are, the next step, one to three
 alternatives with cost, and the question.
 
-A phase does not end silently, and it does not end with "what next?" either. Both are failures of
-the same rule. The refusal categories in `AGENTS.md` are checked at the same moment: an option that
-is refused is not offered, and if it is the only remaining path the agent says what the engagement
-cannot reach without a contract that covers it.
+A phase neither ends silently nor with "what next?" - both fail the same rule. The refusal categories
+in `AGENTS.md` apply at the same moment: a refused option is not offered, and if it is the only path
+left, say what the engagement cannot reach without a contract that covers it.
 
 ### Phase rules — session continuity
 
@@ -302,11 +305,10 @@ needed.
 
 ### Phase rules — egress
 
-All tool traffic leaves exclusively through the WireGuard tunnel (fail-closed). The engagement
-egress IP is verified and stamped into `metadata.json` at start, and out-of-scope destinations are
-unreachable at the network layer: the gateway holds the scope allowlist and denies by default.
-`kx` adds a pre-check on top — exit 3 when the tunnel is unhealthy, exit 2 when the target is out of
-scope — but the network policy is the boundary, not the wrapper.
+All tool traffic leaves exclusively through the WireGuard tunnel (fail-closed); the egress IP is
+stamped in `metadata.json` at start. Out-of-scope destinations are unreachable at the network layer:
+the gateway holds the allowlist and denies by default. `kx` adds a pre-check (exit 3 unhealthy tunnel, exit 2 out of scope), but the network policy is the
+boundary, not the wrapper.
 
 ## Expected output
 

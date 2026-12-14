@@ -99,6 +99,13 @@ Scope entries accept `host:<fqdn>`, `ip:<addr>`, `cidr:<net>/<bits>`, `!<type>:<
 exclusions, and `service:<fqdn>` for per-engagement infrastructure (a callback host, for example)
 that must be reachable without becoming a target.
 
+`scope.txt` is a **declaration**. The copy the wrappers and the gateway enforce is
+`.pentest/guard/<slug>/scope.approved.txt` — mounted read-only into the gateway and never into
+`kratos-tools`. Because the sandbox can write the engagement tree, an agent that appends a line to
+`scope.txt` only creates drift: the next call exits 2 and the nftables allowlist is unchanged.
+Widening is an operator action (`.\kratos.ps1 scope approve --note "why"` or `scope add host:<fqdn>`)
+and is recorded in the ledger.
+
 ## Execution authority
 
 **Hard boundaries** — non-negotiable:

@@ -60,6 +60,10 @@ slug="_verify-$RANDOM"
 eng="$ROOT/.pentest/engagement/$slug"
 mkdir -p "$eng"
 printf "host:example.com\ncidr:203.0.113.0/24\nip:198.51.100.7\n" > "$eng/scope.txt"
+# kx enforces the approved copy, so the fixture has to be approved before the matrix means anything.
+if [[ -n "$PY" ]]; then
+  "$PY" "$ROOT/scripts/scope.py" approve --engagement "$slug" --note "verify fixture" >/dev/null 2>&1
+fi
 bad=0
 check_kx() { KRATOS_ENGAGEMENT="$slug" KRATOS_DRY_RUN=1 bash "$ROOT/scripts/kx.sh" "$1" >/dev/null 2>&1; local got=$?; [[ $got -eq $2 ]] || { echo "  case failed: $1 (got $got want $2)"; bad=$((bad+1)); }; }
 check_kx "nmap -Pn example.com" 0
@@ -71,6 +75,34 @@ check_kx "curl https://evil.example/x" 2
 # aggression guard clamp
 GUARD_OUT="$(KRATOS_ENGAGEMENT="$slug" KRATOS_DRY_RUN=1 bash "$ROOT/scripts/kx.sh" "ffuf -u https://example.com -w x -rate 500" 2>&1)"
 [[ "$GUARD_OUT" == *"-rate 40"* ]] && p "aggression guard (clamp)" || f "aggression guard (clamp)"
+
+# scope approval: the allowlist the sandbox cannot widen
+sap="$ROOT/.pentest/engagement/_verify-scope"; sgp="$ROOT/.pentest/guard/_verify-scope"
+rm -rf "$sap" "$sgp"; mkdir -p "$sap"
+printf 'host:example.com\n' > "$sap/scope.txt"
+KRATOS_ENGAGEMENT="_verify-scope" KRATOS_DRY_RUN=1 bash "$ROOT/scripts/kx.sh" "nmap -Pn example.com" >/dev/null 2>&1
+unapproved_rc=$?
+if [[ -n "$PY" ]]; then
+  "$PY" "$ROOT/scripts/scope.py" approve --engagement _verify-scope --note verify >/dev/null 2>&1
+fi
+KRATOS_ENGAGEMENT="_verify-scope" KRATOS_DRY_RUN=1 bash "$ROOT/scripts/kx.sh" "nmap -Pn example.com" >/dev/null 2>&1
+approved_rc=$?
+# The attack the guard exists to stop: append a host from inside the sandbox and try again.
+# Write to the fixture's path directly rather than through /workspace: a dry run never re-points that
+# symlink, so going through it would write into whichever engagement ran last.
+if $TO docker info >/dev/null 2>&1 && [[ "$($TO docker inspect -f '{{.State.Running}}' kratos-tools 2>/dev/null || echo false)" == "true" ]]; then
+  $TO docker exec kratos-tools bash -lc 'echo "host:attacker.example" >> /engagements/_verify-scope/scope.txt' >/dev/null 2>&1
+else
+  printf 'host:attacker.example\n' >> "$sap/scope.txt"
+fi
+KRATOS_ENGAGEMENT="_verify-scope" KRATOS_DRY_RUN=1 bash "$ROOT/scripts/kx.sh" "nmap -Pn example.com" >/dev/null 2>&1
+tamper_rc=$?
+if [[ "$unapproved_rc" -eq 2 && "$approved_rc" -eq 0 && "$tamper_rc" -eq 2 ]]; then
+  p "scope approval (unapproved 2, approved 0, sandbox tamper 2)"
+else
+  f "scope approval: unapproved=$unapproved_rc approved=$approved_rc tamper=$tamper_rc (want 2,0,2)"
+fi
+rm -rf "$sap" "$sgp"
 
 # criticality gate: a Critical claim carries the artifact that earns it, a High only warns, and
 # impact that lands only on the tester is capped.
@@ -130,6 +162,7 @@ else
 fi
 
 rm -rf "$eng"
+rm -rf "$ROOT/.pentest/guard/$slug"
 
 echo
 echo "$pass passed, $fail failed, $skip skipped"

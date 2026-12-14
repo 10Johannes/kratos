@@ -99,9 +99,18 @@ top of them.
 - `kx` (`scripts/kx.ps1`, `scripts/kx.sh`) is the only sanctioned entry point. It validates scope,
   injects rate limits, gates on egress health, and runs the command inside the sandbox.
   Exit codes: **1** usage/engagement error, **2** target out of scope (including a missing or
-  empty `scope.txt`), **3** egress unavailable, **4** destructive command without a blast-radius note, **5** C2 action while a session is open, **6** command budget exhausted,
+  empty approved scope, an unapproved engagement, or a `scope.txt` that changed since approval),
+  **3** egress unavailable, **4** destructive command without a blast-radius note, **5** C2 action while a session is open, **6** command budget exhausted,
   **7** irreversible action without a client disposition authorization reference,
   **8** paused by the operator or outside the engagement's agreed testing window.
+- **Scope is approved, not just written.** `scope.txt` is the declaration; the file `kx` and the
+  gateway enforce is `.pentest/guard/<slug>/scope.approved.txt`, which is mounted read-only into the
+  gateway and **not mounted into `kratos-tools` at all**. The sandbox can write the engagement tree,
+  so an agent that appends a line to `scope.txt` only creates drift: the next call exits 2 and the
+  nftables allowlist never changes. Widening requires the operator —
+  `.\kratos.ps1 scope approve --note "why"` (or `scope add host:<fqdn>`) — and every approval is a
+  ledger row. `kratos engagement` approves the initial scope for you. Drift is byte-exact: even a
+  line-ending change needs a re-approval.
 - **Budgets** (turn budgets, not token budgets) live in `pentest.json`: `budgets.max_commands` is
   enforced by `kx` from the ledger (exit 6), `budgets.max_mcp_calls` is enforced per session by the
   MCP server. `0` means unlimited. Neither can see model token usage — that needs harness
@@ -204,9 +213,9 @@ state what the engagement cannot achieve without a contract that covers it.
 ```
 .pentest/engagement/<target>/
 ├── metadata.json      # scope, engagement-id, intensity, egress record
-├── scope.txt          # machine-readable in-scope targets
+├── scope.txt          # the DECLARATION of in-scope targets (editable; not enforced directly)
 ├── findings.md        # running findings log
-├── findings.json      # machine state (status, retest history)
+├── findings.json      # machine state (status, retest history, artifact_missing)
 ├── retests.md         # append-only retest log
 ├── plan.md            # generated probe order (scripts/kratos-plan.py)
 ├── duplicates.md      # one bug filed on several hosts (scripts/kratos-merge.py)
@@ -214,7 +223,16 @@ state what the engagement cannot achieve without a contract that covers it.
 ├── evidence/          # per-finding request/response/tool logs (+ evidence/oob/)
 ├── logs/              # raw tool output (recon, scans)
 └── report/            # generated deliverables
+
+.pentest/guard/<target>/          # the AUTHORITY — not mounted into kratos-tools
+├── scope.approved.txt  # normalised allowlist: what kx validates and the gateway allowlists
+├── scope.declared.txt  # exact bytes of scope.txt at approval: the drift detector
+└── approval.json       # when, by whom, why, sha256, entry count, agreed testing window
 ```
+
+Everything under `engagement/` is writable from inside the sandbox, which is why the enforcement
+inputs live under `guard/` instead. The testing window is read from `approval.json` first for the same
+reason: rewriting `metadata.json` cannot widen it.
 
 ## Domains
 

@@ -93,7 +93,8 @@ function Get-Scope {
     param([string]$Slug, [switch]$Exclusions)
     $entries = @()
     if (-not $Slug) { return $entries }
-    $f = Join-Path $Root ".pentest\engagement\$Slug\scope.txt"
+    # The approved copy, not the declaration: the engagement tree is writable from inside the sandbox.
+    $f = Join-Path $Root ".pentest\guard\$Slug\scope.approved.txt"
     if (-not (Test-Path $f)) { return $entries }
     foreach ($raw in Get-Content $f) {
         $line = ($raw -replace '#.*$', '').Trim()
@@ -326,6 +327,52 @@ if (Test-Path $pauseFile) {
     }
 }
 $metaFile = Join-Path $Root ".pentest\engagement\$slug\metadata.json"
+# ------ scope approval (the allowlist the agent cannot widen) --------------------------------------
+# The sandbox can write the whole engagement directory, so scope.txt is a declaration, not the
+# authority: an agent that appends one line there would otherwise widen both this validation and the
+# gateway's nftables set. The authority is .pentest\guard\<slug>\, which is mounted read-only into the
+# gateway and not mounted into kratos-tools at all. Drift is refused (exit 2).
+$guardDir = Join-Path $Root ".pentest\guard\$slug"
+$approvedScope = Join-Path $guardDir "scope.approved.txt"
+$approvalJsonPath = Join-Path $guardDir "approval.json"
+$declaredScope = Join-Path $Root ".pentest\engagement\$slug\scope.txt"
+$scopeEnforcement = "strict"
+$cfgPath = Join-Path $Root "pentest.json"
+if (Test-Path $cfgPath) {
+    $cfgRaw = ""
+    try { $cfgRaw = Get-Content $cfgPath -Raw } catch { $cfgRaw = "" }
+    if ($cfgRaw -match '"scope_enforcement"\s*:\s*"([^"]+)"') { $scopeEnforcement = $Matches[1] }
+}
+if ($scopeEnforcement -eq "strict") {
+    if (-not (Test-Path $approvedScope) -or -not (Test-Path $approvalJsonPath)) {
+        Write-Host "REFUSED: scope for '$slug' has no operator approval."
+        Write-Host "  approve it: .\kratos.ps1 scope approve"
+        Write-Host "  the approved allowlist lives outside the sandbox's reach (.pentest\guard\)"
+        exit 2
+    }
+    $snapshot = Join-Path $guardDir "scope.declared.txt"
+    $drift = $true
+    if ((Test-Path $declaredScope) -and (Test-Path $snapshot)) {
+        try {
+            $drift = ((Get-FileHash $declaredScope -Algorithm SHA256).Hash -ne
+                      (Get-FileHash $snapshot -Algorithm SHA256).Hash)
+        } catch { $drift = $true }
+    }
+    if ($drift) {
+        Write-Host "REFUSED: scope.txt changed since it was approved."
+        Write-Host "  any edit needs the operator: .\kratos.ps1 scope approve --note 'why'"
+        Write-Host "  current state: .\kratos.ps1 scope show"
+        exit 2
+    }
+}
+
+# The agreed testing window is a contract term: the approved record wins over metadata.json, so an
+# agent that rewrites metadata.json cannot widen it.
+if (Test-Path $approvalJsonPath) {
+    $appRaw = ""
+    try { $appRaw = Get-Content $approvalJsonPath -Raw } catch { $appRaw = "" }
+    if ($appRaw -match '"window"\s*:\s*\{') { $metaFile = $approvalJsonPath }
+}
 if (Test-Path $metaFile) {
     $windowStart = $null
     $windowEnd = $null
@@ -466,8 +513,8 @@ if ([string]$config.scope_enforcement -eq 'strict') {
     $scope = @(Get-Scope -Slug $slug)
     $exclusions = @(Get-Scope -Slug $slug -Exclusions)
     if ($scope.Count -eq 0) {
-        Write-Host "REFUSED: scope.txt is missing or empty for engagement '$slug'."
-        Write-Host "  add in-scope targets to .pentest\engagement\$slug\scope.txt (host:<fqdn> / ip:<addr> / cidr:<net>/<bits>)"
+        Write-Host "REFUSED: the approved scope is missing or empty for engagement '$slug'."
+        Write-Host "  approve .pentest\engagement\$slug\scope.txt: .\kratos.ps1 scope approve"
         exit 2
     }
     $violations = @(Assert-Scope -Text $cmd -Scope $scope -Exclusions $exclusions)
@@ -577,7 +624,7 @@ if ($egressEnforce -and ($profile -eq 'wireguard' -or $profile -eq 'protonvpn') 
 }
 
 try {
-    docker exec kratos-vpn-gateway /usr/local/bin/scope-sync.sh "/config/engagement/$slug/scope.txt" 2>$null | Out-Null
+    docker exec kratos-vpn-gateway /usr/local/bin/scope-sync.sh "/guard/$slug/scope.approved.txt" 2>$null | Out-Null
     if ($LASTEXITCODE -ne 0) { Write-Warning "gateway scope sync failed - the nftables allowlist (exclusions included) may be stale" }
 } catch { Write-Warning "gateway scope sync failed - the nftables allowlist (exclusions included) may be stale" }
 # /workspace is container-local; pointing it straight at the engagement keeps the shared host

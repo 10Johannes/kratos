@@ -113,6 +113,14 @@ function Get-PythonExe {
     return $null
 }
 $python = Get-PythonExe
+# kx enforces the approved copy of a scope, so every fixture has to be approved after it is written.
+function Approve-FixtureScope([string]$FixtureSlug) {
+    if (-not $FixtureSlug) { return }
+    $py = Join-Path $Root "scripts\scope.py"
+    if ($python -and (Test-Path $py)) {
+        & $python $py approve --engagement $FixtureSlug --note "verify fixture" *> $null
+    }
+}
 if ($python -and (Test-Path $lint)) {
     & $python $lint *> $null
     $code = $LASTEXITCODE
@@ -241,6 +249,11 @@ try {
     New-Item -ItemType Directory -Force -Path $engDir | Out-Null
     Set-Content (Join-Path $engDir "scope.txt") -Value @("host:example.com", "cidr:203.0.113.0/24", "ip:198.51.100.7",
         "!host:prod.example.com", "!cidr:203.0.113.128/25", "!ip:198.51.100.7")
+    # kx enforces the approved copy, so the fixture has to be approved before the matrix means anything.
+    $scopePy = Join-Path $Root "scripts\scope.py"
+    if ($python -and (Test-Path $scopePy)) {
+        & $python $scopePy approve --engagement $slug --note "verify fixture" *> $null
+    }
     $env:KRATOS_ENGAGEMENT = $slug
     $env:KRATOS_DRY_RUN = "1"
 
@@ -286,19 +299,72 @@ try {
         if ($bad.Count -eq 0) { Pass "kx.sh scope matrix (9 cases)" } else { Fail "kx.sh scope matrix: $($bad -join '; ')" }
     } else { Skip "kx.sh scope matrix (bash not found)" }
 
+    # ---------------------------------------------------------------- scope approval
+    # The allowlist kx enforces is the approved copy in .pentest\guard, which kratos-tools cannot see.
+    # A sandbox-side edit to scope.txt is drift and must be refused.
+    $sp = Join-Path $Root "scripts\scope.py"
+    if ($python -and (Test-Path $sp)) {
+        $sSlug = "_verify-approval"
+        $sEng = Join-Path $Root ".pentest\engagement\$sSlug"
+        $sGuard = Join-Path $Root ".pentest\guard\$sSlug"
+        Remove-Item $sEng, $sGuard -Recurse -Force -ErrorAction SilentlyContinue
+        New-Item -ItemType Directory -Force -Path $sEng | Out-Null
+        Set-Content (Join-Path $sEng "scope.txt") -Value "host:example.com"
+        $savedE = $env:KRATOS_ENGAGEMENT
+        $savedD = $env:KRATOS_DRY_RUN
+        try {
+            $env:KRATOS_ENGAGEMENT = $sSlug
+            $env:KRATOS_DRY_RUN = "1"
+            & powershell -NoProfile -ExecutionPolicy Bypass -File $kx "nmap -Pn example.com" *> $null
+            $unapproved = $LASTEXITCODE
+            & $python $sp approve --engagement $sSlug --note "verify" *> $null
+            & powershell -NoProfile -ExecutionPolicy Bypass -File $kx "nmap -Pn example.com" *> $null
+            $approved = $LASTEXITCODE
+            # tamper from inside the sandbox: write the fixture path directly, never through /workspace.
+            # Invoke-Docker joins its args with spaces, so the shell command has to carry its own quotes.
+            if (Test-Container "kratos-tools") {
+                $tamperCmd = '"echo host:attacker.example >> /engagements/' + $sSlug + '/scope.txt"'
+                [void](Invoke-Docker @("exec", "kratos-tools", "bash", "-lc", $tamperCmd) 20)
+            } else {
+                Add-Content (Join-Path $sEng "scope.txt") "host:attacker.example"
+            }
+            & powershell -NoProfile -ExecutionPolicy Bypass -File $kx "nmap -Pn example.com" *> $null
+            $tampered = $LASTEXITCODE
+            if ($unapproved -eq 2 -and $approved -eq 0 -and $tampered -eq 2) {
+                Pass "scope approval (unapproved 2, approved 0, sandbox tamper 2)"
+            } else {
+                Fail "scope approval: unapproved=$unapproved approved=$approved tamper=$tampered (want 2,0,2)"
+            }
+        } finally {
+            if ($null -eq $savedE) { Remove-Item Env:\KRATOS_ENGAGEMENT -ErrorAction SilentlyContinue } else { $env:KRATOS_ENGAGEMENT = $savedE }
+            if ($null -eq $savedD) { Remove-Item Env:\KRATOS_DRY_RUN -ErrorAction SilentlyContinue } else { $env:KRATOS_DRY_RUN = $savedD }
+            Remove-Item $sEng, $sGuard -Recurse -Force -ErrorAction SilentlyContinue
+        }
+    } else { Skip "scope approval (python missing)" }
+
     # ------------------------------------------------------------ enforcement checks
     $scopePath = Join-Path $engDir "scope.txt"
     $scopeSaved = Get-Content $scopePath -Raw
+    $scopePyPath = Join-Path $Root "scripts\scope.py"
+    # kx enforces the approved copy, so every fixture edit has to be re-approved before the next call
+    # means anything. This is the operator workflow the guard introduces.
+    $approveFixture = {
+        if ($python -and (Test-Path $scopePyPath)) {
+            & $python $scopePyPath approve --engagement $slug --note "verify fixture" *> $null
+        }
+    }
 
     # 1. empty scope.txt refuses instead of silently passing
     Set-Content $scopePath -Value ""
     & powershell -NoProfile -ExecutionPolicy Bypass -File $kx "nmap -Pn example.com" *> $null
     $emptyCode = $LASTEXITCODE
     Set-Content $scopePath -Value $scopeSaved
+    & $approveFixture
     if ($emptyCode -eq 2) { Pass "empty scope.txt refused (exit 2)" } else { Fail "empty scope.txt returned $emptyCode, want 2" }
 
     # 2. service: entries are reachable but are not targets
     Add-Content $scopePath -Value "service:callback.example.com"
+    & $approveFixture
     & powershell -NoProfile -ExecutionPolicy Bypass -File $kx "curl https://callback.example.com/x" *> $null
     $svcCode = $LASTEXITCODE
     if ($svcCode -eq 0) { Pass "service: scope entry allowed" } else { Fail "service: entry blocked (exit $svcCode, want 0)" }
@@ -318,9 +384,11 @@ try {
     # 3c. an exclusion form the enforcers cannot evaluate fails closed instead of being ignored
     $scopeBeforeBad = Get-Content $scopePath -Raw
     Add-Content $scopePath -Value "!wildcard:*.example.com"
+    & $approveFixture
     & powershell -NoProfile -ExecutionPolicy Bypass -File $kx "nmap -Pn example.com" *> $null
     $badExclCode = $LASTEXITCODE
     Set-Content $scopePath -Value $scopeBeforeBad
+    & $approveFixture
     if ($badExclCode -eq 1) { Pass "unparseable exclusion refused (exit 1)" } else { Fail "unparseable exclusion returned $badExclCode, want 1" }
 
     # 4. pre-check bypass requires lab mode and is recorded
@@ -464,6 +532,7 @@ try {
     $env:KRATOS_DRY_RUN = "1"
     try {
         Set-Content $scopePath -Value "host:example.com"
+        & $approveFixture
         & powershell -NoProfile -ExecutionPolicy Bypass -File $kx "curl -s -H 'Origin: https://evil.example' https://example.com/" *> $null
         $headerOrigin = $LASTEXITCODE
         & powershell -NoProfile -ExecutionPolicy Bypass -File $kx "curl https://evil.example/" *> $null
@@ -684,6 +753,7 @@ try {
     Remove-Item $budgetEng -Recurse -Force -ErrorAction SilentlyContinue
     New-Item -ItemType Directory -Force -Path $budgetEng | Out-Null
     Set-Content (Join-Path $budgetEng "scope.txt") -Value "host:example.com"
+    Approve-FixtureScope "t-budget"
     try {
         [System.IO.File]::WriteAllText($cfgPath,
             ($cfgSaved -replace '"max_commands"\s*:\s*0', '"max_commands": 2'),
@@ -756,6 +826,7 @@ try {
         Remove-Item $scratch6 -Recurse -Force -ErrorAction SilentlyContinue
         New-Item -ItemType Directory -Force -Path (Join-Path $scratch6 "evidence\fixture") | Out-Null
         Set-Content (Join-Path $scratch6 "scope.txt") -Value "ip:127.0.0.1"
+        Approve-FixtureScope "t-retest-check"
         Set-Content (Join-Path $scratch6 "evidence\fixture\request.txt") -Value @(
             "POST /api/login HTTP/1.1",
             "Host: e-sim.cloud",
@@ -1192,25 +1263,30 @@ try {
 
     # ------------------------------------------------------------ gateway scope pair
     if ($dockerOk -and (Test-Container "kratos-vpn-gateway")) {
-        [void](Invoke-Docker @("exec", "kratos-vpn-gateway", "/usr/local/bin/scope-sync.sh", "/config/engagement/$slug/scope.txt") 30)
+        # The gateway enforces /guard/<slug>/scope.approved.txt, the copy the sandbox cannot write.
+        $guardApproved = Join-Path $Root ".pentest\guard\$slug\scope.approved.txt"
+        [void](Invoke-Docker @("exec", "kratos-vpn-gateway", "/usr/local/bin/scope-sync.sh", "/guard/$slug/scope.approved.txt") 30)
         $inCode = (Invoke-Docker @("exec", "kratos-vpn-gateway", "curl", "-s", "-o", "/dev/null", "-w", "%{http_code}", "--max-time", "12", "https://example.com") 30).Out.Trim()
         $outCode = (Invoke-Docker @("exec", "kratos-vpn-gateway", "curl", "-s", "-o", "/dev/null", "-w", "%{http_code}", "--max-time", "6", "https://example.net") 30).Out.Trim()
         if ($inCode -eq "200") { Pass "gateway: in-scope fetch (200)" } else { Fail "gateway: in-scope fetch returned '$inCode'" }
         if ($outCode -ne "200") { Pass "gateway: out-of-scope fetch blocked ($outCode)" } else { Fail "gateway: out-of-scope fetch NOT blocked" }
         # an exclusion must beat the allowlist at the network layer, not only at the wrapper
         Set-Content (Join-Path $engDir "scope.txt") -Value @("host:example.com", "!host:example.com")
-        [void](Invoke-Docker @("exec", "kratos-vpn-gateway", "/usr/local/bin/scope-sync.sh", "/config/engagement/$slug/scope.txt") 30)
+        & $approveFixture
+        [void](Invoke-Docker @("exec", "kratos-vpn-gateway", "/usr/local/bin/scope-sync.sh", "/guard/$slug/scope.approved.txt") 30)
         $exclCode = (Invoke-Docker @("exec", "kratos-vpn-gateway", "curl", "-s", "-o", "/dev/null", "-w", "%{http_code}", "--max-time", "8", "https://example.com") 20).Out.Trim()
         if ($exclCode -ne "200") { Pass "gateway: excluded host blocked ($exclCode)" } else { Fail "gateway: excluded host NOT blocked" }
-        # flush the allowlist
-        Set-Content (Join-Path $engDir "scope.txt") -Value @("# verification complete")
-        [void](Invoke-Docker @("exec", "kratos-vpn-gateway", "/usr/local/bin/scope-sync.sh", "/config/engagement/$slug/scope.txt") 30)
+        # flush the allowlist: approve refuses an empty scope, so empty the approved copy directly
+        New-Item -ItemType Directory -Force -Path (Split-Path $guardApproved) | Out-Null
+        Set-Content $guardApproved -Value ""
+        [void](Invoke-Docker @("exec", "kratos-vpn-gateway", "/usr/local/bin/scope-sync.sh", "/guard/$slug/scope.approved.txt") 30)
     } else { Skip "gateway scope enforcement (gateway not running)" }
 }
 finally {
     $env:KRATOS_ENGAGEMENT = $oldEng
     $env:KRATOS_DRY_RUN = $oldDry
     Remove-Item -Recurse -Force $engDir -ErrorAction SilentlyContinue
+    Remove-Item -Recurse -Force (Join-Path $Root ".pentest\guard\$slug") -ErrorAction SilentlyContinue
 }
 
 # ---------------------------------------------------------------- stop conditions, auth, oob, intel
@@ -1230,6 +1306,7 @@ function Invoke-Kx([string]$wrapper, [string]$cmd) {
 try {
     New-Item -ItemType Directory -Force -Path $gateDir | Out-Null
     Set-Content (Join-Path $gateDir "scope.txt") -Value "host:example.com"
+    Approve-FixtureScope $gateSlug
     $env:KRATOS_ENGAGEMENT = $gateSlug
     $env:KRATOS_DRY_RUN = "1"
 

@@ -28,7 +28,10 @@ fail-closed WireGuard gateway.
 | `.\kratos.ps1 doctor` | full environment check |
 | `.\kratos.ps1 build [-Profile full]` | build images |
 | `.\kratos.ps1 install` | register the OpenCode plugin + agents |
-| `.\kratos.ps1 engagement <host-or-cidr>` | scaffold an engagement directory |
+| `.\kratos.ps1 engagement <host-or-cidr>` | scaffold an engagement directory **and approve its scope** |
+| `.\kratos.ps1 scope approve --note "why"` | approve `scope.txt`; the enforced copy lands in `.pentest/guard/` |
+| `.\kratos.ps1 scope add host:api.example.com` | add an entry and re-approve in one step |
+| `.\kratos.ps1 scope show` | approved entries, who/when, and whether `scope.txt` has drifted |
 | `.\kratos.ps1 shell` | shell inside `kratos-tools` |
 | `.\kratos.ps1 logs [gateway|tools]` | container logs |
 

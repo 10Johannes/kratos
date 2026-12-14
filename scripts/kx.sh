@@ -49,7 +49,14 @@ if [[ -z "$SLUG" ]]; then
   elif [[ ${#dirs[@]} -gt 1 ]]; then echo "Multiple engagements --- set KRATOS_ENGAGEMENT" >&2; exit 1
   else echo "No engagement found --- run engagement-start first" >&2; exit 1; fi
 fi
-SCOPE_FILE="$ROOT/.pentest/engagement/$SLUG/scope.txt"
+# The allowlist the wrappers enforce is the operator's approved copy, not the file the sandbox can
+# write. `scope.txt` stays the editable declaration; `.pentest/guard/<slug>/` is the authority, and
+# it is not mounted into kratos-tools at all.
+DECLARED_SCOPE="$ROOT/.pentest/engagement/$SLUG/scope.txt"
+GUARD_DIR="$ROOT/.pentest/guard/$SLUG"
+APPROVED_SCOPE="$GUARD_DIR/scope.approved.txt"
+APPROVAL_JSON="$GUARD_DIR/approval.json"
+SCOPE_FILE="$APPROVED_SCOPE"
 
 # ------ stop conditions (operator pause, agreed testing window) ------------------------------------
 # Doctrine: a client complaint is an immediate stop, and the engagement's window is a contract term.
@@ -70,8 +77,36 @@ if [[ -f "$PAUSE_FILE" ]] && grep -q '"paused"[[:space:]]*:[[:space:]]*true' "$P
   exit 8
 fi
 
+# ------ scope approval (the allowlist the agent cannot widen) ---------------------------------------
+# The sandbox can write the whole engagement directory, so scope.txt is a declaration, not the
+# authority: an agent that appends one line there would otherwise widen both this validation and the
+# gateway's nftables set. The authority is the guard directory, mounted read-only into the gateway and
+# not mounted into kratos-tools at all. Any difference between the declaration and the bytes the
+# operator approved is drift, and drift is refused (exit 2).
+if [[ "${SCOPE_ENFORCEMENT:-strict}" == "strict" ]]; then
+  if [[ ! -s "$APPROVED_SCOPE" || ! -f "$APPROVAL_JSON" ]]; then
+    echo "REFUSED: scope for '$SLUG' has no operator approval." >&2
+    echo "  approve it: ./kratos.sh scope approve   (or .\\kratos.ps1 scope approve)" >&2
+    echo "  the approved allowlist lives outside the sandbox's reach (.pentest/guard/)" >&2
+    exit 2
+  fi
+  if ! cmp -s "$DECLARED_SCOPE" "$GUARD_DIR/scope.declared.txt" 2>/dev/null; then
+    echo "REFUSED: scope.txt changed since it was approved." >&2
+    echo "  any edit needs the operator: ./kratos.sh scope approve --note 'why'" >&2
+    echo "  current state: ./kratos.sh scope show" >&2
+    exit 2
+  fi
+fi
+
 META_FILE="$ROOT/.pentest/engagement/$SLUG/metadata.json"
-if [[ -f "$META_FILE" ]]; then
+# The agreed testing window is a contract term: the approved record wins and metadata.json is only the
+# fallback for an engagement that predates the guard, so rewriting metadata.json cannot widen it.
+W_START=""; W_END=""
+if [[ -f "$APPROVAL_JSON" ]]; then
+  W_START="$(sed -n 's/.*"start"[[:space:]]*:[[:space:]]*"\([^"]*\)".*/\1/p' "$APPROVAL_JSON" 2>/dev/null | head -1)"
+  W_END="$(sed -n 's/.*"end"[[:space:]]*:[[:space:]]*"\([^"]*\)".*/\1/p' "$APPROVAL_JSON" 2>/dev/null | head -1)"
+fi
+if [[ -z "${W_START:-}${W_END:-}" && -f "$META_FILE" ]]; then
   if command -v jq >/dev/null 2>&1; then
     W_START="$(jq -r '.window.start // empty' "$META_FILE" 2>/dev/null)"
     W_END="$(jq -r '.window.end // empty' "$META_FILE" 2>/dev/null)"
@@ -79,22 +114,22 @@ if [[ -f "$META_FILE" ]]; then
     W_START="$(sed -n 's/.*"start"[[:space:]]*:[[:space:]]*"\([^"]*\)".*/\1/p' "$META_FILE" 2>/dev/null | head -1)"
     W_END="$(sed -n 's/.*"end"[[:space:]]*:[[:space:]]*"\([^"]*\)".*/\1/p' "$META_FILE" 2>/dev/null | head -1)"
   fi
-  if [[ -n "${W_START:-}${W_END:-}" ]]; then
-    s_ep=""; e_ep=""
-    [[ -n "${W_START:-}" ]] && s_ep="$(date -u -d "$W_START" +%s 2>/dev/null || true)"
-    [[ -n "${W_END:-}" ]] && e_ep="$(date -u -d "$W_END" +%s 2>/dev/null || true)"
-    if { [[ -n "${W_START:-}" && -z "$s_ep" ]]; } || { [[ -n "${W_END:-}" && -z "$e_ep" ]]; }; then
-      echo "REFUSED: the testing window in metadata.json is not a parseable ISO-8601 time." >&2
-      echo "  fix window.start / window.end (e.g. 2026-12-01T09:00:00Z) or remove the window" >&2
-      exit 1
-    fi
-    now_ep="$(date -u +%s)"
-    if { [[ -n "$s_ep" ]] && (( now_ep < s_ep )); } || { [[ -n "$e_ep" ]] && (( now_ep > e_ep )); }; then
-      echo "OUTSIDE WINDOW: the agreement does not cover now." >&2
-      echo "  window: ${W_START:-(open)} .. ${W_END:-(open)} (UTC)" >&2
-      echo "  kx refuses traffic outside it --- metadata.json changes only when the client agrees" >&2
-      exit 8
-    fi
+fi
+if [[ -n "${W_START:-}${W_END:-}" ]]; then
+  s_ep=""; e_ep=""
+  [[ -n "${W_START:-}" ]] && s_ep="$(date -u -d "$W_START" +%s 2>/dev/null || true)"
+  [[ -n "${W_END:-}" ]] && e_ep="$(date -u -d "$W_END" +%s 2>/dev/null || true)"
+  if { [[ -n "${W_START:-}" && -z "$s_ep" ]]; } || { [[ -n "${W_END:-}" && -z "$e_ep" ]]; }; then
+    echo "REFUSED: the testing window in the approval is not a parseable ISO-8601 time." >&2
+    echo "  fix window.start / window.end (e.g. 2026-12-01T09:00:00Z) or remove the window" >&2
+    exit 1
+  fi
+  now_ep="$(date -u +%s)"
+  if { [[ -n "$s_ep" ]] && (( now_ep < s_ep )); } || { [[ -n "$e_ep" ]] && (( now_ep > e_ep )); }; then
+    echo "OUTSIDE WINDOW: the agreement does not cover now." >&2
+    echo "  window: ${W_START:-(open)} .. ${W_END:-(open)} (UTC)" >&2
+    echo "  kx refuses traffic outside it --- metadata.json changes only when the client agrees" >&2
+    exit 8
   fi
 fi
 
@@ -173,6 +208,17 @@ classify() {
   if grep -qiE "$IRREVERSIBLE_RE" <<< "$1"; then echo irreversible
   elif grep -qiE "$DESTRUCTIVE_RE" <<< "$1"; then echo destructive
   else echo exploit; fi
+}
+
+# `class` answers the blast-radius question and gates execution, so it stays coarse on purpose.
+# `intent` is recorded beside it purely so accounting can separate recon from an upload -- with
+# only `class`, every benign request and every payload logged as the same word.
+intent_of() {
+  local c="$1"
+  if grep -qiE '(-F[[:space:]]|--form|--data-binary|--upload-file|multipart)' <<< "$c"; then echo upload
+  elif grep -qiE '(login\.php|password=|signin=)' <<< "$c"; then echo auth
+  elif grep -qiE '(^|[[:space:]])(nmap|masscan|subfinder|amass|dig|host|whois|dnsx|ffuf|gobuster|feroxbuster|nikto|nuclei|whatweb|wpscan|enum4linux)([[:space:]]|$)' <<< "$c"; then echo recon
+  else echo fetch; fi
 }
 
 BLAST_RADIUS="${KRATOS_BLAST_RADIUS:-}"
@@ -314,6 +360,11 @@ scan_file_targets() {
           while IFS= read -r t || [[ -n "$t" ]]; do
             t="${t%%#*}"; t="$(echo "$t" | xargs)"
             [[ -z "$t" ]] && continue
+            # A target list may hold URLs (httpx lists do). Strip the scheme and path before taking
+            # the host, otherwise the scheme's colon made every URL read as host 'https' and a
+            # legitimate in-scope list was refused with 'BLOCKED (out of scope): https'.
+            if [[ "$t" == *"://"* ]]; then t="${t#*://}"; fi
+            t="${t%%/*}"
             t="${t%%:*}"
             if is_excluded "$t"; then echo "BLOCKED (excluded by scope.txt, from $f): $t" >&2; return 1; fi
             in_scope "$t" && continue
@@ -335,8 +386,8 @@ scan_file_targets() {
 # ------ scope validation -------------------------------------------------------------------------------------------------------------------------------
 if [[ "$SCOPE_ENFORCEMENT" == "strict" ]]; then
   if [[ ! -s "$SCOPE_FILE" ]]; then
-    echo "REFUSED: scope.txt is missing or empty for engagement '$SLUG'." >&2
-    echo "  add in-scope targets to $SCOPE_FILE (host:<fqdn> / ip:<addr> / cidr:<net>/<bits>)" >&2
+    echo "REFUSED: the approved scope is missing or empty for engagement '$SLUG'." >&2
+    echo "  approve $DECLARED_SCOPE: ./kratos.sh scope approve" >&2
     exit 2
   fi
   blocked=0
@@ -345,7 +396,7 @@ if [[ "$SCOPE_ENFORCEMENT" == "strict" ]]; then
   CMD_TARGETS="$(sed -E "s/(-H|--header)([[:space:]]+|=)('[^']*'|\"[^\"]*\"|[^[:space:]]+)/ /g" <<< "$CMD")"
   # Values that carry payload rather than a target: SNI/vhost/origin overrides, resolvers, wordlists
   # and output paths.
-  CMD_TARGETS="$(sed -E "s/(--sni|--sni-name|--vhost|--origin|--referer|--dns-servers|--resolver|--wordlist|-w|-o[A-Za-z]?)([[:space:]]+|=)('[^']*'|\"[^\"]*\"|[^[:space:]]+)/ /g" <<< "$CMD_TARGETS")"
+  CMD_TARGETS="$(sed -E "s/(--sni|--sni-name|--vhost|--origin|--referer|--dns-servers|--resolver|--wordlist|--dump-header|--cookie-jar|-w|-D|-c|-o[A-Za-z]?)([[:space:]]+|=)('[^']*'|\"[^\"]*\"|[^[:space:]]+)/ /g" <<< "$CMD_TARGETS")"
   while read -r host; do
     [[ -z "$host" ]] && continue
     if is_excluded "$host"; then echo "BLOCKED (excluded by scope.txt): $host" >&2; blocked=1; continue; fi
@@ -377,7 +428,7 @@ if [[ "$SCOPE_ENFORCEMENT" == "strict" ]]; then
     blocked=1
   done < <(sed -E "s#https?://[^/[:space:]\"'<>]+# #g" <<< "$CMD_TARGETS" \
             | grep -oE '\b[A-Za-z0-9][A-Za-z0-9.-]*\.[A-Za-z]{2,}\b' \
-            | grep -viE '\.(txt|conf|json|log|js|php|html?|xml|yml|yaml|md|py|sh|ps1|go|exe|dll|so|bin|zip|tar|gz|jpg|png|svg|css|sql|bak)$' \
+            | grep -viE '\.(txt|conf|json|log|js|php|html?|xml|yml|yaml|md|py|sh|ps1|go|exe|dll|so|bin|zip|tar|gz|jpg|png|svg|css|sql|bak|out|raw|body|har|hdr|header|cookies?)$' \
             | sort -u)
 
   scan_file_targets || exit 2
@@ -449,6 +500,37 @@ if [[ "$MAX_RATE" -gt 0 ]]; then
   esac
 fi
 
+# request pacing: a floor between target-touching runs. The rate flags above are scanner-only, so a
+# curl burst carries nothing to clamp -- this is the guard that applies to it. Per engagement, and
+# skipped for dry runs, which execute nothing.
+if [[ "${KRATOS_DRY_RUN:-0}" != "1" ]] && [[ -n "${SLUG:-}" ]]; then
+  PACING="${KRATOS_PACING:-}"
+  if [[ -z "$PACING" ]]; then
+    case "$INTENSITY" in
+      stealth)    PACING=3 ;;
+      aggressive) PACING=0 ;;
+      *)          PACING=1 ;;
+    esac
+  fi
+  if [[ "$PACING" =~ ^[0-9]+$ ]] && (( PACING > 0 )); then
+    case "$CMD" in
+      *curl\ *|*wget\ *)
+        stamp="$ROOT/.pentest/engagement/$SLUG/.kx-last"
+        now_s=$(date +%s)
+        prev_s=0
+        [[ -f "$stamp" ]] && prev_s=$(cat "$stamp" 2>/dev/null || echo 0)
+        [[ "$prev_s" =~ ^[0-9]+$ ]] || prev_s=0
+        wait_s=$(( PACING - (now_s - prev_s) ))
+        if (( wait_s > 0 )); then
+          echo "pacing: ${wait_s}s since the previous request" >&2
+          sleep "$wait_s"
+        fi
+        printf '%s\n' "$(date +%s)" > "$stamp" 2>/dev/null || true
+        ;;
+    esac
+  fi
+fi
+
 # auth profile: headers live in a 600 env file inside the engagement and are sourced by the sandbox
 # shell, so no cookie or token appears on a command line, in the ledger, or in this argv.
 AUTH_PROFILE="${KRATOS_AUTH:-}"
@@ -499,7 +581,7 @@ fi
 
 # MSYS mangles the /config/... argument into a Windows path, which made every scope sync fail
 # under Git Bash (the allowlist stayed empty, so egress was dark while only a warning printed).
-if ! MSYS2_ARG_CONV_EXCL='*' MSYS2_NO_PATHCONV=1 docker exec kratos-vpn-gateway /usr/local/bin/scope-sync.sh "/config/engagement/$SLUG/scope.txt" >/dev/null 2>&1; then
+if ! MSYS2_ARG_CONV_EXCL='*' MSYS2_NO_PATHCONV=1 docker exec kratos-vpn-gateway /usr/local/bin/scope-sync.sh "/guard/$SLUG/scope.approved.txt" >/dev/null 2>&1; then
   echo "WARNING: gateway scope sync failed --- the nftables allowlist (exclusions included) may be stale." >&2
 fi
 # /workspace is container-local (created at build), so pointing it at the engagement keeps the
@@ -537,6 +619,7 @@ if [[ -f "$META_FILE" ]]; then
   [[ "$EGRESS_IP" == "null" ]] && EGRESS_IP=""
 fi
 
-ledger "{\"ts\":\"$(now_iso)\",\"event\":\"exec\",\"cmd\":\"$(json_escape "$CMD")\",\"class\":\"$CMD_CLASS\",\"targets\":\"$(json_escape "$TARGETS")\",\"scope_check\":\"$([[ $SCOPE_BYPASS -eq 1 ]] && echo skipped || echo enforced)\",\"egress_bypass\":$([[ $EGRESS_BYPASS -eq 1 ]] && echo true || echo false),\"egress_ip\":\"$(json_escape "$EGRESS_IP")\",\"auth\":\"$(json_escape "$AUTH_PROFILE")\",\"blast_radius\":\"$(json_escape "$BLAST_RADIUS")\",\"rollback\":\"$(json_escape "$ROLLBACK")\",\"auth_ref\":\"$(json_escape "$AUTH_REF")\",\"exit\":$RC,\"duration_s\":$((END_EPOCH - START_EPOCH))}"
+CMD_INTENT="$(intent_of "$CMD")"
+ledger "{\"ts\":\"$(now_iso)\",\"event\":\"exec\",\"cmd\":\"$(json_escape "$CMD")\",\"class\":\"$CMD_CLASS\",\"intent\":\"$CMD_INTENT\",\"targets\":\"$(json_escape "$TARGETS")\",\"scope_check\":\"$([[ $SCOPE_BYPASS -eq 1 ]] && echo skipped || echo enforced)\",\"egress_bypass\":$([[ $EGRESS_BYPASS -eq 1 ]] && echo true || echo false),\"egress_ip\":\"$(json_escape "$EGRESS_IP")\",\"auth\":\"$(json_escape "$AUTH_PROFILE")\",\"blast_radius\":\"$(json_escape "$BLAST_RADIUS")\",\"rollback\":\"$(json_escape "$ROLLBACK")\",\"auth_ref\":\"$(json_escape "$AUTH_REF")\",\"exit\":$RC,\"duration_s\":$((END_EPOCH - START_EPOCH))}"
 
 exit $RC
