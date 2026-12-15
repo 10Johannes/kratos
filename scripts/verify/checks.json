@@ -175,6 +175,12 @@
       "needs": ["python"]
     },
     {
+      "id": "w5-context-chains",
+      "title": "context hygiene in conventions + recon playbooks; 52-row chain templates with tier/ceiling/artifact",
+      "impl": "w5_context_chains",
+      "needs": ["python"]
+    },
+    {
       "id": "operator-handoff",
       "title": "ask_operator handoff (kx exit 10 pending, 2nd ask refused, complete/expiry resumes, docs)",
       "impl": "operator_handoff",

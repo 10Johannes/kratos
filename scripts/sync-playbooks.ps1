@@ -47,6 +47,8 @@ foreach ($domain in (Get-ChildItem (Join-Path $Root "playbooks") -Directory | So
             $dest = Join-Path $destRoot $pb.Name
             New-Item -ItemType Directory -Force -Path $dest | Out-Null
             Copy-Item $skill (Join-Path $dest "SKILL.md") -Force
+            $templates = Join-Path $pb.FullName "templates.md"
+            if (Test-Path $templates) { Copy-Item $templates (Join-Path $dest "templates.md") -Force }
             $docs = Join-Path $pb.FullName "docs"
             if (Test-Path $docs) { Copy-Item $docs (Join-Path $dest "docs") -Recurse -Force }
         }

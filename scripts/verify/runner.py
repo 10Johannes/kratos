@@ -1243,6 +1243,53 @@ def impl_shared_write_subagents(ctx):
         cleanup(slug)
 
 
+def impl_w5_context_chains(ctx):
+    """5.6/5.15: context-hygiene rule in conventions + both recon playbooks; 52-row chain templates."""
+    conv = (ROOT / "playbooks" / "_meta" / "engagement-conventions" / "SKILL.md").read_text(encoding="utf-8")
+    low = conv.lower()
+    for needle in ("context hygiene", "100 kb", "| head -20", "wc -l"):
+        if needle not in low:
+            return "FAIL", f"conventions missing context-hygiene rule term: {needle}"
+    for rel in ("playbooks/recon/recon-web/SKILL.md",
+                "playbooks/recon/recon-secrets-osint/SKILL.md"):
+        text = (ROOT / rel).read_text(encoding="utf-8")
+        low = text.lower()
+        if "context hygiene" not in low or "100 kb" not in low or "| head -20" not in text or "wc -l" not in text:
+            return "FAIL", f"{rel} missing context-hygiene reference"
+    chain_dir = ROOT / "playbooks" / "_meta" / "exploit-chains"
+    tpl = chain_dir / "templates.md"
+    if not tpl.is_file():
+        return "FAIL", "exploit-chains/templates.md missing"
+    skill = (chain_dir / "SKILL.md").read_text(encoding="utf-8")
+    if "templates.md" not in skill:
+        return "FAIL", "exploit-chains SKILL.md does not reference templates.md"
+    rows = {}
+    for line in tpl.read_text(encoding="utf-8").splitlines():
+        m = re.match(r"^\|\s*(\d+)\s*\|", line)
+        if m:
+            rows[int(m.group(1))] = [c.strip() for c in line.strip().strip("|").split("|")]
+    if len(rows) < 52:
+        return "FAIL", f"templates.md has {len(rows)} numbered rows, want 52"
+    for num, needle in ((47, "GraphQL batching"), (48, "Cache poisoning"), (49, "SAML assertion"),
+                        (50, "Presigned-URL replay"), (51, "CI artifact poisoning"),
+                        (52, "Mass-assignment tenant")):
+        row = rows.get(num)
+        if not row or len(row) < 7:
+            return "FAIL", f"template row {num} missing/too few columns"
+        if needle.lower() not in tpl.read_text(encoding="utf-8").lower():
+            return "FAIL", f"template row {num} keyword missing: {needle}"
+        # tier column non-empty, ceiling column non-empty, E3 artifact column non-empty
+        if not row[1] or not row[5] or not row[6]:
+            return "FAIL", f"template row {num} missing tier/ceiling/artifact: {row}"
+        # Phase 2 tier table in SKILL.md must mention the new row number
+        if not re.search(rf"(?m)^\|\s*\*\*T[1-4][^|]*\|[^|]*\|.*\b{num}\b", skill):
+            return "FAIL", f"SKILL.md Phase 2 tier table missing row {num}"
+    synced = ROOT / ".agents" / "skills" / "exploit-chains" / "templates.md"
+    if synced.exists() is False:
+        return "FAIL", "templates.md not synced into .agents/skills (run sync-playbooks)"
+    return "PASS", ""
+
+
 def impl_kx_scope_matrix(ctx):
     slug = "_verify-matrix"
     fixture(ctx, slug, "host:example.com\ncidr:203.0.113.0/24\nip:198.51.100.7\n")
@@ -1434,6 +1481,7 @@ IMPLS = {
     "graph_export": impl_graph_export,
     "mcp_resources": impl_mcp_resources,
     "w5_api_playbooks": impl_w5_api_playbooks,
+    "w5_context_chains": impl_w5_context_chains,
     "operator_handoff": impl_operator_handoff,
     "dod_limitations": impl_dod_limitations,
     "browser_proxy_capture": impl_browser_proxy_capture,

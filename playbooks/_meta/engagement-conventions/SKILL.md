@@ -177,9 +177,8 @@ A chain may be Critical only when its final link is one of:
 - mass read of personal, payment or regulated data beyond the test accounts;
 - payment, credit or balance manipulation with a demonstrated value change.
 
-Otherwise the ceiling is **High**, however many primitives are chained. The artifact table in
-`exploit-chains` states, per family, what proves each rung — a family whose artifact was not captured
-has not reached the rung, whatever the tester saw on screen.
+Otherwise the ceiling is **High**, however many primitives are chained. `exploit-chains` states
+what proves each rung per family; no artifact, no rung.
 
 #### Scoring
 
@@ -236,19 +235,25 @@ does not re-score: severity is edited on the heading.
 
 #### Report presentation
 
-Chains appear in their own section, above the finding list. The executive summary counts the chain as
-the top-line risk and excludes its members from the totals, so one compromise is not reported as
-four findings. A chain entry that would double-count is a report defect.
+Chains render above the finding list; the executive summary counts the chain once and excludes its
+members. Double-counting is a report defect.
 
 ### Phase rules — execution host
 
-1. **All target-touching tools run inside the container**:
-   `docker exec kratos-tools bash -lc '<commands>'` (host level is only `docker exec`/`kx`).
-2. **Outer quotes are always single**; payloads containing single quotes are base64:
+1. **Target-touching tools run inside the container**:
+   `docker exec kratos-tools bash -lc '<commands>'` (host level is `docker exec`/`kx` only).
+2. **Outer quotes are always single**; payloads containing single quotes use base64:
    `docker exec kratos-tools bash -lc 'echo "<b64>" | base64 -d | bash'`
 3. **No heredocs** — quoting differs across host shells.
 4. **Windows-target techniques** (Rubeus, SharpHound, PowerView, AMSI) run ON the target via
-   wmiexec/WinRM/PowerShell cradles, never from the Linux container; each playbook says so.
+   wmiexec/WinRM/PowerShell cradles, never from the Linux container; playbooks say so.
+
+### Phase rules — context hygiene
+
+- Never Read or grep a >100 KB minified bundle into context; batch-process it with a script
+  (read → adapt → write into `OUTDIR`, record `CHANGES.md`); keep counts/paths only.
+- Pipe grep through `| head -20` or `-m 5`; verify counts with `wc -l` / `ls | wc -l`, never
+  read whole directories.
 
 ### Phase rules — continuation conditions
 
@@ -318,11 +323,10 @@ package produced by later phases.
 
 ## Limitations
 
-- This rulebook cannot verify that a playbook ran; gaps and missing artifacts stay explicit.
-- Token spend and agent-internal reasoning are not tracked by this layer.
+- This rulebook cannot verify a playbook ran; gaps and missing artifacts stay explicit.
+- Token spend and internal reasoning are not tracked here.
 
 ## References
 
-- Internal: `playbooks/_meta/engagement-start/SKILL.md`
 - OWASP WSTG: https://owasp.org/www-project-web-security-testing-guide/
 - MITRE ATT&CK: https://attack.mitre.org/

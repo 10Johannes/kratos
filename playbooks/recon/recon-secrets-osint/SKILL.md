@@ -37,6 +37,10 @@ docker exec kratos-tools bash -lc 'cat /workspace/logs/recon-secrets-osint/js/*.
 On huge corpora, deduplicate by content hash first
 (`md5sum js/* | sort | uniq -w32`) — vendors ship the same bundle on every host.
 
+**Context hygiene.** The corpus is often >100 KB: never `cat`/Read it into context; batch-process
+with the scripts here, pipe grep through `| head -20` or `-m 5`, and verify with `wc -l`. Report
+counts and path summaries, not bundle content. See conventions Phase rules — context hygiene.
+
 ### Phase 2 — Endpoint and parameter extraction
 
 ```bash

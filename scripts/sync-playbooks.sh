@@ -24,6 +24,7 @@ for domain in "$ROOT"/playbooks/*/; do
     for destRoot in "${DESTS[@]}"; do
       mkdir -p "$destRoot/$name"
       cp -f "${pb}SKILL.md" "$destRoot/$name/SKILL.md"
+      [[ -f "${pb}templates.md" ]] && cp -f "${pb}templates.md" "$destRoot/$name/templates.md"
       [[ -d "${pb}docs" ]] && cp -Rf "${pb}docs" "$destRoot/$name/"
     done
     count=$((count + 1))

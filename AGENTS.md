@@ -92,7 +92,7 @@ top of them.
   playbook carries lint-enforced `## Definition of done` and `## Limitations` sections; the
   report lists the used playbooks' limitations under **What was NOT tested**. Read the
   relevant playbook before acting on any phase. `playbooks/_meta/exploit-chains/` is the chain layer:
-  46 discovery templates, the E0–E3 ladder with a per-family artifact gate, and the probe order that
+  52 discovery templates in `templates.md`, the E0–E3 ladder with a per-family artifact gate, and the probe order that
   starts with the credential-free rows.
 - Tool execution requires the `kratos-tools` container **and** a healthy WireGuard gateway. Run
   `.\kratos.ps1 status` first; if the image or stack is absent, `.\kratos.ps1` builds it.

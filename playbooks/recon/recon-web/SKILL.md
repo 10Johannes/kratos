@@ -106,6 +106,10 @@ Intensity: depth 1 (`stealth`) / 2 (`balanced`) / 3 + `-kf all` (`aggressive`).
 The inventory file is the input contract for `recon-secrets-osint` — do not
 skip this phase on SPA-heavy targets.
 
+**Context hygiene.** Never Read or grep a >100 KB bundle into context: batch-process it with a
+script, pipe grep through `| head -20` or `-m 5`, and verify counts with `wc -l`. See conventions
+Phase rules — context hygiene.
+
 ### Phase 6 — Parameter reverse engineering
 
 Discovered endpoints need a field inventory before `vuln-mass-assignment`, `vuln-bfla` and
