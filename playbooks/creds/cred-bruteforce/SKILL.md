@@ -1,6 +1,6 @@
 ---
 name: cred-bruteforce
-description: "Lockout-aware credential testing: policy discovery first, username harvesting, controlled password spraying, targeted brute force, and offline hash cracking with CPU expectations. Proves one successful authentication and stops. Triggers: 'password spray', 'spraying', 'brute force', 'bruteforce', 'hydra', 'ncrack', 'hashcat', 'john', 'lockout policy', 'credential testing', 'cred-bruteforce'."
+description: "Lockout-aware credential testing: policy discovery first, username harvesting, controlled password spraying, targeted brute force, and offline hash cracking with CPU expectations. Proves one successful authentication and stops. Triggers: 'password spray', 'spraying', 'brute force', 'bruteforce', 'hydra', 'hashcat', 'john', 'lockout policy', 'credential testing', 'cred-bruteforce'."
 attack: [T1110]
 risk: high
 intensity: [stealth, balanced, aggressive]

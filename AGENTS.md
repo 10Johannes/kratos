@@ -277,3 +277,18 @@ reason: rewriting `metadata.json` cannot widen it.
 
 Authorized engagements only. Only test systems the operator is contractually
 permitted to test.
+
+
+<!-- kratos:begin -->
+# Kratos engagement instructions
+
+Toolkit: C:\Users\User\Documents\ai-pentester - playbook library synced to .agents/skills/.
+
+1. Read C:\Users\User\Documents\ai-pentester\playbooks\_meta\engagement-start\SKILL.md and engagement-conventions\SKILL.md first.
+2. Follow C:\Users\User\Documents\ai-pentester\playbooks\<domain>\<name>\SKILL.md phases in order.
+3. Run every target-touching command through the kx wrapper: "C:\Users\User\Documents\ai-pentester\scripts\kx.ps1" "<command>" (PowerShell); powershell.exe -NoProfile -File "C:\Users\User\Documents\ai-pentester\scripts\kx.ps1" "<command>" (Git Bash on Windows); "C:/Users/User/Documents/ai-pentester/scripts/kx.sh" "<command>" (bash). It enforces scope + egress and runs the command inside kratos-tools. Never run tools on the host.
+4. Only touch targets in the engagement scope; default to proof-first markers and continue as the finding and scope require; record blast radius and rollback before destructive actions. DoS/availability attacks are excluded by design.
+5. Artifacts under .pentest/engagement/<slug>/; evidence in evidence/.
+6. Check egress before active phases: C:\Users\User\Documents\ai-pentester\scripts\egress-check.ps1. If unhealthy, stop.
+7. Authorized engagements only.
+<!-- kratos:end -->

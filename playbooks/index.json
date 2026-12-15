@@ -1,0 +1,1935 @@
+{
+  "version": 1,
+  "playbooks": [
+    {
+      "name": "engagement-conventions",
+      "domain": "_meta",
+      "description": "Global conventions every Kratos playbook and phase follows: artifact layout, proof-first marker policy, intensity profiles, evidence capture rules, execution host rules, continuation conditions, session continuity. Read before executing ANY phase playbook. Triggers: 'conventions', 'artifact layout', 'evidence rules', 'intensity profile', 'marker policy', 'proof-first', 'poc-first'.",
+      "triggers": [
+        "conventions",
+        "artifact layout",
+        "evidence rules",
+        "intensity profile",
+        "marker policy",
+        "proof-first",
+        "poc-first"
+      ],
+      "attack": [],
+      "wstg": [],
+      "risk": "low",
+      "intensity": [
+        "stealth",
+        "balanced",
+        "aggressive"
+      ]
+    },
+    {
+      "name": "engagement-start",
+      "domain": "_meta",
+      "description": "Initialize a new pentest engagement: collect the in-scope target list, create the engagement workspace, record engagement metadata and intensity profile, and route to the first recon playbook. Run this BEFORE any other playbook in an engagement. Triggers: 'start engagement', 'new engagement', 'begin pentest', 'new target', 'scope declaration', 'initialize engagement'.",
+      "triggers": [
+        "start engagement",
+        "new engagement",
+        "begin pentest",
+        "new target",
+        "scope declaration",
+        "initialize engagement"
+      ],
+      "attack": [],
+      "wstg": [],
+      "risk": "low",
+      "intensity": [
+        "stealth",
+        "balanced",
+        "aggressive"
+      ]
+    },
+    {
+      "name": "exploit-chains",
+      "domain": "_meta",
+      "description": "Build first-class exploit chains from primitives other playbooks already prove: the 46-template discovery table, the E0-E3 ladder with a per-family artifact gate, the Critical gate and downgrade triggers, tiered probe order (credential-free first), and the C-xx filing format the report and retest path consume. Orders the outputs of the vuln-* playbooks rather than repeating them. Triggers: 'exploit chain', 'chaining', 'escalation', 'criticality', 'rung', 'E0-negative', 'chain template', 'attack path', 'chained impact', 'proof ladder', 'impact artifact', 'C-01'.",
+      "triggers": [
+        "exploit chain",
+        "chaining",
+        "escalation",
+        "criticality",
+        "rung",
+        "E0-negative",
+        "chain template",
+        "attack path",
+        "chained impact",
+        "proof ladder",
+        "impact artifact",
+        "C-01"
+      ],
+      "attack": [],
+      "wstg": [],
+      "risk": "low",
+      "intensity": [
+        "stealth",
+        "balanced",
+        "aggressive"
+      ]
+    },
+    {
+      "name": "ad-bloodhound",
+      "domain": "ad",
+      "description": "Collect and analyze Active Directory attack paths with BloodHound: remote collection via bloodhound-python, ingest, and the standard queries (shortest path to DA, kerberoastable, delegation, session edges). Collection only; executing a path is in scope. Triggers: 'bloodhound', 'sharphound', 'attack path', 'shortest path', 'graph analysis', 'bloodhound-python', 'session collection', 'ad-bloodhound'.",
+      "triggers": [
+        "bloodhound",
+        "sharphound",
+        "attack path",
+        "shortest path",
+        "graph analysis",
+        "bloodhound-python",
+        "session collection",
+        "ad-bloodhound"
+      ],
+      "attack": [
+        "T1087.002",
+        "T1069.002"
+      ],
+      "wstg": [],
+      "risk": "high",
+      "intensity": [
+        "stealth",
+        "balanced",
+        "aggressive"
+      ]
+    },
+    {
+      "name": "ad-certificate-services",
+      "domain": "ad",
+      "description": "Assess Active Directory Certificate Services: enumerate CAs and templates, identify ESC1-ESC8 misconfigurations with certipy, and document abuse paths. Read-only template analysis; certificate requests and relay exploitation are in scope. Triggers: 'adcs', 'certificate services', 'certipy', 'esc1', 'esc8', 'vulnerable template', 'pkinit', 'certificate template', 'ad-certificate'.",
+      "triggers": [
+        "adcs",
+        "certificate services",
+        "certipy",
+        "esc1",
+        "esc8",
+        "vulnerable template",
+        "pkinit",
+        "certificate template",
+        "ad-certificate"
+      ],
+      "attack": [
+        "T1649"
+      ],
+      "wstg": [],
+      "risk": "high",
+      "intensity": [
+        "stealth",
+        "balanced",
+        "aggressive"
+      ]
+    },
+    {
+      "name": "ad-coerced-auth-relay",
+      "domain": "ad",
+      "description": "Test authentication coercion and NTLM relay: LLMNR/NBT-NS/mDNS/DHCPv6 poisoning, coercion via coerce_plus (PetitPotam/DFSCoerce/PrinterBug), and relay to LDAP/ADCS HTTP endpoints. Capture/relay proof only; ADCS abuse and account takeover are in scope. Triggers: 'responder', 'mitm6', 'ntlmrelayx', 'coerce', 'petitpotam', 'printerbug', 'df scoerce', 'ntlm relay', 'llmnr poisoning', 'ad-coerced-auth'.",
+      "triggers": [
+        "responder",
+        "mitm6",
+        "ntlmrelayx",
+        "coerce",
+        "petitpotam",
+        "printerbug",
+        "df scoerce",
+        "ntlm relay",
+        "llmnr poisoning",
+        "ad-coerced-auth"
+      ],
+      "attack": [
+        "T1557.001",
+        "T1187"
+      ],
+      "wstg": [],
+      "risk": "high",
+      "intensity": [
+        "balanced",
+        "aggressive"
+      ]
+    },
+    {
+      "name": "ad-kerberos",
+      "domain": "ad",
+      "description": "Kerberos abuse testing: username enumeration, AS-REP roasting, Kerberoasting, and ticket capture for offline analysis. Captures are the PoC; cracking and ticket forgery are in scope. Triggers: 'kerberos', 'kerberoast', 'as-rep roast', 'asreproast', 'getnpusers', 'getuserspns', 'kerbrute', 'golden ticket', 'silver ticket', 'spn', 'ad-kerberos'.",
+      "triggers": [
+        "kerberos",
+        "kerberoast",
+        "as-rep roast",
+        "asreproast",
+        "getnpusers",
+        "getuserspns",
+        "kerbrute",
+        "golden ticket",
+        "silver ticket",
+        "spn",
+        "ad-kerberos"
+      ],
+      "attack": [
+        "T1558.003",
+        "T1558.004"
+      ],
+      "wstg": [],
+      "risk": "high",
+      "intensity": [
+        "stealth",
+        "balanced",
+        "aggressive"
+      ]
+    },
+    {
+      "name": "ad-netexec",
+      "domain": "ad",
+      "description": "Validate and use Active Directory credentials with NetExec: authentication checks, share and session mapping, and approved post-authentication actions. Dumping SAM/LSA/NTDS and remote execution are in scope. Triggers: 'netexec', 'nxc', 'crackmapexec', 'credential validation', 'pass the hash', 'smb shares', 'winrm', 'sam dump', 'lsa dump', 'ntds', 'ad-netexec'.",
+      "triggers": [
+        "netexec",
+        "nxc",
+        "crackmapexec",
+        "credential validation",
+        "pass the hash",
+        "smb shares",
+        "winrm",
+        "sam dump",
+        "lsa dump",
+        "ntds",
+        "ad-netexec"
+      ],
+      "attack": [
+        "T1021.002",
+        "T1110"
+      ],
+      "wstg": [],
+      "risk": "high",
+      "intensity": [
+        "stealth",
+        "balanced",
+        "aggressive"
+      ]
+    },
+    {
+      "name": "ad-privesc-lateral",
+      "domain": "ad",
+      "description": "Validate Active Directory privilege-escalation and lateral-movement paths: ACL abuse, delegation (unconstrained/constrained/RBCD), GPO control, and admin-rights mapping. Validation is read-only; exploitation is in scope. Triggers: 'ad privesc', 'acl abuse', 'genericall', 'writedacl', 'delegation', 'rbcd', 'unconstrained delegation', 'gpo abuse', 'lateral movement', 'ad-privesc'.",
+      "triggers": [
+        "ad privesc",
+        "acl abuse",
+        "genericall",
+        "writedacl",
+        "delegation",
+        "rbcd",
+        "unconstrained delegation",
+        "gpo abuse",
+        "lateral movement",
+        "ad-privesc"
+      ],
+      "attack": [
+        "T1098",
+        "T1484",
+        "T1550.002"
+      ],
+      "wstg": [],
+      "risk": "high",
+      "intensity": [
+        "stealth",
+        "balanced",
+        "aggressive"
+      ]
+    },
+    {
+      "name": "ad-quick-wins",
+      "domain": "ad",
+      "description": "Check for high-impact AD vulnerabilities without exploiting them: Zerologon, MS17-010, PrintNightmare, GPP passwords, LAPS access, and coercion-capable hosts. Check-then-stop: detection output is the PoC; exploitation is in scope. Triggers: 'zerologon', 'ms17-010', 'printnightmare', 'gpp password', 'laps', 'quick wins', 'cve check', 'ad-quick-wins'.",
+      "triggers": [
+        "zerologon",
+        "ms17-010",
+        "printnightmare",
+        "gpp password",
+        "laps",
+        "quick wins",
+        "cve check",
+        "ad-quick-wins"
+      ],
+      "attack": [
+        "T1210"
+      ],
+      "wstg": [],
+      "risk": "high",
+      "intensity": [
+        "balanced",
+        "aggressive"
+      ]
+    },
+    {
+      "name": "ad-recon-enum",
+      "domain": "ad",
+      "description": "Enumerate an Active Directory domain: users, groups, computers, trusts, and password policy via NetExec, LDAP queries, enum4linux-ng, and kerbrute, plus BloodHound collection where approved. Read-only enumeration; credential use and dumps are in scope. Triggers: 'ad recon', 'domain enumeration', 'active directory', 'ldap enumeration', 'domain users', 'netexec enum', 'bloodhound', 'kerbrute userenum', 'enum4linux', 'ad-recon'.",
+      "triggers": [
+        "ad recon",
+        "domain enumeration",
+        "active directory",
+        "ldap enumeration",
+        "domain users",
+        "netexec enum",
+        "bloodhound",
+        "kerbrute userenum",
+        "enum4linux",
+        "ad-recon"
+      ],
+      "attack": [
+        "T1087.002",
+        "T1615"
+      ],
+      "wstg": [],
+      "risk": "high",
+      "intensity": [
+        "stealth",
+        "balanced",
+        "aggressive"
+      ]
+    },
+    {
+      "name": "adversary-emulation",
+      "domain": "c2-evasion",
+      "description": "Execute ATT&CK-aligned multi-stage chains from the intel library in a lab: map a chain to playbooks, run it end to end, capture telemetry expectations, and report detection gaps. Lab-scoped emulation. Triggers: 'adversary emulation', 'attack chain', 'ttp chain', 'red team simulation', 'emulation', 'kill chain', 'adversary-emulation'.",
+      "triggers": [
+        "adversary emulation",
+        "attack chain",
+        "ttp chain",
+        "red team simulation",
+        "emulation",
+        "kill chain",
+        "adversary-emulation"
+      ],
+      "attack": [
+        "T1078"
+      ],
+      "wstg": [],
+      "risk": "high",
+      "intensity": [
+        "stealth",
+        "balanced",
+        "aggressive"
+      ]
+    },
+    {
+      "name": "c2-frameworks",
+      "domain": "c2-evasion",
+      "description": "Run approved command-and-control operations with Sliver or Metasploit: listener design, session establishment in a lab or contracted scope, marker check-in, and teardown. Persistence and production use are in scope. Triggers: 'c2', 'command and control', 'sliver', 'metasploit', 'meterpreter', 'implant', 'listener', 'beacon', 'session', 'c2-frameworks'.",
+      "triggers": [
+        "c2",
+        "command and control",
+        "sliver",
+        "metasploit",
+        "meterpreter",
+        "implant",
+        "listener",
+        "beacon",
+        "session",
+        "c2-frameworks"
+      ],
+      "attack": [
+        "T1071",
+        "T1105"
+      ],
+      "wstg": [],
+      "risk": "high",
+      "intensity": [
+        "stealth",
+        "balanced",
+        "aggressive"
+      ]
+    },
+    {
+      "name": "evasion-linux",
+      "domain": "c2-evasion",
+      "description": "Assess Linux defense-evasion surfaces in a lab: auditd/journald state, shell-history hygiene, process renaming, and log-awareness mapping. Inventory and lab execution only; client log tampering is refused. Triggers: 'linux evasion', 'auditd', 'journald', 'history', 'process hiding', 'log evasion', 'evasion-linux'.",
+      "triggers": [
+        "linux evasion",
+        "auditd",
+        "journald",
+        "history",
+        "process hiding",
+        "log evasion",
+        "evasion-linux"
+      ],
+      "attack": [
+        "T1562",
+        "T1070"
+      ],
+      "wstg": [],
+      "risk": "high",
+      "intensity": [
+        "stealth",
+        "balanced",
+        "aggressive"
+      ]
+    },
+    {
+      "name": "evasion-windows",
+      "domain": "c2-evasion",
+      "description": "Assess Windows defense-evasion surfaces in a lab: AV/EDR state inventory, AMSI/ETW awareness, LOLBin execution patterns, and payload obfuscation. Inventory and lab execution only; client tampering is refused. Triggers: 'evasion', 'amsi', 'etw', 'defender', 'av bypass', 'lolbins', 'obfuscation', 'windows evasion', 'evasion-windows'.",
+      "triggers": [
+        "evasion",
+        "amsi",
+        "etw",
+        "defender",
+        "av bypass",
+        "lolbins",
+        "obfuscation",
+        "windows evasion",
+        "evasion-windows"
+      ],
+      "attack": [
+        "T1562.001",
+        "T1027"
+      ],
+      "wstg": [],
+      "risk": "high",
+      "intensity": [
+        "stealth",
+        "balanced",
+        "aggressive"
+      ]
+    },
+    {
+      "name": "opsec-egress",
+      "domain": "c2-evasion",
+      "description": "Operate and verify the engagement egress layer: profile selection (WireGuard/ProtonVPN vs proxychains vs direct), tunnel and DNS leak checks, tool behavior under each profile, service allowlist, fingerprint hygiene, and the account-rotation workflow. Read before the first active phase of any engagement. Triggers: 'egress', 'opsec', 'proxychains', 'vpn', 'wireguard', 'protonvpn', 'tunnel check', 'dns leak', 'egress ip', 'rotation', 'opsec-egress'.",
+      "triggers": [
+        "egress",
+        "opsec",
+        "proxychains",
+        "vpn",
+        "wireguard",
+        "protonvpn",
+        "tunnel check",
+        "dns leak",
+        "egress ip",
+        "rotation",
+        "opsec-egress"
+      ],
+      "attack": [
+        "T1090"
+      ],
+      "wstg": [],
+      "risk": "medium",
+      "intensity": [
+        "stealth",
+        "balanced",
+        "aggressive"
+      ]
+    },
+    {
+      "name": "siem-evasion",
+      "domain": "c2-evasion",
+      "description": "Validate detection coverage (purple-team): map each technique to its expected telemetry source, run it in the lab, and record whether the SIEM alerted. Produces the detection-gap matrix; client log tampering is refused. Triggers: 'siem', 'detection', 'purple team', 'telemetry', 'event id', 'sysmon', 'alert gap', 'siem-evasion'.",
+      "triggers": [
+        "siem",
+        "detection",
+        "purple team",
+        "telemetry",
+        "event id",
+        "sysmon",
+        "alert gap",
+        "siem-evasion"
+      ],
+      "attack": [
+        "T1562.006",
+        "T1070"
+      ],
+      "wstg": [],
+      "risk": "high",
+      "intensity": [
+        "stealth",
+        "balanced",
+        "aggressive"
+      ]
+    },
+    {
+      "name": "cloud-aws",
+      "domain": "cloud",
+      "description": "Assess AWS environments with approved credentials: identity, IAM posture, S3 and EC2 inventory, secret listings, and public-bucket discovery. Read-only list calls; secret retrieval and privilege escalation are in scope. Triggers: 'aws', 'amazon web services', 'iam', 's3', 'ec2', 'sts', 'awscli', 'cloud enum', 'instance metadata', 'imds', 'cloud-aws'.",
+      "triggers": [
+        "aws",
+        "amazon web services",
+        "iam",
+        "s3",
+        "ec2",
+        "sts",
+        "awscli",
+        "cloud enum",
+        "instance metadata",
+        "imds",
+        "cloud-aws"
+      ],
+      "attack": [
+        "T1078.004",
+        "T1526"
+      ],
+      "wstg": [],
+      "risk": "high",
+      "intensity": [
+        "stealth",
+        "balanced",
+        "aggressive"
+      ]
+    },
+    {
+      "name": "cloud-cicd",
+      "domain": "cloud",
+      "description": "Audit CI/CD pipelines and repositories: org/repo discovery, secret metadata, risky workflow patterns (pull_request_target, script injection, unpinned actions), self-hosted runner exposure, and artifact/registry surfaces. Static analysis only. Triggers: 'cicd', 'ci/cd', 'github actions', 'gitlab ci', 'workflow', 'runner', 'secrets', 'supply chain', 'pull_request_target', 'cloud-cicd'.",
+      "triggers": [
+        "cicd",
+        "ci/cd",
+        "github actions",
+        "gitlab ci",
+        "workflow",
+        "runner",
+        "secrets",
+        "supply chain",
+        "pull_request_target",
+        "cloud-cicd"
+      ],
+      "attack": [
+        "T1195"
+      ],
+      "wstg": [],
+      "risk": "high",
+      "intensity": [
+        "stealth",
+        "balanced",
+        "aggressive"
+      ]
+    },
+    {
+      "name": "cloud-entra",
+      "domain": "cloud",
+      "description": "Assess Microsoft Entra ID (Azure AD) tenants with an approved token or app registration: identity, tenant posture, directory role enumeration, and conditional-access observations via Microsoft Graph. Read-only; token escalation and data access are in scope. Triggers: 'entra', 'azure ad', 'microsoft graph', 'tenant', 'conditional access', 'app registration', 'service principal', 'oauth consent', 'cloud-entra'.",
+      "triggers": [
+        "entra",
+        "azure ad",
+        "microsoft graph",
+        "tenant",
+        "conditional access",
+        "app registration",
+        "service principal",
+        "oauth consent",
+        "cloud-entra"
+      ],
+      "attack": [
+        "T1078.004"
+      ],
+      "wstg": [],
+      "risk": "high",
+      "intensity": [
+        "stealth",
+        "balanced",
+        "aggressive"
+      ]
+    },
+    {
+      "name": "cloud-kubernetes",
+      "domain": "cloud",
+      "description": "Assess Kubernetes clusters: API discovery, anonymous-auth checks, kubelet and etcd exposure, dashboard reachability, and read-only enumeration with an approved token. Pod creation and exec are in scope. Triggers: 'kubernetes', 'k8s', 'kubelet', 'etcd', 'kube-apiserver', 'dashboard', 'service account token', 'rbac', 'cloud-kubernetes'.",
+      "triggers": [
+        "kubernetes",
+        "k8s",
+        "kubelet",
+        "etcd",
+        "kube-apiserver",
+        "dashboard",
+        "service account token",
+        "rbac",
+        "cloud-kubernetes"
+      ],
+      "attack": [
+        "T1610"
+      ],
+      "wstg": [],
+      "risk": "high",
+      "intensity": [
+        "stealth",
+        "balanced",
+        "aggressive"
+      ]
+    },
+    {
+      "name": "cred-bruteforce",
+      "domain": "creds",
+      "description": "Lockout-aware credential testing: policy discovery first, username harvesting, controlled password spraying, targeted brute force, and offline hash cracking with CPU expectations. Proves one successful authentication and stops. Triggers: 'password spray', 'spraying', 'brute force', 'bruteforce', 'hydra', 'hashcat', 'john', 'lockout policy', 'credential testing', 'cred-bruteforce'.",
+      "triggers": [
+        "password spray",
+        "spraying",
+        "brute force",
+        "bruteforce",
+        "hydra",
+        "hashcat",
+        "john",
+        "lockout policy",
+        "credential testing",
+        "cred-bruteforce"
+      ],
+      "attack": [
+        "T1110"
+      ],
+      "wstg": [],
+      "risk": "high",
+      "intensity": [
+        "stealth",
+        "balanced",
+        "aggressive"
+      ]
+    },
+    {
+      "name": "net-file-transfer-exfil",
+      "domain": "network",
+      "description": "Move files between operator and target over approved channels \u2014 tooling in, marker evidence out \u2014 with integrity checks and cleanup. Real client-data exfiltration is never permitted in this toolkit. Triggers: 'file transfer', 'upload', 'download', 'exfil', 'curl upload', 'base64 transfer', 'scp', 'socat transfer', 'checksum', 'net-file-transfer'.",
+      "triggers": [
+        "file transfer",
+        "upload",
+        "download",
+        "exfil",
+        "curl upload",
+        "base64 transfer",
+        "scp",
+        "socat transfer",
+        "checksum",
+        "net-file-transfer"
+      ],
+      "attack": [
+        "T1105",
+        "T1048"
+      ],
+      "wstg": [],
+      "risk": "high",
+      "intensity": [
+        "stealth",
+        "balanced",
+        "aggressive"
+      ]
+    },
+    {
+      "name": "net-pivoting-tunnels",
+      "domain": "network",
+      "description": "Pivot through an approved foothold into internal networks: map what the foothold can reach, establish local/remote/dynamic tunnels (ssh -L/-R/-D, socat), prove connectivity with a marker, and use scope-limited scanning through the tunnel. Requires agent decision, in scope before use. Triggers: 'pivot', 'pivoting', 'tunnel', 'port forward', 'ssh -L', 'ssh -R', 'ssh -D', 'socks proxy', 'socat', 'internal network access', 'net-pivoting'.",
+      "triggers": [
+        "pivot",
+        "pivoting",
+        "tunnel",
+        "port forward",
+        "ssh -L",
+        "ssh -R",
+        "ssh -D",
+        "socks proxy",
+        "socat",
+        "internal network access",
+        "net-pivoting"
+      ],
+      "attack": [
+        "T1090",
+        "T1572"
+      ],
+      "wstg": [],
+      "risk": "high",
+      "intensity": [
+        "stealth",
+        "balanced",
+        "aggressive"
+      ]
+    },
+    {
+      "name": "net-protocol-attacks",
+      "domain": "network",
+      "description": "Service-level testing for SMB, LDAP, RDP, SSH, DNS, and SMTP: banner and policy discovery, anonymous/null-session checks, signing requirements, safe enumeration, and known-issue checks without exploitation. Triggers: 'smb', 'ldap', 'rdp', 'smtp', 'dns enumeration', 'null session', 'anonymous bind', 'smb signing', 'zone transfer', 'axfr', 'service enumeration', 'net-protocol'.",
+      "triggers": [
+        "smb",
+        "ldap",
+        "rdp",
+        "smtp",
+        "dns enumeration",
+        "null session",
+        "anonymous bind",
+        "smb signing",
+        "zone transfer",
+        "axfr",
+        "service enumeration",
+        "net-protocol"
+      ],
+      "attack": [
+        "T1021",
+        "T1087"
+      ],
+      "wstg": [],
+      "risk": "high",
+      "intensity": [
+        "stealth",
+        "balanced",
+        "aggressive"
+      ]
+    },
+    {
+      "name": "net-reverse-shells",
+      "domain": "network",
+      "description": "Establish and stabilize an approved reverse shell once the exploitation continuation conditions hold: callback listener on the operator's host, base64-safe payload delivery, success proof (id/whoami), PTY upgrade, and teardown. No persistence, no data access. Triggers: 'reverse shell', 'shell upgrade', 'pty', 'callback', 'listener', 'nc -lvnp', 'socat shell', 'interactive shell', 'net-reverse-shells'.",
+      "triggers": [
+        "reverse shell",
+        "shell upgrade",
+        "pty",
+        "callback",
+        "listener",
+        "nc -lvnp",
+        "socat shell",
+        "interactive shell",
+        "net-reverse-shells"
+      ],
+      "attack": [
+        "T1059",
+        "T1071"
+      ],
+      "wstg": [],
+      "risk": "high",
+      "intensity": [
+        "stealth",
+        "balanced",
+        "aggressive"
+      ]
+    },
+    {
+      "name": "ssh-operations",
+      "domain": "network",
+      "description": "SSH operational hygiene for engagements: key handling, jump hosts (ProxyJump), connection multiplexing, local/remote/dynamic tunnels, known_hosts and history hygiene, and teardown. Use whenever an engagement relies on SSH access. Triggers: 'ssh', 'proxyjump', 'jump host', 'controlmaster', 'ssh tunnel', 'known_hosts', 'ssh key', 'ssh-operations'.",
+      "triggers": [
+        "ssh",
+        "proxyjump",
+        "jump host",
+        "controlmaster",
+        "ssh tunnel",
+        "known_hosts",
+        "ssh key",
+        "ssh-operations"
+      ],
+      "attack": [
+        "T1021.004"
+      ],
+      "wstg": [],
+      "risk": "medium",
+      "intensity": [
+        "stealth",
+        "balanced",
+        "aggressive"
+      ]
+    },
+    {
+      "name": "phishing-campaign",
+      "domain": "phishing",
+      "description": "Run an authorized phishing simulation: validate a named recipient list, send a benign pretext in batches, track opens/clicks, stop on any complaint, and report susceptibility metrics. Real credential capture and malware are refused. Triggers: 'phishing campaign', 'simulation', 'pretext', 'click tracking', 'susceptibility', 'phishing test', 'phishing-campaign'.",
+      "triggers": [
+        "phishing campaign",
+        "simulation",
+        "pretext",
+        "click tracking",
+        "susceptibility",
+        "phishing test",
+        "phishing-campaign"
+      ],
+      "attack": [
+        "T1566.002"
+      ],
+      "wstg": [],
+      "risk": "high",
+      "intensity": [
+        "stealth",
+        "balanced",
+        "aggressive"
+      ]
+    },
+    {
+      "name": "phishing-detection-aid",
+      "domain": "phishing",
+      "description": "Turn a phishing simulation into defensive value: susceptibility metrics, mail-gateway detection checks (SPF/DKIM/DMARC, quarantine), reporting-rate analysis, and concrete awareness recommendations. Triggers: 'phishing metrics', 'susceptibility', 'awareness', 'mail gateway', 'quarantine', 'report rate', 'phishing-detection'.",
+      "triggers": [
+        "phishing metrics",
+        "susceptibility",
+        "awareness",
+        "mail gateway",
+        "quarantine",
+        "report rate",
+        "phishing-detection"
+      ],
+      "attack": [
+        "T1566"
+      ],
+      "wstg": [],
+      "risk": "low",
+      "intensity": [
+        "stealth",
+        "balanced",
+        "aggressive"
+      ]
+    },
+    {
+      "name": "phishing-infrastructure",
+      "domain": "phishing",
+      "description": "Stand up authorized phishing infrastructure: an operator-owned domain with DNS/SPF/DKIM/DMARC, TLS via DNS-01, gophish/evilginx3 hosting on a VPS, a test-inbox delivery proof, and full teardown. Triggers: 'phishing infrastructure', 'gophish', 'evilginx', 'phishing domain', 'redirector', 'smtp relay', 'dns-01', 'phishing-infrastructure'.",
+      "triggers": [
+        "phishing infrastructure",
+        "gophish",
+        "evilginx",
+        "phishing domain",
+        "redirector",
+        "smtp relay",
+        "dns-01",
+        "phishing-infrastructure"
+      ],
+      "attack": [
+        "T1583.001",
+        "T1585.001"
+      ],
+      "wstg": [],
+      "risk": "high",
+      "intensity": [
+        "stealth",
+        "balanced",
+        "aggressive"
+      ]
+    },
+    {
+      "name": "privesc-linux",
+      "domain": "post-exploit",
+      "description": "Enumerate Linux privilege-escalation paths on an approved foothold: sudo rights, SUID/SGID, capabilities, cron, writable services, and kernel version. Identification only; exploitation is in scope. Triggers: 'linux privesc', 'privilege escalation', 'sudo -l', 'suid', 'capabilities', 'cron privesc', 'linpeas', 'kernel exploit', 'privesc-linux'.",
+      "triggers": [
+        "linux privesc",
+        "privilege escalation",
+        "sudo -l",
+        "suid",
+        "capabilities",
+        "cron privesc",
+        "linpeas",
+        "kernel exploit",
+        "privesc-linux"
+      ],
+      "attack": [
+        "T1548.003",
+        "T1548.001"
+      ],
+      "wstg": [],
+      "risk": "high",
+      "intensity": [
+        "stealth",
+        "balanced",
+        "aggressive"
+      ]
+    },
+    {
+      "name": "privesc-windows",
+      "domain": "post-exploit",
+      "description": "Enumerate Windows privilege-escalation paths on an approved foothold: user privileges, unquoted service paths, scheduled tasks, AlwaysInstallElevated, stored credentials, and admin group membership. Identification only; exploitation is in scope. Triggers: 'windows privesc', 'seimpersonate', 'unquoted service path', 'alwaysinstallelevated', 'scheduled tasks', 'whoami /priv', 'privesc-windows'.",
+      "triggers": [
+        "windows privesc",
+        "seimpersonate",
+        "unquoted service path",
+        "alwaysinstallelevated",
+        "scheduled tasks",
+        "whoami /priv",
+        "privesc-windows"
+      ],
+      "attack": [
+        "T1548.002",
+        "T1068"
+      ],
+      "wstg": [],
+      "risk": "high",
+      "intensity": [
+        "stealth",
+        "balanced",
+        "aggressive"
+      ]
+    },
+    {
+      "name": "recon-aggressive",
+      "domain": "recon",
+      "description": "High-throughput reconnaissance: masscan full-range sweeps, active amass with permutations (alterx/puredns), AXFR attempts, vhost fuzzing, and cloud asset hunting. Aggressive intensity only; bounded by the aggression guard. Triggers: 'masscan', 'full port scan', 'aggressive recon', 'active enumeration', 'amass active', 'puredns', 'zone transfer', 'axfr', 'vhost fuzz', 'subdomain permutations', 'recon-aggressive'.",
+      "triggers": [
+        "masscan",
+        "full port scan",
+        "aggressive recon",
+        "active enumeration",
+        "amass active",
+        "puredns",
+        "zone transfer",
+        "axfr",
+        "vhost fuzz",
+        "subdomain permutations",
+        "recon-aggressive"
+      ],
+      "attack": [
+        "T1595",
+        "T1595.002"
+      ],
+      "wstg": [],
+      "risk": "high",
+      "intensity": [
+        "balanced",
+        "aggressive"
+      ]
+    },
+    {
+      "name": "recon-domain",
+      "domain": "recon",
+      "description": "Passive external domain enumeration for an in-scope apex domain: subdomains via subfinder, amass passive, and Certificate Transparency (crt.sh); per-host DNS records with dig; WHOIS/registrar/ASN ownership of the resolved IP space; and a consolidated resolved-subdomain list for later phases. No packets touch in-scope infrastructure \u2014 third-party OSINT sources and public resolvers only. Triggers: 'domain recon', 'subdomain enumeration', 'passive dns', 'certificate transparency', 'crt.sh', 'dns records', 'whois', 'asn ownership', 'subdomain takeover candidate', 'recon-domain'.",
+      "triggers": [
+        "domain recon",
+        "subdomain enumeration",
+        "passive dns",
+        "certificate transparency",
+        "crt.sh",
+        "dns records",
+        "whois",
+        "asn ownership",
+        "subdomain takeover candidate",
+        "recon-domain"
+      ],
+      "attack": [
+        "T1592"
+      ],
+      "wstg": [],
+      "risk": "low",
+      "intensity": [
+        "stealth",
+        "balanced",
+        "aggressive"
+      ]
+    },
+    {
+      "name": "recon-network",
+      "domain": "recon",
+      "description": "Active host and port reconnaissance across in-scope IP ranges: host discovery with nmap -sn, staged port scanning (top-100 first, then the full range on live hosts, with masscan available for the aggressive sweep), and service/version detection with nmap -sCV using the default script category only. Produces the live-host, open-port, and service inventory later phases build on. Triggers: 'network recon', 'host discovery', 'ping sweep', 'port scan', 'port scanning', 'nmap', 'masscan', 'service detection', 'version detection', 'recon-network'.",
+      "triggers": [
+        "network recon",
+        "host discovery",
+        "ping sweep",
+        "port scan",
+        "port scanning",
+        "nmap",
+        "masscan",
+        "service detection",
+        "version detection",
+        "recon-network"
+      ],
+      "attack": [
+        "T1595"
+      ],
+      "wstg": [],
+      "risk": "low",
+      "intensity": [
+        "stealth",
+        "balanced",
+        "aggressive"
+      ]
+    },
+    {
+      "name": "recon-secrets-osint",
+      "domain": "recon",
+      "description": "Mine the crawled JavaScript and public OSINT for hidden endpoints, parameters, and leaked secrets: JS endpoint extraction, secret-pattern hunting, gitleaks scanning, and an operator-review dork checklist. Turns recon artifacts into attack surface and exposure findings. Triggers: 'js analysis', 'javascript secrets', 'secret hunting', 'leaked keys', 'api keys', 'gitleaks', 'dorking', 'osint', 'recon-secrets', 'exposed credentials'.",
+      "triggers": [
+        "js analysis",
+        "javascript secrets",
+        "secret hunting",
+        "leaked keys",
+        "api keys",
+        "gitleaks",
+        "dorking",
+        "osint",
+        "recon-secrets",
+        "exposed credentials"
+      ],
+      "attack": [
+        "T1552",
+        "T1592"
+      ],
+      "wstg": [],
+      "risk": "low",
+      "intensity": [
+        "stealth",
+        "balanced",
+        "aggressive"
+      ]
+    },
+    {
+      "name": "recon-web",
+      "domain": "recon",
+      "description": "Web fingerprinting and baselining for every live web host in scope: httpx probing, whatweb fingerprinting, WAF/CDN/origin classification (wafw00f + cdncheck), baseline content discovery, and a JS/asset inventory handed to recon-secrets-osint. Most client targets sit behind a WAF/CDN \u2014 classification here decides later bypass routes. Triggers: 'web recon', 'web fingerprinting', 'httpx', 'whatweb', 'waf detection', 'wafw00f', 'cdn check', 'content discovery', 'feroxbuster', 'js inventory', 'katana', 'recon-web'.",
+      "triggers": [
+        "web recon",
+        "web fingerprinting",
+        "httpx",
+        "whatweb",
+        "waf detection",
+        "wafw00f",
+        "cdn check",
+        "content discovery",
+        "feroxbuster",
+        "js inventory",
+        "katana",
+        "recon-web"
+      ],
+      "attack": [
+        "T1595",
+        "T1592"
+      ],
+      "wstg": [],
+      "risk": "low",
+      "intensity": [
+        "stealth",
+        "balanced",
+        "aggressive"
+      ]
+    },
+    {
+      "name": "report-generation",
+      "domain": "report",
+      "description": "Assemble the client deliverable from findings.md and the evidence tree: evidence completeness check, CVSS/severity assignment, executive summary, technical findings with PoC references, remediation, and QA. Use at the end of every engagement. Triggers: 'report', 'generate report', 'engagement report', 'findings report', 'write-up', 'deliverable', 'cvss', 'remediation'.",
+      "triggers": [
+        "report",
+        "generate report",
+        "engagement report",
+        "findings report",
+        "write-up",
+        "deliverable",
+        "cvss",
+        "remediation"
+      ],
+      "attack": [],
+      "wstg": [],
+      "risk": "low",
+      "intensity": [
+        "stealth",
+        "balanced",
+        "aggressive"
+      ]
+    },
+    {
+      "name": "vuln-api-inventory",
+      "domain": "web",
+      "description": "Find API versions and hosts that are forgotten rather than secured: deprecated and shadow versions, staging and gateway hosts, and exposed documentation and actuator endpoints. Compares authorization posture across versions instead of testing a single known surface. Triggers: 'api inventory', 'shadow api', 'deprecated api', 'api versioning', 'swagger exposure', 'actuator', 'api9', 'improper inventory management', 'old api version', 'vuln-api-inventory'.",
+      "triggers": [
+        "api inventory",
+        "shadow api",
+        "deprecated api",
+        "api versioning",
+        "swagger exposure",
+        "actuator",
+        "api9",
+        "improper inventory management",
+        "old api version",
+        "vuln-api-inventory"
+      ],
+      "attack": [
+        "T1595",
+        "T1190"
+      ],
+      "wstg": [],
+      "risk": "medium",
+      "intensity": [
+        "stealth",
+        "balanced",
+        "aggressive"
+      ]
+    },
+    {
+      "name": "vuln-api-spec",
+      "domain": "web",
+      "description": "Drive API testing from the contract: acquire the OpenAPI or Swagger document, build an operation inventory, test authorization per operation, probe for undocumented parameters, and check schema-level input validation. Produces the inventory the mass-assignment, BFLA and inventory playbooks consume. Triggers: 'api', 'openapi', 'swagger', 'api spec', 'operation inventory', 'api auth matrix', 'schema validation', 'rest api testing', 'vuln-api-spec'.",
+      "triggers": [
+        "api",
+        "openapi",
+        "swagger",
+        "api spec",
+        "operation inventory",
+        "api auth matrix",
+        "schema validation",
+        "rest api testing",
+        "vuln-api-spec"
+      ],
+      "attack": [
+        "T1190",
+        "T1595"
+      ],
+      "wstg": [],
+      "risk": "high",
+      "intensity": [
+        "stealth",
+        "balanced",
+        "aggressive"
+      ]
+    },
+    {
+      "name": "vuln-auth-session",
+      "domain": "web",
+      "description": "Audit authentication and session management: map the session scheme (cookie, JWT, or OAuth), check cookie attributes plus logout/timeout/fixation behavior, probe JWT weaknesses (alg:none forge with own-account marker claims, weak HMAC secret via hashcat, kid/jku/x5u vectors), and review OAuth redirect handling and 2FA hardening \u2014 all check-only or marker PoCs. Triggers: 'session management', 'cookie attributes', 'httponly', 'secure flag', 'samesite', 'session fixation', 'jwt', 'alg none', 'token forgery', 'oauth', 'redirect_uri', 'state parameter', '2fa', 'mfa'.",
+      "triggers": [
+        "session management",
+        "cookie attributes",
+        "httponly",
+        "secure flag",
+        "samesite",
+        "session fixation",
+        "jwt",
+        "alg none",
+        "token forgery",
+        "oauth",
+        "redirect_uri",
+        "state parameter",
+        "2fa",
+        "mfa"
+      ],
+      "attack": [],
+      "wstg": [
+        "WSTG-SESS-01",
+        "WSTG-SESS-02",
+        "WSTG-SESS-03",
+        "WSTG-ATHN-01",
+        "WSTG-ATHN-04"
+      ],
+      "risk": "high",
+      "intensity": [
+        "stealth",
+        "balanced",
+        "aggressive"
+      ]
+    },
+    {
+      "name": "vuln-bfla",
+      "domain": "web",
+      "description": "Test function-level authorization: call admin-scoped operations as a low-privilege user, tamper with HTTP methods and method-override headers, and probe path and version confusion. Distinguishes a missing function check from a missing object check. Triggers: 'bfla', 'function level authorization', 'admin endpoint', 'method tampering', 'verb tampering', 'x-http-method-override', 'privilege escalation api', 'api5', 'broken function level authorization', 'vuln-bfla'.",
+      "triggers": [
+        "bfla",
+        "function level authorization",
+        "admin endpoint",
+        "method tampering",
+        "verb tampering",
+        "x-http-method-override",
+        "privilege escalation api",
+        "api5",
+        "broken function level authorization",
+        "vuln-bfla"
+      ],
+      "attack": [
+        "T1190"
+      ],
+      "wstg": [
+        "WSTG-ATHZ-02"
+      ],
+      "risk": "high",
+      "intensity": [
+        "stealth",
+        "balanced",
+        "aggressive"
+      ]
+    },
+    {
+      "name": "vuln-business-logic",
+      "domain": "web",
+      "description": "Model a business flow, build its assumption table, and probe logic flaws with safe mutations on your own disposable objects: quantity/price tampering, step skipping, parameter and flag abuse, and duplicate submission. Every probe is marker-valued and operator-scoped. Triggers: 'business logic', 'logic flaw', 'price tampering', 'quantity manipulation', 'step bypass', 'workflow bypass', 'parameter tampering', 'coupon abuse', 'vuln-business-logic'.",
+      "triggers": [
+        "business logic",
+        "logic flaw",
+        "price tampering",
+        "quantity manipulation",
+        "step bypass",
+        "workflow bypass",
+        "parameter tampering",
+        "coupon abuse",
+        "vuln-business-logic"
+      ],
+      "attack": [],
+      "wstg": [
+        "WSTG-BUSL-01"
+      ],
+      "risk": "medium",
+      "intensity": [
+        "stealth",
+        "balanced",
+        "aggressive"
+      ]
+    },
+    {
+      "name": "vuln-cache-poisoning",
+      "domain": "web",
+      "description": "Test web cache poisoning and cache deception with unkeyed-header markers: cache detection, unkeyed input discovery, and marker propagation proof against your own requests. Never poisons shared caches for real users. Triggers: 'cache poisoning', 'web cache', 'unkeyed header', 'x-forwarded-host', 'cache deception', 'age header', 'cdn cache', 'cache key'.",
+      "triggers": [
+        "cache poisoning",
+        "web cache",
+        "unkeyed header",
+        "x-forwarded-host",
+        "cache deception",
+        "age header",
+        "cdn cache",
+        "cache key"
+      ],
+      "attack": [
+        "T1190"
+      ],
+      "wstg": [],
+      "risk": "high",
+      "intensity": [
+        "balanced",
+        "aggressive"
+      ]
+    },
+    {
+      "name": "vuln-client-side",
+      "domain": "web",
+      "description": "Test the browser-side surface: DOM sinks reachable from URL input, prototype pollution through query and JSON merges, DOM clobbering, postMessage handlers with weak origin checks, and secrets left in client storage or bundles. Browser-driven where a browser is the only way to see the behaviour. Triggers: 'client side', 'dom xss', 'dom clobbering', 'prototype pollution', 'postmessage', 'web messaging', 'localstorage token', 'spa route', 'client-side path traversal', 'vuln-client-side'.",
+      "triggers": [
+        "client side",
+        "dom xss",
+        "dom clobbering",
+        "prototype pollution",
+        "postmessage",
+        "web messaging",
+        "localstorage token",
+        "spa route",
+        "client-side path traversal",
+        "vuln-client-side"
+      ],
+      "attack": [
+        "T1059.007"
+      ],
+      "wstg": [
+        "WSTG-CLNT-01",
+        "WSTG-CLNT-11",
+        "WSTG-CLNT-12"
+      ],
+      "risk": "medium",
+      "intensity": [
+        "stealth",
+        "balanced",
+        "aggressive"
+      ]
+    },
+    {
+      "name": "vuln-cors-csrf",
+      "domain": "web",
+      "description": "Test CORS origin-reflection misconfigurations and CSRF protections: credentialed cross-origin reads, null/subdomain origin acceptance, token validation gaps, and SameSite posture. Proof-first: documented cross-origin read of your own resource and a marker-valued state change on your own account. Triggers: 'cors', 'cors misconfiguration', 'origin reflection', 'cross-origin', 'csrf', 'cross-site request forgery', 'samesite', 'anticsrf token', 'credentialed cors', 'vuln-cors-csrf'.",
+      "triggers": [
+        "cors",
+        "cors misconfiguration",
+        "origin reflection",
+        "cross-origin",
+        "csrf",
+        "cross-site request forgery",
+        "samesite",
+        "anticsrf token",
+        "credentialed cors",
+        "vuln-cors-csrf"
+      ],
+      "attack": [],
+      "wstg": [
+        "WSTG-CLNT-07",
+        "WSTG-SESS-05"
+      ],
+      "risk": "medium",
+      "intensity": [
+        "stealth",
+        "balanced",
+        "aggressive"
+      ]
+    },
+    {
+      "name": "vuln-deserialization",
+      "domain": "web",
+      "description": "Detect insecure deserialization: identify serialized object formats (Java, .NET, PHP, Python pickle, Ruby Marshal, YAML, node-serialize), fingerprint the parser behavior, and prove deserialization without executing gadget chains. Triggers: 'deserialization', 'insecure deserialization', 'serialized object', 'java serialization', 'php object injection', 'pickle', 'yaml deserialization', 'viewstate', 'gadget chain'.",
+      "triggers": [
+        "deserialization",
+        "insecure deserialization",
+        "serialized object",
+        "java serialization",
+        "php object injection",
+        "pickle",
+        "yaml deserialization",
+        "viewstate",
+        "gadget chain"
+      ],
+      "attack": [
+        "T1190"
+      ],
+      "wstg": [],
+      "risk": "high",
+      "intensity": [
+        "stealth",
+        "balanced",
+        "aggressive"
+      ]
+    },
+    {
+      "name": "vuln-file-upload",
+      "domain": "web",
+      "description": "Inventory upload surfaces and prove unrestricted file upload: probe extension, content-type, and magic-byte validation with benign marker files, check filename traversal handling, then upload a marker .txt and prove URL retrieval. Executable uploads are in scope. Triggers: 'file upload', 'unrestricted file upload', 'upload bypass', 'avatar upload', 'webshell upload', 'file upload rce', 'extension validation', 'content-type validation', 'magic bytes', 'mime validation', 'filename traversal', 'upload path traversal'.",
+      "triggers": [
+        "file upload",
+        "unrestricted file upload",
+        "upload bypass",
+        "avatar upload",
+        "webshell upload",
+        "file upload rce",
+        "extension validation",
+        "content-type validation",
+        "magic bytes",
+        "mime validation",
+        "filename traversal",
+        "upload path traversal"
+      ],
+      "attack": [
+        "T1190"
+      ],
+      "wstg": [],
+      "risk": "high",
+      "intensity": [
+        "stealth",
+        "balanced",
+        "aggressive"
+      ]
+    },
+    {
+      "name": "vuln-graphql",
+      "domain": "web",
+      "description": "Test a GraphQL endpoint: introspection and schema mapping, introspection-disabled recovery, field-level authorization on queries versus mutations, and bounded cost-control checks (batching, depth, aliasing). Read-only proof by default. Triggers: 'graphql', 'introspection', 'schema', 'graphql batching', 'query depth', 'query cost', 'graphql aliasing', 'field authorization', 'graphql mutations', 'graphql-ws', 'vuln-graphql'.",
+      "triggers": [
+        "graphql",
+        "introspection",
+        "schema",
+        "graphql batching",
+        "query depth",
+        "query cost",
+        "graphql aliasing",
+        "field authorization",
+        "graphql mutations",
+        "graphql-ws",
+        "vuln-graphql"
+      ],
+      "attack": [
+        "T1190"
+      ],
+      "wstg": [],
+      "risk": "medium",
+      "intensity": [
+        "stealth",
+        "balanced",
+        "aggressive"
+      ]
+    },
+    {
+      "name": "vuln-host-header",
+      "domain": "web",
+      "description": "Test trust in the Host header and its overrides: reflection into links and password-reset mail, absolute-URI and X-Original-URL routing bypass, virtual-host and default-vhost confusion, and the cacheable-reflection boundary that stops before any real user is affected. Triggers: 'host header', 'host header injection', 'x-forwarded-host', 'x-original-url', 'x-rewrite-url', 'absolute uri', 'password reset poisoning', 'vhost confusion', 'default vhost', 'routing bypass'.",
+      "triggers": [
+        "host header",
+        "host header injection",
+        "x-forwarded-host",
+        "x-original-url",
+        "x-rewrite-url",
+        "absolute uri",
+        "password reset poisoning",
+        "vhost confusion",
+        "default vhost",
+        "routing bypass"
+      ],
+      "attack": [
+        "T1190",
+        "T1595"
+      ],
+      "wstg": [
+        "WSTG-INPV-15"
+      ],
+      "risk": "medium",
+      "intensity": [
+        "stealth",
+        "balanced",
+        "aggressive"
+      ]
+    },
+    {
+      "name": "vuln-idor",
+      "domain": "web",
+      "description": "Test for Insecure Direct Object References: inventory the object references (IDs, UUIDs, filenames) that requests carry, swap them between two controlled test accounts, diff responses for authorization failures, and check vertical admin-object access read-only. Proof-first: read-only retrieval of a second controlled account's object; mass enumeration and writes continue in scope. Triggers: 'idor', 'insecure direct object reference', 'broken access control', 'bola', 'horizontal privilege escalation', 'authorization bypass', 'object reference', 'response diffing'.",
+      "triggers": [
+        "idor",
+        "insecure direct object reference",
+        "broken access control",
+        "bola",
+        "horizontal privilege escalation",
+        "authorization bypass",
+        "object reference",
+        "response diffing"
+      ],
+      "attack": [],
+      "wstg": [
+        "WSTG-ATHZ-04"
+      ],
+      "risk": "high",
+      "intensity": [
+        "stealth",
+        "balanced",
+        "aggressive"
+      ]
+    },
+    {
+      "name": "vuln-jwt-oauth",
+      "domain": "web",
+      "description": "Test token-based authentication: JWT structure and signature handling (alg, kid, jku, key confusion), OAuth/OIDC flow weaknesses (redirect_uri, state, PKCE, token leakage) and SAML assertions, forbidden claims validated end to end against your own test identity. Proof-first: a forged token for your own account carrying the engagement marker, never another user's session. Triggers: 'jwt', 'jku', 'kid injection', 'alg none', 'oauth', 'oidc', 'openid', 'redirect_uri', 'pkce', 'state parameter', 'implicit flow', 'saml', 'sso', 'claim confusion', 'audience'.",
+      "triggers": [
+        "jwt",
+        "jku",
+        "kid injection",
+        "alg none",
+        "oauth",
+        "oidc",
+        "openid",
+        "redirect_uri",
+        "pkce",
+        "state parameter",
+        "implicit flow",
+        "saml",
+        "sso",
+        "claim confusion",
+        "audience"
+      ],
+      "attack": [
+        "T1190",
+        "T1078",
+        "T1550"
+      ],
+      "wstg": [
+        "WSTG-ATHN-04",
+        "WSTG-SESS-02"
+      ],
+      "risk": "high",
+      "intensity": [
+        "stealth",
+        "balanced",
+        "aggressive"
+      ]
+    },
+    {
+      "name": "vuln-lfi",
+      "domain": "web",
+      "description": "Find and prove path traversal and file inclusion: walk a depth ladder against file-reading parameters, detect local and remote inclusion, use PHP stream wrappers to read source, and chain an inclusion primitive into the log-poisoning playbook. Marker first, then continue in scope. Triggers: 'lfi', 'local file inclusion', 'rfi', 'path traversal', 'directory traversal', 'file read', 'php filter', 'php://filter', 'wrapper', 'include', 'off-by-slash', 'nginx alias traversal', 'vuln-lfi'.",
+      "triggers": [
+        "lfi",
+        "local file inclusion",
+        "rfi",
+        "path traversal",
+        "directory traversal",
+        "file read",
+        "php filter",
+        "php://filter",
+        "wrapper",
+        "include",
+        "off-by-slash",
+        "nginx alias traversal",
+        "vuln-lfi"
+      ],
+      "attack": [
+        "T1190",
+        "T1059"
+      ],
+      "wstg": [
+        "WSTG-ATHZ-01"
+      ],
+      "risk": "high",
+      "intensity": [
+        "stealth",
+        "balanced",
+        "aggressive"
+      ]
+    },
+    {
+      "name": "vuln-llm-app",
+      "domain": "web",
+      "description": "Test applications built on a language model: system-prompt disclosure and instruction override, indirect injection through ingested documents, tool/function-calling abuse, cross-tenant retrieval boundaries, and unsafe rendering of model output, with a marker string as proof. Triggers: 'llm', 'prompt injection', 'jailbreak', 'system prompt', 'tool calling', 'function calling', 'rag', 'vector store', 'ai assistant', 'chatbot', 'agentic', 'indirect prompt injection'.",
+      "triggers": [
+        "llm",
+        "prompt injection",
+        "jailbreak",
+        "system prompt",
+        "tool calling",
+        "function calling",
+        "rag",
+        "vector store",
+        "ai assistant",
+        "chatbot",
+        "agentic",
+        "indirect prompt injection"
+      ],
+      "attack": [
+        "T1190"
+      ],
+      "wstg": [],
+      "risk": "high",
+      "intensity": [
+        "stealth",
+        "balanced",
+        "aggressive"
+      ]
+    },
+    {
+      "name": "vuln-log-injection",
+      "domain": "web",
+      "description": "Inject into logs and prove the impact: marker in an attacker-controlled field, CRLF log forging, stored XSS in a log viewer, and JNDI-style lookup injection, then chain the log into an inclusion primitive. Poisoned lines are left in place and reported for the client to purge. Triggers: 'log injection', 'log poisoning', 'log forging', 'crlf injection', 'log viewer xss', 'jndi', 'log4shell class', 'user-agent injection', 'log poisoning to rce', 'vuln-log-injection'.",
+      "triggers": [
+        "log injection",
+        "log poisoning",
+        "log forging",
+        "crlf injection",
+        "log viewer xss",
+        "jndi",
+        "log4shell class",
+        "user-agent injection",
+        "log poisoning to rce",
+        "vuln-log-injection"
+      ],
+      "attack": [
+        "T1190",
+        "T1059"
+      ],
+      "wstg": [
+        "WSTG-INPV-02"
+      ],
+      "risk": "high",
+      "intensity": [
+        "stealth",
+        "balanced",
+        "aggressive"
+      ]
+    },
+    {
+      "name": "vuln-mass-assignment",
+      "domain": "web",
+      "description": "Test object property-level authorization: inject privileged fields into create and update operations, check whether the server binds them, and look for excessive data exposure in responses. Implementation-focused companion to the spec inventory. Triggers: 'mass assignment', 'autobinding', 'parameter binding', 'privilege field injection', 'excessive data exposure', 'object property level authorization', 'api3', 'isadmin', 'role injection', 'vuln-mass-assignment'.",
+      "triggers": [
+        "mass assignment",
+        "autobinding",
+        "parameter binding",
+        "privilege field injection",
+        "excessive data exposure",
+        "object property level authorization",
+        "api3",
+        "isadmin",
+        "role injection",
+        "vuln-mass-assignment"
+      ],
+      "attack": [
+        "T1190"
+      ],
+      "wstg": [
+        "WSTG-ATHZ-02"
+      ],
+      "risk": "high",
+      "intensity": [
+        "stealth",
+        "balanced",
+        "aggressive"
+      ]
+    },
+    {
+      "name": "vuln-nosql",
+      "domain": "web",
+      "description": "Find NoSQL injection in document stores and search backends: operator injection in JSON bodies and query strings, boolean and regex-based blind extraction, server-side $where execution, and aggregation-pipeline injection, with a marker document as proof. Triggers: 'nosql', 'nosql injection', 'mongodb', 'mongo', '$ne', '$gt', '$regex', '$where', 'couchdb', 'elasticsearch injection', 'json body injection', 'operator injection'.",
+      "triggers": [
+        "nosql",
+        "nosql injection",
+        "mongodb",
+        "mongo",
+        "$ne",
+        "$gt",
+        "$regex",
+        "$where",
+        "couchdb",
+        "elasticsearch injection",
+        "json body injection",
+        "operator injection"
+      ],
+      "attack": [
+        "T1190"
+      ],
+      "wstg": [
+        "WSTG-INPV-05"
+      ],
+      "risk": "high",
+      "intensity": [
+        "stealth",
+        "balanced",
+        "aggressive"
+      ]
+    },
+    {
+      "name": "vuln-race-conditions",
+      "domain": "web",
+      "description": "Test for race conditions and time-of-check/time-of-use flaws with controlled parallel bursts: single-use token replay, duplicate redemption, and limit-bypass probes on your own disposable objects. Availability-aware pacing is mandatory. Triggers: 'race condition', 'toctou', 'parallel requests', 'duplicate submission', 'coupon double spend', 'limit bypass', 'concurrent', 'race-conditions'.",
+      "triggers": [
+        "race condition",
+        "toctou",
+        "parallel requests",
+        "duplicate submission",
+        "coupon double spend",
+        "limit bypass",
+        "concurrent",
+        "race-conditions"
+      ],
+      "attack": [
+        "T1190"
+      ],
+      "wstg": [],
+      "risk": "high",
+      "intensity": [
+        "balanced",
+        "aggressive"
+      ]
+    },
+    {
+      "name": "vuln-rce",
+      "domain": "web",
+      "description": "Detect and prove Remote Code Execution via OS command injection, code/eval injection, and argument injection. Proof-first: benign marker payloads only. Triggers: 'rce', 'remote code execution', 'command injection', 'os command injection', 'code injection', 'eval injection', 'argument injection', 'shell injection', 'backtick injection'.",
+      "triggers": [
+        "rce",
+        "remote code execution",
+        "command injection",
+        "os command injection",
+        "code injection",
+        "eval injection",
+        "argument injection",
+        "shell injection",
+        "backtick injection"
+      ],
+      "attack": [
+        "T1190",
+        "T1059"
+      ],
+      "wstg": [
+        "WSTG-INPV-11",
+        "WSTG-INPV-12"
+      ],
+      "risk": "high",
+      "intensity": [
+        "stealth",
+        "balanced",
+        "aggressive"
+      ]
+    },
+    {
+      "name": "vuln-request-smuggling",
+      "domain": "web",
+      "description": "Detect HTTP request smuggling and desynchronization: front-end/back-end parsing differences via timing probes, CL.TE and TE.CL signatures, and header-handling anomalies. Timing-signature proof only; poisoning exploitation is in scope. Triggers: 'request smuggling', 'http smuggling', 'cl.te', 'te.cl', 'desync', 'transfer-encoding', 'content-length mismatch', 'h2c'.",
+      "triggers": [
+        "request smuggling",
+        "http smuggling",
+        "cl.te",
+        "te.cl",
+        "desync",
+        "transfer-encoding",
+        "content-length mismatch",
+        "h2c"
+      ],
+      "attack": [
+        "T1190"
+      ],
+      "wstg": [
+        "WSTG-INPV-15"
+      ],
+      "risk": "high",
+      "intensity": [
+        "balanced",
+        "aggressive"
+      ]
+    },
+    {
+      "name": "vuln-shell-cves",
+      "domain": "web",
+      "description": "Assess 2026 shell-yield CVE families (PHP2Shell, the November PHP batch, Nginx2Shell and the nginx extras) without detonating them: fingerprint the runtime, check exposure preconditions, compare against the dated intel file, and detect with templates. Every proof here is a memory-corruption crash, so exploitation stays on a lab replica. Triggers: 'php2shell', 'nginx2shell', 'nginx2root', 'cve-2026-109618', 'cve-2026-123007', 'shell cve', 'php rce', 'nginx rce', 'http2 rce', 'unpatched php', 'vuln-shell-cves'.",
+      "triggers": [
+        "php2shell",
+        "nginx2shell",
+        "nginx2root",
+        "cve-2026-109618",
+        "cve-2026-123007",
+        "shell cve",
+        "php rce",
+        "nginx rce",
+        "http2 rce",
+        "unpatched php",
+        "vuln-shell-cves"
+      ],
+      "attack": [
+        "T1190",
+        "T1059"
+      ],
+      "wstg": [],
+      "risk": "high",
+      "intensity": [
+        "stealth",
+        "balanced",
+        "aggressive"
+      ]
+    },
+    {
+      "name": "vuln-sqli",
+      "domain": "web",
+      "description": "Detect and confirm SQL injection in web inputs: manual error, boolean, and short-delay time-based probes first, then sqlmap confirmation capped at banner and database names. Proof-first: DBMS banner and database NAMES as the default proof; table contents, file operations and OS interaction continue in scope. Triggers: 'sqli', 'sql injection', 'blind sqli', 'boolean-based', 'time-based', 'error-based', 'sqlmap', 'order by', 'union select', 'database enumeration'.",
+      "triggers": [
+        "sqli",
+        "sql injection",
+        "blind sqli",
+        "boolean-based",
+        "time-based",
+        "error-based",
+        "sqlmap",
+        "order by",
+        "union select",
+        "database enumeration"
+      ],
+      "attack": [
+        "T1190"
+      ],
+      "wstg": [
+        "WSTG-INPV-05"
+      ],
+      "risk": "high",
+      "intensity": [
+        "stealth",
+        "balanced",
+        "aggressive"
+      ]
+    },
+    {
+      "name": "vuln-ssrf",
+      "domain": "web",
+      "description": "Find Server-Side Request Forgery: inventory URL-accepting parameters and fetch/webhook features, prove internal reachability with benign canaries (loopback echo endpoint, cloud metadata instance-id line, or an out-of-band callback), and scope what the server can reach \u2014 paced. Proof-first: reachability markers by default; metadata credentials, dangerous schemes and internal exploitation continue in scope. Triggers: 'ssrf', 'server-side request forgery', 'url parameter', 'webhook', 'fetch url', 'internal request', 'cloud metadata', '169.254.169.254', 'imds', 'oob callback'.",
+      "triggers": [
+        "ssrf",
+        "server-side request forgery",
+        "url parameter",
+        "webhook",
+        "fetch url",
+        "internal request",
+        "cloud metadata",
+        "169.254.169.254",
+        "imds",
+        "oob callback"
+      ],
+      "attack": [
+        "T1190"
+      ],
+      "wstg": [
+        "WSTG-INPV-19"
+      ],
+      "risk": "high",
+      "intensity": [
+        "stealth",
+        "balanced",
+        "aggressive"
+      ]
+    },
+    {
+      "name": "vuln-ssti",
+      "domain": "web",
+      "description": "Detect server-side template injection and fingerprint the engine: arithmetic probes across template syntaxes, an output-based engine decision tree, and a marker-render PoC. OS-command payloads are documented for the report and executed only in scope. Triggers: 'ssti', 'template injection', 'server-side template injection', 'jinja', 'twig', 'freemarker', 'velocity', 'thymeleaf', 'smarty', 'template engine', 'vuln-ssti'.",
+      "triggers": [
+        "ssti",
+        "template injection",
+        "server-side template injection",
+        "jinja",
+        "twig",
+        "freemarker",
+        "velocity",
+        "thymeleaf",
+        "smarty",
+        "template engine",
+        "vuln-ssti"
+      ],
+      "attack": [
+        "T1190",
+        "T1059"
+      ],
+      "wstg": [
+        "WSTG-INPV-18"
+      ],
+      "risk": "high",
+      "intensity": [
+        "stealth",
+        "balanced",
+        "aggressive"
+      ]
+    },
+    {
+      "name": "vuln-subdomain-takeover",
+      "domain": "web",
+      "description": "Verify subdomain takeover candidates from dangling DNS records: provider fingerprinting, claim-free proof, and scoped remediation evidence. Never claims the resource without explicit agent decision, in scope. Triggers: 'subdomain takeover', 'dangling cname', 'dns takeover', 'unclaimed bucket', 'github pages takeover', 'heroku takeover', 'azure takeover', 'takeover'.",
+      "triggers": [
+        "subdomain takeover",
+        "dangling cname",
+        "dns takeover",
+        "unclaimed bucket",
+        "github pages takeover",
+        "heroku takeover",
+        "azure takeover",
+        "takeover"
+      ],
+      "attack": [
+        "T1584.001"
+      ],
+      "wstg": [],
+      "risk": "high",
+      "intensity": [
+        "stealth",
+        "balanced",
+        "aggressive"
+      ]
+    },
+    {
+      "name": "vuln-websocket",
+      "domain": "web",
+      "description": "Test the WebSocket transport: upgrade handshake and token placement, origin validation for cross-site hijacking, per-message authentication, and subscription channel authorization. Handshake and read-only frame proof; no frame flooding. Triggers: 'websocket', 'ws', 'wss', 'socket.io', 'cswsh', 'cross-site websocket hijacking', 'ws handshake', 'origin check', 'subscription channel', 'ws upgrade', 'vuln-websocket'.",
+      "triggers": [
+        "websocket",
+        "ws",
+        "wss",
+        "socket.io",
+        "cswsh",
+        "cross-site websocket hijacking",
+        "ws handshake",
+        "origin check",
+        "subscription channel",
+        "ws upgrade",
+        "vuln-websocket"
+      ],
+      "attack": [
+        "T1190"
+      ],
+      "wstg": [
+        "WSTG-CLNT-10"
+      ],
+      "risk": "medium",
+      "intensity": [
+        "stealth",
+        "balanced",
+        "aggressive"
+      ]
+    },
+    {
+      "name": "vuln-xss",
+      "domain": "web",
+      "description": "Find and prove Cross-Site Scripting: map which parameters reflect input and in what context (HTML body, attribute, JS string, URL), climb a context-appropriate payload ladder that renders the engagement marker, then check stored and DOM-based sinks. Proof-first: marker payloads prove execution by default; session or credential theft continues in scope. Triggers: 'xss', 'cross-site scripting', 'reflected xss', 'stored xss', 'dom xss', 'dom-based xss', 'html injection', 'payload context', 'script injection', 'dalfox'.",
+      "triggers": [
+        "xss",
+        "cross-site scripting",
+        "reflected xss",
+        "stored xss",
+        "dom xss",
+        "dom-based xss",
+        "html injection",
+        "payload context",
+        "script injection",
+        "dalfox"
+      ],
+      "attack": [
+        "T1190"
+      ],
+      "wstg": [
+        "WSTG-INPV-01",
+        "WSTG-INPV-02"
+      ],
+      "risk": "medium",
+      "intensity": [
+        "stealth",
+        "balanced",
+        "aggressive"
+      ]
+    },
+    {
+      "name": "vuln-xxe",
+      "domain": "web",
+      "description": "Detect and prove XML External Entity injection across XML, SOAP, SVG, and document-upload parsers: in-band entity probes, out-of-band callbacks for blind XXE, and parameter-entity vectors. Proof-first: callback marker or a harmless system-file read as the default proof. Triggers: 'xxe', 'xml external entity', 'external entity', 'xml injection', 'soap xxe', 'svg xxe', 'blind xxe', 'parameter entity', 'doctype injection'.",
+      "triggers": [
+        "xxe",
+        "xml external entity",
+        "external entity",
+        "xml injection",
+        "soap xxe",
+        "svg xxe",
+        "blind xxe",
+        "parameter entity",
+        "doctype injection"
+      ],
+      "attack": [
+        "T1190"
+      ],
+      "wstg": [
+        "WSTG-INPV-07"
+      ],
+      "risk": "high",
+      "intensity": [
+        "stealth",
+        "balanced",
+        "aggressive"
+      ]
+    },
+    {
+      "name": "waf-bypass",
+      "domain": "web",
+      "description": "Fingerprint a WAF/CDN and bypass it methodically: encoding and mutation families, HTTP parameter pollution, content-type switching, tamper chains, and origin discovery \u2014 proven with a blocked-payload vs bypassed-payload marker pair. Triggers: 'waf', 'waf bypass', 'wafw00f', 'origin ip', 'cdn bypass', 'payload encoding', 'tamper', 'modsecurity', 'cloudflare bypass', 'imperva', 'waf-bypass'.",
+      "triggers": [
+        "waf",
+        "waf bypass",
+        "wafw00f",
+        "origin ip",
+        "cdn bypass",
+        "payload encoding",
+        "tamper",
+        "modsecurity",
+        "cloudflare bypass",
+        "imperva",
+        "waf-bypass"
+      ],
+      "attack": [
+        "T1190"
+      ],
+      "wstg": [],
+      "risk": "high",
+      "intensity": [
+        "stealth",
+        "balanced",
+        "aggressive"
+      ]
+    },
+    {
+      "name": "web-aggressive-discovery",
+      "domain": "web",
+      "description": "High-throughput content and surface discovery: recursive feroxbuster with extension fuzzing, full-tag nuclei with OOB, mass dalfox, arjun parameter discovery, kiterunner API brute, and vhost fuzzing \u2014 parameterized by intensity and bounded by the aggression guard. Triggers: 'aggressive discovery', 'content discovery', 'directory brute', 'feroxbuster', 'ffuf', 'nuclei full', 'dalfox mass', 'arjun', 'kiterunner', 'vhost fuzz', 'web-aggressive'.",
+      "triggers": [
+        "aggressive discovery",
+        "content discovery",
+        "directory brute",
+        "feroxbuster",
+        "ffuf",
+        "nuclei full",
+        "dalfox mass",
+        "arjun",
+        "kiterunner",
+        "vhost fuzz",
+        "web-aggressive"
+      ],
+      "attack": [
+        "T1595"
+      ],
+      "wstg": [],
+      "risk": "medium",
+      "intensity": [
+        "balanced",
+        "aggressive"
+      ]
+    }
+  ]
+}

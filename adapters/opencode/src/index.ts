@@ -73,7 +73,7 @@ function parseFrontmatter(text: string) {
 }
 
 async function loadPlaybooks() {
-  const out: { id: string; description: string; file: string; body: string }[] = []
+  const out: { id: string; domain: string; description: string; file: string; body: string }[] = []
   let domains: string[] = []
   try {
     domains = (await readdir(PLAYBOOKS, { withFileTypes: true })).filter((d) => d.isDirectory()).map((d) => d.name)
@@ -94,7 +94,7 @@ async function loadPlaybooks() {
       try {
         const { meta, body } = parseFrontmatter(await readFile(file, "utf8"))
         if (!meta.name || !meta.description) continue
-        out.push({ id: meta.name, description: meta.description, file, body })
+        out.push({ id: meta.name, domain, description: meta.description, file, body })
       } catch {
         // skip unreadable playbook
       }
@@ -193,7 +193,10 @@ export default Plugin.define({
               content: pb.body,
             } as any)
             editor.update(pb.id, (skill: any) => {
-              skill.autoinvoke = true
+              // Routing (1.5): only the always-relevant _meta skills auto-invoke. Domain playbooks
+              // stay registered and are selected by their Triggers list; auto-invoking all 70 put
+              // every trigger list in every session's context.
+              skill.autoinvoke = pb.domain === "_meta"
             })
           } catch {
             // skip a malformed playbook rather than failing the whole transform

@@ -19,7 +19,10 @@ param(
     [string]$Target = ".",
     [ValidateSet("all", "cline", "freebuff")]
     [string]$Harness = "all",
-    [switch]$Force
+    [switch]$Force,
+    # Opt-in only: pin an engagement in the generated MCP config. Off by default because a config
+    # that outlives the engagement it names silently writes evidence into the wrong directory.
+    [switch]$PinEngagement
 )
 
 $ErrorActionPreference = "Stop"
@@ -126,11 +129,11 @@ Toolkit: $toolkit` - playbook library synced to `.agents/skills/`.
 if ($Harness -eq "all" -or $Harness -eq "freebuff") {
     $mcpFile = Join-Path $targetRoot ".agents\mcp.json"
     $mcpPath = (Join-Path $Root "adapters\mcp\kratos_mcp.py") -replace '\\', '/'
-    $mcpSlug = $env:KRATOS_ENGAGEMENT
-    if (-not $mcpSlug) {
-        $engs = @(Get-ChildItem (Join-Path $Root ".pentest\engagement") -Directory -ErrorAction SilentlyContinue)
-        if ($engs.Count -eq 1) { $mcpSlug = $engs[0].Name }
-    }
+    # No engagement pin by default (1.4): an env KRATOS_ENGAGEMENT baked into a long-lived config
+    # keeps writing evidence into that engagement after the operator has moved on. The pin is
+    # explicit only (-PinEngagement), and the freshness check reports a mismatch when one exists.
+    $mcpSlug = ""
+    if ($PinEngagement) { $mcpSlug = $env:KRATOS_ENGAGEMENT }
     if ($mcpSlug) {
         $mcpJson = @"
 {
@@ -144,7 +147,7 @@ if ($Harness -eq "all" -or $Harness -eq "freebuff") {
 }
 "@
         [IO.File]::WriteAllText($mcpFile, $mcpJson + "`n", $utf8)
-        Write-Host "PASS  MCP config -> $mcpFile (engagement: $mcpSlug)"
+        Write-Host "PASS  MCP config -> $mcpFile (pinned to engagement: $mcpSlug)"
     } else {
         $mcpJson = @"
 {
@@ -157,7 +160,7 @@ if ($Harness -eq "all" -or $Harness -eq "freebuff") {
 }
 "@
         [IO.File]::WriteAllText($mcpFile, $mcpJson + "`n", $utf8)
-        Write-Host "WARN  MCP config -> $mcpFile (set KRATOS_ENGAGEMENT: several or no engagements found)"
+        Write-Host "PASS  MCP config -> $mcpFile (no engagement pin)"
     }
 }
 

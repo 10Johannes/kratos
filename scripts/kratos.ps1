@@ -228,6 +228,22 @@ function Invoke-Status {
     $pbs = @(Get-ChildItem (Join-Path $Root "playbooks") -Recurse -Filter SKILL.md -ErrorAction SilentlyContinue)
     OK "playbooks: $($pbs.Count)"
 
+    # Freshness (1.3): skills sync hashes, MCP config path/pin, playbook index, intel ages.
+    $freshScript = Join-Path $Root "scripts\check-freshness.py"
+    $pyCmd = Get-Command python -ErrorAction SilentlyContinue
+    if ($pyCmd -and (Test-Path $freshScript)) {
+        $prevEapF = $ErrorActionPreference
+        $ErrorActionPreference = "Continue"
+        try { $freshOut = & $pyCmd.Source $freshScript 2>&1; $freshRc = $LASTEXITCODE }
+        finally { $ErrorActionPreference = $prevEapF }
+        foreach ($l in @($freshOut)) {
+            $s = ([string]$l).Trim()
+            if ($s -match '^STALE') { Warn $s }
+            elseif ($s -match '^OK\s+(.+)') { OK $Matches[1] }
+        }
+        if ($freshRc -ne 0) { Warn "freshness: stale generated artifacts - see STALE line(s) above" }
+    } else { Info "freshness: python missing" }
+
     $registered = $false
     foreach ($p in @((Join-Path $env:USERPROFILE ".config\opencode\opencode.json"), (Join-Path $env:USERPROFILE ".config\opencode\opencode.jsonc"), (Join-Path $Root "opencode.json"), (Join-Path $Root ".opencode\opencode.json"))) {
         if (Test-Path $p) {

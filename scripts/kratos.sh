@@ -107,6 +107,19 @@ do_status() {
   [[ -f "$ROOT/docker/secrets/wg0.conf" ]] && ok "WireGuard config present" || warn "no WireGuard config (fail-closed)"
   count=$(find "$ROOT/playbooks" -name SKILL.md 2>/dev/null | wc -l)
   ok "playbooks: $count"
+  # Freshness (1.3): skills sync hashes, MCP config path/pin, playbook index, intel ages.
+  if [[ -n "$PYBIN" && -f "$ROOT/scripts/check-freshness.py" ]]; then
+    fresh_out="$("$PYBIN" "$ROOT/scripts/check-freshness.py" 2>&1)"; fresh_rc=$?
+    while IFS= read -r line; do
+      case "$line" in
+        STALE*) warn "$line" ;;
+        OK*)    ok "${line#OK }" ;;
+      esac
+    done <<< "$fresh_out"
+    [[ $fresh_rc -ne 0 ]] && warn "freshness: stale generated artifacts - see STALE line(s) above"
+  else
+    info "freshness: python missing"
+  fi
   reg=0
   for p in "$HOME/.config/opencode/opencode.json" "$ROOT/opencode.json" "$ROOT/.opencode/opencode.json"; do
     [[ -f "$p" ]] && grep -q "adapters/opencode" "$p" && reg=1

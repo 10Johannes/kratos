@@ -31,6 +31,18 @@
       "needs": ["python"]
     },
     {
+      "id": "check-tool-refs",
+      "title": "playbook tool references exist in tools.yml",
+      "argv": ["{PY}", "scripts/check-tool-refs.py"],
+      "needs": ["python"]
+    },
+    {
+      "id": "check-freshness",
+      "title": "generated artifacts fresh (skills sync, MCP config, index, intel)",
+      "argv": ["{PY}", "scripts/check-freshness.py"],
+      "needs": ["python"]
+    },
+    {
       "id": "test-cvss",
       "title": "CVSS base-score table",
       "argv": ["{PY}", "scripts/test-cvss.py"],

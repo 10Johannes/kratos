@@ -10,6 +10,7 @@ Exit code 1 if any errors. Warnings do not fail the run.
 Usage: python scripts/lint-playbooks.py [path-to-playbooks-dir]
 """
 
+import json
 import re
 import sys
 from pathlib import Path
@@ -207,6 +208,46 @@ def check_playbook(domain, dirname, path):
     return issues, True
 
 
+def build_index():
+    """Machine-readable skill routing index. Deterministic: sorted by domain then name."""
+    out = {"version": 1, "playbooks": []}
+    for domain_dir in sorted(p for p in PLAYBOOKS.iterdir() if p.is_dir()):
+        for pb_dir in sorted(p for p in domain_dir.iterdir() if p.is_dir()):
+            skill = pb_dir / "SKILL.md"
+            if not skill.exists():
+                continue
+            try:
+                text = skill.read_text(encoding="utf-8")
+            except OSError:
+                continue
+            fm, _ = parse_frontmatter(text)
+            if not fm:
+                continue
+            desc = str(fm.get("description", ""))
+            triggers = []
+            m = re.search(r"Triggers:\s*(.+?)(?:\.\s*$|$)", desc)
+            if m:
+                triggers = [t.strip().strip("'\"") for t in m.group(1).split(",") if t.strip()]
+            out["playbooks"].append({
+                "name": fm.get("name") or pb_dir.name,
+                "domain": domain_dir.name,
+                "description": desc,
+                "triggers": triggers,
+                "attack": fm.get("attack") or [],
+                "wstg": fm.get("wstg") or [],
+                "risk": fm.get("risk") or "",
+                "intensity": fm.get("intensity") or [],
+            })
+    return out
+
+
+def write_index():
+    target = PLAYBOOKS / "index.json"
+    body = json.dumps(build_index(), indent=2, sort_keys=False) + "\n"
+    target.write_text(body, encoding="utf-8", newline="\n")
+    return len(build_index()["playbooks"])
+
+
 def main():
     if not PLAYBOOKS.exists():
         print(f"lint-playbooks: playbooks dir not found: {PLAYBOOKS}")
@@ -233,6 +274,8 @@ def main():
     if errors:
         print("FAIL")
         return 1
+    n = write_index()
+    print(f"index: playbooks/index.json ({n} playbooks)")
     print("OK")
     return 0
 

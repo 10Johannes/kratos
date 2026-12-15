@@ -1,6 +1,6 @@
 ---
 name: recon-secrets-osint
-description: "Mine the crawled JavaScript and public OSINT for hidden endpoints, parameters, and leaked secrets: JS endpoint extraction, secret-pattern hunting, gitleaks scanning, and an operator-review dork checklist. Turns recon artifacts into attack surface and exposure findings. Triggers: 'js analysis', 'javascript secrets', 'secret hunting', 'leaked keys', 'api keys', 'gitleaks', 'trufflehog', 'dorking', 'osint', 'recon-secrets', 'exposed credentials'."
+description: "Mine the crawled JavaScript and public OSINT for hidden endpoints, parameters, and leaked secrets: JS endpoint extraction, secret-pattern hunting, gitleaks scanning, and an operator-review dork checklist. Turns recon artifacts into attack surface and exposure findings. Triggers: 'js analysis', 'javascript secrets', 'secret hunting', 'leaked keys', 'api keys', 'gitleaks', 'dorking', 'osint', 'recon-secrets', 'exposed credentials'."
 attack: [T1552, T1592]
 risk: low
 intensity: [stealth, balanced, aggressive]
