@@ -47,6 +47,7 @@ ALIASES = {
     "ntlmrelayx": "impacket",
     "secretsdump": "impacket", "psexec": "impacket", "wmiexec": "impacket", "smbexec": "impacket",
     "kerberoast": "impacket",
+    "ghidra": "ghidriff",
 }
 
 SYSTEM_ALLOW = {

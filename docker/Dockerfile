@@ -28,5 +28,6 @@ RUN mkdir -p /engagements && ln -sfn /engagements/current /workspace
 
 ENV KRATOS_PROFILE=${PROFILE}
 ENV PLAYWRIGHT_BROWSERS_PATH=/opt/playwright
+ENV GHIDRA_INSTALL_DIR=/opt/ghidra
 
 CMD ["sleep", "infinity"]

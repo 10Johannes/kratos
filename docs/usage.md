@@ -21,7 +21,7 @@ fail-closed WireGuard gateway.
 | Command | Purpose |
 |---|---|
 | `.\kratos.ps1` / `up` | start the stack (builds if missing) and verify |
-| `.\kratos.ps1 full` | build (if needed) + switch to the **full profile** (Sliver, Metasploit, SET, evilginx3, gophish) |
+| `.\kratos.ps1 full` | build (if needed) + switch to the **full profile** (Sliver, Metasploit, SET, evilginx3, gophish, Ghidra/ghidriff) |
 | `.\kratos.ps1 core` | switch back to the core profile |
 | `.\kratos.ps1 down` | stop the stack |
 | `.\kratos.ps1 status` | docker · images · containers · egress conf · playbooks · plugin · engagements |
@@ -128,7 +128,7 @@ executing. `KRATOS_EGRESS_OFFLINE=1` is a lab-only override.
 
 `_meta` (start/conventions) · `recon` · `web` (28) · `network` (5) · `ad` (8) ·
 `cloud` (4) · `creds` · `c2-evasion` · `phishing` · `post-exploit` ·
-`report` - 71 playbooks.
+`report` - 72 playbooks.
 
 Every playbook lists preconditions, phases, expected output, evidence rules,
 proof policy, continuation conditions, and references.

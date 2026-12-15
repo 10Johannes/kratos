@@ -1,0 +1,44 @@
+# Isolated Ghidra / ghidriff sidecar for hostile-binary analysis (vuln-patch-diff).
+#
+# Security shape (deliberately restrictive):
+#   - no published host ports, no host network, internal-only network
+#   - read-only root filesystem (only tmpfs /tmp is writable)
+#   - all Linux capabilities dropped, no-new-privileges, non-root uid
+#   - engagement tree mounted read-only at /data; never write target artifacts back
+#
+# Uses the full-profile tools image because ghidriff + Ghidra are installed there.
+# Run with an explicit command, e.g.:
+#   docker compose -f docker/compose.ghidra.yml run --name kratos-ghidra-run --no-deps ghidra \
+#     bash -lc 'cp /data/binaries/old.bin /tmp/old.bin && cp /data/binaries/new.bin /tmp/new.bin && \
+#               ghidriff -o /tmp/ghidriff /tmp/old.bin /tmp/new.bin'
+# Copy results out with `docker cp kratos-ghidra-run:/tmp/ghidriff ...` then `docker rm -f kratos-ghidra-run`.
+name: kratos-ghidra
+
+services:
+  ghidra:
+    image: ${KRATOS_TOOLS_IMAGE:-kratos-tools:full-v1}
+    container_name: kratos-ghidra
+    restart: "no"
+    user: "65534:65534"
+    read_only: true
+    cap_drop:
+      - ALL
+    security_opt:
+      - no-new-privileges:true
+    networks:
+      - ghidra-internal
+    tmpfs:
+      - /tmp:rw,noexec,nosuid,size=1g
+    environment:
+      HOME: /tmp
+      GHIDRA_INSTALL_DIR: /opt/ghidra
+    volumes:
+      - ../.pentest/engagement:/data:ro
+    working_dir: /tmp
+    command: ["sleep", "infinity"]
+    mem_limit: 4g
+    pids_limit: 512
+
+networks:
+  ghidra-internal:
+    internal: true

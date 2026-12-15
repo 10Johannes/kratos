@@ -1290,6 +1290,86 @@ def impl_w5_context_chains(ctx):
     return "PASS", ""
 
 
+def impl_patch_diff_contract(ctx):
+    """5.3: vuln-patch-diff playbook + ghidriff provisioning + isolated Ghidra sidecar shape."""
+    pb = ROOT / "playbooks" / "post-exploit" / "vuln-patch-diff" / "SKILL.md"
+    if not pb.is_file():
+        return "FAIL", "vuln-patch-diff playbook missing"
+    text = pb.read_text(encoding="utf-8")
+    low = text.lower()
+    need = ("ghidriff", "sha256sum", "0.5", "0.95", "__builtin_add_overflow", "keacquirespinlock",
+            "mutex_lock", "rtlzeromemory", "probeforread", "seaccesscheck", "unpatched", "patched",
+            "reproduce on demand", "clean on the patched")
+    missing = [n for n in need if n not in low]
+    if missing:
+        return "FAIL", f"vuln-patch-diff missing contract terms: {missing}"
+    import ast
+    fence = chr(96) * 3
+    blocks = re.findall(fence + r"python\n(.*?)\n" + fence, text, re.S)
+    if not blocks:
+        return "FAIL", "vuln-patch-diff missing python filter block"
+    for block in blocks:
+        try:
+            ast.parse(block)
+        except SyntaxError as exc:
+            return "FAIL", f"vuln-patch-diff python block syntax: {exc}"
+
+    tools = (ROOT / "docker" / "tools.yml").read_text(encoding="utf-8")
+    m = re.search(r"^  - name: ghidriff\n(.*?)(?=^  - name: |\Z)", tools, re.M | re.S)
+    if not m:
+        return "FAIL", "docker/tools.yml missing ghidriff entry"
+    entry = m.group(1)
+    if "profile: full" not in entry or "strategy: custom" not in entry:
+        return "FAIL", "ghidriff must be full profile custom strategy"
+    if "pip3 install --break-system-packages ghidriff" not in entry or "/opt/ghidra" not in entry:
+        return "FAIL", "ghidriff entry missing Ghidra/ghidriff provisioning command"
+    if "check: command -v ghidriff" not in entry or "ghidraRun" not in entry:
+        return "FAIL", "ghidriff entry missing check command"
+    dockerfile = (ROOT / "docker" / "Dockerfile").read_text(encoding="utf-8")
+    if "GHIDRA_INSTALL_DIR=/opt/ghidra" not in dockerfile:
+        return "FAIL", "Dockerfile missing GHIDRA_INSTALL_DIR=/opt/ghidra"
+
+    compose_path = ROOT / "docker" / "compose.ghidra.yml"
+    if not compose_path.is_file():
+        return "FAIL", "docker/compose.ghidra.yml missing"
+    compose_text = compose_path.read_text(encoding="utf-8")
+    try:
+        import yaml
+        data = yaml.safe_load(compose_text)
+        svc = (data.get("services") or {}).get("ghidra") or {}
+        if not svc:
+            return "FAIL", "compose.ghidra.yml has no ghidra service"
+        if "ports" in svc:
+            return "FAIL", "Ghidra sidecar publishes host ports"
+        if svc.get("read_only") is not True:
+            return "FAIL", "Ghidra sidecar read_only is not true"
+        if "ALL" not in [str(x).upper() for x in (svc.get("cap_drop") or [])]:
+            return "FAIL", "Ghidra sidecar cap_drop missing ALL"
+        sec = " ".join(str(x) for x in (svc.get("security_opt") or []))
+        if "no-new-privileges" not in sec:
+            return "FAIL", "Ghidra sidecar missing no-new-privileges"
+        nets = svc.get("networks") or []
+        if isinstance(nets, dict):
+            nets = list(nets)
+        net_def = data.get("networks") or {}
+        if not any((net_def.get(n) or {}).get("internal") is True for n in nets):
+            return "FAIL", "Ghidra sidecar network is not internal: true"
+    except ImportError:
+        if "ports:" in compose_text:
+            return "FAIL", "compose.ghidra.yml has ports (yaml module missing for full parse)"
+        for token in ("read_only: true", "cap_drop:", "- ALL", "no-new-privileges:true", "internal: true"):
+            if token not in compose_text:
+                return "FAIL", f"compose.ghidra.yml missing {token}"
+    except Exception as exc:
+        return "FAIL", f"compose.ghidra.yml parse error: {exc}"
+
+    if ctx.docker and ctx.docker_ok:
+        rc, out = run([ctx.docker, "compose", "-f", str(compose_path), "config"], timeout=30)
+        if rc != 0:
+            return "FAIL", f"docker compose config failed for ghidra sidecar: {out[-160:]}"
+    return "PASS", ""
+
+
 def impl_kx_scope_matrix(ctx):
     slug = "_verify-matrix"
     fixture(ctx, slug, "host:example.com\ncidr:203.0.113.0/24\nip:198.51.100.7\n")
@@ -1482,6 +1562,7 @@ IMPLS = {
     "mcp_resources": impl_mcp_resources,
     "w5_api_playbooks": impl_w5_api_playbooks,
     "w5_context_chains": impl_w5_context_chains,
+    "patch_diff_contract": impl_patch_diff_contract,
     "operator_handoff": impl_operator_handoff,
     "dod_limitations": impl_dod_limitations,
     "browser_proxy_capture": impl_browser_proxy_capture,

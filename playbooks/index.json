@@ -848,6 +848,33 @@
       ]
     },
     {
+      "name": "vuln-patch-diff",
+      "domain": "post-exploit",
+      "description": "N-day recovery from vendor security fixes: obtain vulnerable and patched builds, hash both, align symbols, diff with ghidriff in an isolated Ghidra sidecar, filter 0.5-0.95 similarity functions, classify newly added guards by bug class, and prove the bug on the unpatched build while verifying a clean run on the patched one. Triggers: 'patch diff', 'patch-diff', 'n-day', 'nday', 'ghidriff', 'binary diff', 'vendor fix', 'symbol alignment', 'vuln-patch-diff'.",
+      "triggers": [
+        "patch diff",
+        "patch-diff",
+        "n-day",
+        "nday",
+        "ghidriff",
+        "binary diff",
+        "vendor fix",
+        "symbol alignment",
+        "vuln-patch-diff"
+      ],
+      "attack": [
+        "T1592",
+        "T1595"
+      ],
+      "wstg": [],
+      "risk": "high",
+      "intensity": [
+        "stealth",
+        "balanced",
+        "aggressive"
+      ]
+    },
+    {
       "name": "recon-aggressive",
       "domain": "recon",
       "description": "High-throughput reconnaissance: masscan full-range sweeps, active amass with permutations (alterx/puredns), AXFR attempts, vhost fuzzing, and cloud asset hunting. Aggressive intensity only; bounded by the aggression guard. Triggers: 'masscan', 'full port scan', 'aggressive recon', 'active enumeration', 'amass active', 'puredns', 'zone transfer', 'axfr', 'vhost fuzz', 'subdomain permutations', 'recon-aggressive'.",

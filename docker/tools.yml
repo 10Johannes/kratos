@@ -370,6 +370,24 @@ tools:
     optional: true
 
   # ── full profile: red-team tooling (M6 domain) ─────────────────────────
+  - name: ghidriff
+    profile: full
+    strategy: custom
+    command: >-
+      apt-get update &&
+      apt-get install -y --no-install-recommends default-jre-headless unzip &&
+      pip3 install --break-system-packages ghidriff &&
+      curl -fsSL https://api.github.com/repos/NationalSecurityAgency/ghidra/releases/latest
+      | python3 -c 'import json,sys; print(next(a["browser_download_url"] for a in json.load(sys.stdin)["assets"] if a["name"].lower().endswith(".zip") and "public" in a["name"].lower()))'
+      > /tmp/ghidra.url &&
+      curl -fsSL "$(cat /tmp/ghidra.url)" -o /tmp/ghidra.zip &&
+      mkdir -p /tmp/ghidra_unpack /opt/ghidra &&
+      unzip -q /tmp/ghidra.zip -d /tmp/ghidra_unpack &&
+      mv /tmp/ghidra_unpack/ghidra_*/* /opt/ghidra/ &&
+      rm -rf /tmp/ghidra_unpack /tmp/ghidra.zip /tmp/ghidra.url &&
+      printf 'export GHIDRA_INSTALL_DIR=/opt/ghidra\n' > /etc/profile.d/ghidra.sh
+    license: Apache-2.0
+    check: command -v ghidriff && test -f /opt/ghidra/ghidraRun
   - name: metasploit
     profile: full
     strategy: apt

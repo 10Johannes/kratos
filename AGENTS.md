@@ -88,12 +88,15 @@ top of them.
 
 ## Current capability
 
-- `playbooks/` holds **71 SKILL.md playbooks** across 11 domains - the knowledge layer. Every
+- `playbooks/` holds **72 SKILL.md playbooks** across 11 domains - the knowledge layer. Every
   playbook carries lint-enforced `## Definition of done` and `## Limitations` sections; the
   report lists the used playbooks' limitations under **What was NOT tested**. Read the
   relevant playbook before acting on any phase. `playbooks/_meta/exploit-chains/` is the chain layer:
   52 discovery templates in `templates.md`, the E0–E3 ladder with a per-family artifact gate, and the probe order that
   starts with the credential-free rows.
+- The **full** profile adds `ghidriff`/Ghidra for `vuln-patch-diff`; run binary diffing in the
+  isolated `docker/compose.ghidra.yml` sidecar (no host port, internal network, read-only root,
+  all capabilities dropped, `no-new-privileges`).
 - Tool execution requires the `kratos-tools` container **and** a healthy WireGuard gateway. Run
   `.\kratos.ps1 status` first; if the image or stack is absent, `.\kratos.ps1` builds it.
 - Shell forms by harness: PowerShell ``.\kratos.ps1 status``; Git Bash (Freebuff Desktop's shell)
