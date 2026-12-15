@@ -454,6 +454,83 @@ def impl_pace_governor(ctx):
         cleanup(slug)
 
 
+def impl_w0_extras(ctx):
+    """0.5 framing / 0.7 target gate / 0.8 provenance / 0.9 turbo, exercised through kx."""
+    if not ctx.container_up("kratos-tools"):
+        return "SKIP", "kratos-tools not running"
+    slug = "_verify-w0"
+    eng, guard = fixture(ctx, slug, body="ip:127.0.0.1\n", approve=True)
+    lab = {"KRATOS_LAB_MODE": "1", "KRATOS_EGRESS_OFFLINE": "1"}
+    g = str(ROOT / "scripts" / "guard.py")
+
+    def ledger_last():
+        try:
+            lines = (eng / "ledger.jsonl").read_text(encoding="utf-8").splitlines()
+            for line in reversed(lines):
+                rec = json.loads(line)
+                if rec.get("event") == "exec":
+                    return rec
+        except Exception:
+            pass
+        return {}
+
+    try:
+        # 0.5 framing: nonce-tagged by default, raw when KRATOS_RAW=1, recorded in ledger
+        rc, out = ctx.kx("echo http://127.0.0.1/frame-marker", slug, dry=False, extra=lab)
+        if rc is None:
+            return "SKIP", "shell missing"
+        framed = ("<<UNTRUSTED nonce=" in out and "<<END nonce=" in out)
+        rc, out2 = ctx.kx("echo http://127.0.0.1/frame-marker", slug, dry=False,
+                          extra={**lab, "KRATOS_RAW": "1"})
+        unframed = "<<UNTRUSTED" not in out2
+        raw_ledger = ledger_last()
+        raw_ok = raw_ledger.get("framed") is False
+        problems = []
+        if not framed:
+            problems.append("framed output missing nonce markers")
+        if not unframed:
+            problems.append("KRATOS_RAW=1 still framed")
+        if not raw_ok:
+            problems.append("ledger framed flag not false on raw run")
+        if ledger_last().get("decided_by") not in ("policy-default", "operator", "rule", "turbo"):
+            problems.append("ledger decided_by missing")
+
+        # 0.9 turbo: destructive-but-reversible auto-accepted; irreversible still refused
+        run([ctx.py, g, "turbo", "on", "--engagement", slug])
+        rc, _ = ctx.kx("rm -rf /tmp/_verify_w0_turbo", slug, dry=False, extra=lab)
+        tur = ledger_last()
+        if rc != 0 or tur.get("decided_by") != "turbo":
+            problems.append(f"turbo destructive rc={rc} decided_by={tur.get('decided_by')}")
+        rc_irr, _ = ctx.kx("mkfs.ext4 /dev/sda1", slug, dry=False,
+                           extra={**lab, "KRATOS_BLAST_RADIUS": "verify fixture"})
+        if rc_irr != 7:
+            problems.append(f"turbo auto-accepted irreversible? rc={rc_irr} (want 7)")
+        run([ctx.py, g, "add", "--engagement", slug, "--decision", "deny", "--type",
+             "argv_prefix", "--value", "rm -rf /tmp/_verify_w0_denied", "--reason", "verify"])
+        rc_den, _ = ctx.kx("rm -rf /tmp/_verify_w0_denied", slug, dry=False, extra=lab)
+        if rc_den != 9:
+            problems.append(f"deny did not outrank turbo rc={rc_den} (want 9)")
+        run([ctx.py, g, "turbo", "off", "--engagement", slug])
+
+        # 0.7 target gate: off skips the wrapper pre-check (ledger scope_check skipped), on restores it
+        run([ctx.py, g, "target-gate", "off", "--engagement", slug])
+        rc_off, _ = ctx.kx("curl -s --max-time 1 https://evil.example/x", slug, dry=False, extra=lab)
+        off_ledger = ledger_last()
+        gate_off = (rc_off != 2) and (off_ledger.get("scope_check") == "skipped")
+        run([ctx.py, g, "target-gate", "on", "--engagement", slug])
+        rc_on, _ = ctx.kx("curl -s --max-time 1 https://evil.example/x", slug, dry=False, extra=lab)
+        gate_on = (rc_on == 2)
+        if not gate_off:
+            problems.append(f"target gate off rc={rc_off} scope_check={off_ledger.get('scope_check')}")
+        if not gate_on:
+            problems.append(f"target gate on rc={rc_on} (want 2)")
+        if problems:
+            return "FAIL", "; ".join(problems)
+        return "PASS", ""
+    finally:
+        cleanup(slug)
+
+
 def impl_kx_scope_matrix(ctx):
     slug = "_verify-matrix"
     fixture(ctx, slug, "host:example.com\ncidr:203.0.113.0/24\nip:198.51.100.7\n")
@@ -638,6 +715,7 @@ IMPLS = {
     "impact_envelope": impl_impact_envelope,
     "intensity_doc_parity": impl_intensity_doc_parity,
     "pace_governor": impl_pace_governor,
+    "w0_extras": impl_w0_extras,
     "criticality_gate": impl_criticality_gate,
     "gateway_scope_pair": impl_gateway_scope_pair,
 }

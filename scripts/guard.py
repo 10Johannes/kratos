@@ -106,7 +106,7 @@ def rule_matches(rule, command):
 
 
 def evaluate(data, command):
-    """Return (decision, rule, class, auth_ref, note). Deny beats allow beats ask."""
+    """Return (decision, rule, class, auth_ref, note, expires). Deny beats allow beats ask."""
     active = []
     for r in data.get("rules", []):
         exp = parse_iso(r.get("expires"))
@@ -116,17 +116,19 @@ def evaluate(data, command):
     deny = [r for r in active if r.get("decision") == "deny" and rule_matches(r, command)]
     if deny:
         r = deny[0]
-        return ("deny", r.get("id", ""), "destructive", "", r.get("reason") or "denied by policy")
+        return ("deny", r.get("id", ""), "destructive", "", r.get("reason") or "denied by policy",
+                r.get("expires") or "")
     allow = [r for r in active if r.get("decision") == "allow" and rule_matches(r, command)]
     if allow:
         r = allow[0]
         return ("allow", r.get("id", ""), r.get("class") or "", r.get("auth_ref") or "",
-                r.get("reason") or "allowed by engagement policy")
+                r.get("reason") or "allowed by engagement policy", r.get("expires") or "")
     ask = [r for r in active if r.get("decision") == "ask" and rule_matches(r, command)]
     if ask:
         r = ask[0]
-        return ("ask", r.get("id", ""), "", "", r.get("reason") or "policy asks for explicit approval")
-    return ("none", "", "", "", "")
+        return ("ask", r.get("id", ""), "", "", r.get("reason") or "policy asks for explicit approval",
+                r.get("expires") or "")
+    return ("none", "", "", "", "", "")
 
 
 def next_id(data):
@@ -205,13 +207,68 @@ def do_remove(args):
 def do_eval(args):
     slug, _, guard = resolve(args.root, args.engagement)
     if not (guard / "guard.json").is_file():
-        print("none||")
+        print("none|||||")
         return 0
     data = load(guard)
-    decision, rid, klass, auth_ref, note = evaluate(data, args.cmd_text)
-    # note is last so it can contain spaces; the wrappers split into five fields
-    print("|".join([decision, rid, klass, auth_ref, note.replace("|", "/")]))
+    decision, rid, klass, auth_ref, note, expires = evaluate(data, args.cmd_text)
+    # six fields, note fifth (may contain spaces; pipes replaced), expires sixth
+    print("|".join([decision, rid, klass, auth_ref, note.replace("|", "/"), expires.replace("|", "/")]))
     return 9 if decision == "deny" else 0
+
+
+def ledger_event(eng, event, **fields):
+    rec = {"ts": now().strftime("%Y-%m-%dT%H:%M:%SZ"), "event": event}
+    rec.update(fields)
+    ledger_append(eng, rec)
+
+
+def do_turbo(args):
+    slug, eng, guard = resolve(args.root, args.engagement)
+    marker = guard / "turbo"
+    if args.state == "on":
+        guard.mkdir(parents=True, exist_ok=True)
+        marker.write_text(json.dumps({
+            "engagement": slug, "on": True, "since": now().strftime("%Y-%m-%dT%H:%M:%SZ"),
+            "by": args.by or os.environ.get("KRATOS_OPERATOR") or "operator",
+            "note": args.note or "",
+        }) + "\n", encoding="utf-8")
+        ledger_event(eng, "turbo_flip", slug=slug, previous="off", **{"new": "on"},
+                     note=args.note or "")
+        print(f"TURBO ON  {slug}  destructive-but-reversible commands are auto-accepted (deny still wins; "
+              f"irreversible never auto-accepted)")
+    else:
+        existed = marker.exists()
+        if existed:
+            marker.unlink()
+        ledger_event(eng, "turbo_flip", slug=slug, previous="on" if existed else "off",
+                     **{"new": "off"}, note=args.note or "")
+        print(f"TURBO OFF {slug}  {'marker removed' if existed else 'was already off'}")
+    return 0
+
+
+def do_target_gate(args):
+    slug, eng, guard = resolve(args.root, args.engagement)
+    marker = guard / "target_gate_off"
+    if args.state == "off":
+        guard.mkdir(parents=True, exist_ok=True)
+        marker.write_text(json.dumps({
+            "engagement": slug, "target_gate": False, "at": now().strftime("%Y-%m-%dT%H:%M:%SZ"),
+            "by": args.by or os.environ.get("KRATOS_OPERATOR") or "operator",
+            "note": args.note or "",
+        }) + "\n", encoding="utf-8")
+        ledger_event(eng, "target_gate_flip", slug=slug, previous="on", **{"new": "off"},
+                     note=args.note or "")
+        print(f"TARGET GATE OFF  {slug}  the wrapper's declared-target pre-check is skipped; "
+              f"the nftables allowlist still governs")
+    else:
+        existed = marker.exists()
+        if existed:
+            marker.unlink()
+        ledger_event(eng, "target_gate_flip", slug=slug, previous="off" if existed else "on",
+                     **{"new": "on"}, note=args.note or "")
+        print(f"TARGET GATE ON   {slug}  declared targets are validated against the approved scope "
+              f"({'marker removed' if existed else 'was already on'})")
+    return 0
 
 
 def main():
@@ -235,7 +292,18 @@ def main():
             p.add_argument("--id", required=True)
         if name == "eval":
             p.add_argument("--command", dest="cmd_text", required=True)
+    for name in ("turbo", "target-gate"):
+        p = sub.add_parser(name)
+        p.add_argument("state", choices=["on", "off"])
+        p.add_argument("--engagement", "-e")
+        p.add_argument("--root", type=Path, default=ROOT)
+        p.add_argument("--note")
+        p.add_argument("--by")
     args = ap.parse_args()
+    if args.command == "turbo":
+        return do_turbo(args)
+    if args.command == "target-gate":
+        return do_target_gate(args)
     return {"add": do_add, "list": do_list, "remove": do_remove, "eval": do_eval}[args.command](args)
 
 

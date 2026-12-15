@@ -150,6 +150,12 @@ top of them.
   `.pentest/guard/<slug>/guard.json` holds allow / ask / deny rules (`kratos guard add --decision
   deny --type argv_prefix|regex|string --value "..."`): deny exits **9**, allow fills the
   blast-radius note (and any `auth_ref` the rule records), ask demands a per-call note. Deny wins.
+  `kratos guard turbo on|off` auto-accepts destructive-but-reversible commands (`decided_by: turbo`);
+  irreversible never auto-accepts and deny still outranks it. `kratos guard target-gate off` skips the
+  wrapper's declared-target pre-check (ledger `scope_check: skipped`; nftables still governs). Every
+  exec row records `decided_by` (`operator|rule|policy-default|turbo`), `policy_rule` and
+  `policy_expires`; `kratos accounting` shows the breakdown. `kx` frames command output with
+  `<<UNTRUSTED nonce=…>> … <<END nonce=…>>`; `KRATOS_RAW=1` opts out (recorded as `framed:false`).
 - **C2 sessions:** `python scripts/c2-session.py open|close|list` writes `sessions.json`. `kx`
   refuses new C2-class commands (exit 5) while any session is open, and a close without
   killed/removed/verified prints what is unconfirmed. The listener lives on operator-owned

@@ -240,6 +240,7 @@ AUTH_REF="${KRATOS_AUTH_REF:-}"
 CMD_CLASS="$(classify "$CMD")"
 # ------ engagement interception policy (guard.json, operator-owned, not writable by the agent) -----
 POLICY_RULE=""; POLICY_DECISION=""
+POLICY_EXPIRES=""; DECIDED_BY="policy-default"
 POLICY_FILE="$GUARD_DIR/guard.json"
 if [[ -f "$POLICY_FILE" ]]; then
   ppy="$(require_python 2>/dev/null || true)"
@@ -248,14 +249,15 @@ if [[ -f "$POLICY_FILE" ]]; then
     exit 1
   fi
   pol="$(cd "$ROOT" && MSYS2_ARG_CONV_EXCL='*' MSYS2_NO_PATHCONV=1 "$ppy" scripts/guard.py eval --engagement "$SLUG" --command "$CMD" 2>/dev/null || true)"
-  POLICY_CLASS=""; POLICY_AUTH_REF=""; POLICY_NOTE=""
-  IFS='|' read -r POLICY_DECISION POLICY_RULE POLICY_CLASS POLICY_AUTH_REF POLICY_NOTE <<< "$pol"
+  POLICY_CLASS=""; POLICY_AUTH_REF=""; POLICY_NOTE=""; POLICY_EXPIRES=""
+  IFS='|' read -r POLICY_DECISION POLICY_RULE POLICY_CLASS POLICY_AUTH_REF POLICY_NOTE POLICY_EXPIRES <<< "$pol"
   if [[ "$POLICY_DECISION" == "deny" ]]; then
     echo "REFUSED by engagement policy (rule $POLICY_RULE): $POLICY_NOTE" >&2
     exit 9
   fi
   if [[ -n "${POLICY_CLASS:-}" ]]; then CMD_CLASS="$POLICY_CLASS"; fi
   if [[ "$POLICY_DECISION" == "allow" ]]; then
+    DECIDED_BY="rule"
     [[ -z "$BLAST_RADIUS" ]] && BLAST_RADIUS="policy rule $POLICY_RULE: ${POLICY_NOTE:-allowed by engagement policy}"
     [[ -z "$AUTH_REF" && -n "${POLICY_AUTH_REF:-}" ]] && AUTH_REF="$POLICY_AUTH_REF"
   fi
@@ -265,6 +267,12 @@ if [[ -f "$POLICY_FILE" ]]; then
     echo "  re-run with KRATOS_BLAST_RADIUS='...' if this is intended" >&2
     exit 4
   fi
+fi
+# Turbo: auto-accept destructive-but-reversible approvals only. Irreversible never auto-accepts and
+# a deny rule has already exited above, so deny still outranks turbo.
+if [[ "$CMD_CLASS" == "destructive" && -z "$BLAST_RADIUS" && -f "$GUARD_DIR/turbo" && "$DECIDED_BY" != "rule" ]]; then
+  BLAST_RADIUS="turbo: auto-accepted (destructive-but-reversible)"
+  DECIDED_BY="turbo"
 fi
 REQUIRE_AUTH_REF=1
 if [[ -f "$ROOT/pentest.json" ]]; then
@@ -285,6 +293,10 @@ if [[ "$CMD_CLASS" == "irreversible" && "$REQUIRE_AUTH_REF" == "1" && -z "$AUTH_
   echo "  re-run with KRATOS_AUTH_REF='engagement authorization reference'" >&2
   echo "  or set destructive.irreversible_requires_auth_ref=false in pentest.json (lab only)" >&2
   exit 7
+fi
+# Provenance: an approval the operator typed beats the bare default; a rule/turbo decided above wins.
+if [[ "$DECIDED_BY" == "policy-default" && ( -n "$BLAST_RADIUS" || -n "$AUTH_REF" ) ]]; then
+  DECIDED_BY="operator"
 fi
 
 # C2 gate (decision: hard gate). A live session with no teardown record blocks new C2
@@ -425,7 +437,13 @@ scan_file_targets() {
 }
 
 # ------ scope validation -------------------------------------------------------------------------------------------------------------------------------
-if [[ "$SCOPE_ENFORCEMENT" == "strict" ]]; then
+# Target gate (0.7): the wrapper's declared-target pre-check, on by default. An operator can flip it
+# off (kratos guard target-gate off), which is recorded in the ledger; the nftables allowlist still
+# governs what the gateway will route to.
+TARGET_GATE_ON=1
+[[ -f "$GUARD_DIR/target_gate_off" ]] && TARGET_GATE_ON=0
+[[ "$TARGET_GATE_ON" == "0" ]] && SCOPE_BYPASS=1
+if [[ "$SCOPE_ENFORCEMENT" == "strict" && "$TARGET_GATE_ON" == "1" ]]; then
   if [[ ! -s "$SCOPE_FILE" ]]; then
     echo "REFUSED: the approved scope is missing or empty for engagement '$SLUG'." >&2
     echo "  approve $DECLARED_SCOPE: ./kratos.sh scope approve" >&2
@@ -718,6 +736,19 @@ if [[ -n "$PACE_HOST" ]]; then
   PACE_ACQUIRED=1
 fi
 
+# ------ untrusted-output boundary (0.5) -------------------------------------------------------------
+# Command output is framed with a per-call nonce so target-controlled text cannot forge the boundary.
+# KRATOS_RAW=1 opts out for a parser that needs bare bytes; the opt-out is recorded in the ledger.
+FRAMED="true"
+NONCE=""
+if [[ "${KRATOS_RAW:-0}" == "1" ]]; then
+  FRAMED="false"
+else
+  NONCE="$( { date +%s; echo "$$"; echo "${RANDOM:-0}"; } | sha256sum 2>/dev/null | cut -c1-16 )"
+  [[ -z "$NONCE" ]] && NONCE="$(date +%s)$$"
+  printf '<<UNTRUSTED nonce=%s>>\n' "$NONCE"
+fi
+
 START_EPOCH=$(date +%s)
 if [[ -n "$AUTH_ENV_REL" ]]; then
   docker exec kratos-tools bash -lc ". /engagements/$SLUG/$AUTH_ENV_REL && cd /workspace && $CMD"
@@ -725,6 +756,7 @@ else
   docker exec kratos-tools bash -lc "cd /workspace && $CMD"
 fi
 RC=$?
+if [[ "$FRAMED" == "true" ]]; then printf '\n<<END nonce=%s>>\n' "$NONCE"; fi
 END_EPOCH=$(date +%s)
 if [[ "${PACE_ACQUIRED:-0}" == "1" ]]; then
   (cd "$ROOT" && MSYS2_ARG_CONV_EXCL='*' MSYS2_NO_PATHCONV=1 "$PACE_PY" scripts/kratos-pace.py release --engagement "$SLUG" --host "$PACE_HOST") >/dev/null 2>&1 || true
@@ -750,6 +782,6 @@ if [[ -f "$META_FILE" ]]; then
 fi
 
 CMD_INTENT="$(intent_of "$CMD")"
-ledger "{\"ts\":\"$(now_iso)\",\"event\":\"exec\",\"cmd\":\"$(json_escape "$CMD")\",\"class\":\"$CMD_CLASS\",\"intent\":\"$CMD_INTENT\",\"targets\":\"$(json_escape "$TARGETS")\",\"scope_check\":\"$([[ $SCOPE_BYPASS -eq 1 ]] && echo skipped || echo enforced)\",\"egress_bypass\":$([[ $EGRESS_BYPASS -eq 1 ]] && echo true || echo false),\"egress_ip\":\"$(json_escape "$EGRESS_IP")\",\"auth\":\"$(json_escape "$AUTH_PROFILE")\",\"blast_radius\":\"$(json_escape "$BLAST_RADIUS")\",\"rollback\":\"$(json_escape "$ROLLBACK")\",\"auth_ref\":\"$(json_escape "$AUTH_REF")\",\"impact\":\"$IMPACT_PROFILE\",\"impact_ref\":\"$(json_escape "$IMPACT_REF")\",\"exit\":$RC,\"duration_s\":$((END_EPOCH - START_EPOCH))}"
+ledger "{\"ts\":\"$(now_iso)\",\"event\":\"exec\",\"cmd\":\"$(json_escape "$CMD")\",\"class\":\"$CMD_CLASS\",\"intent\":\"$CMD_INTENT\",\"targets\":\"$(json_escape "$TARGETS")\",\"scope_check\":\"$([[ $SCOPE_BYPASS -eq 1 ]] && echo skipped || echo enforced)\",\"egress_bypass\":$([[ $EGRESS_BYPASS -eq 1 ]] && echo true || echo false),\"egress_ip\":\"$(json_escape "$EGRESS_IP")\",\"auth\":\"$(json_escape "$AUTH_PROFILE")\",\"blast_radius\":\"$(json_escape "$BLAST_RADIUS")\",\"rollback\":\"$(json_escape "$ROLLBACK")\",\"auth_ref\":\"$(json_escape "$AUTH_REF")\",\"impact\":\"$IMPACT_PROFILE\",\"impact_ref\":\"$(json_escape "$IMPACT_REF")\",\"decided_by\":\"$DECIDED_BY\",\"policy_rule\":\"$(json_escape "$POLICY_RULE")\",\"policy_expires\":\"$(json_escape "${POLICY_EXPIRES:-}")\",\"framed\":$([[ "$FRAMED" == "true" ]] && echo true || echo false),\"exit\":$RC,\"duration_s\":$((END_EPOCH - START_EPOCH))}"
 
 exit $RC

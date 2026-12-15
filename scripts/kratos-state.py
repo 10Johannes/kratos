@@ -638,6 +638,7 @@ def accounting(root: Path, slug: str | None):
         return 2
 
     by_class = {}
+    by_decided = {}
     failed = 0
     total_s = 0
     destructive = 0
@@ -649,9 +650,14 @@ def accounting(root: Path, slug: str | None):
             failed += 1
         if cls == "destructive" and not r.get("blast_radius"):
             destructive += 1
+        dby = r.get("decided_by")
+        if dby:
+            by_decided[dby] = by_decided.get(dby, 0) + 1
 
     print(f"engagement: {eng.name}")
     print(f"  commands executed: {len(runs)}  ({', '.join(f'{k}={v}' for k, v in sorted(by_class.items()))})")
+    if by_decided:
+        print(f"  decided_by: {', '.join(f'{k}={v}' for k, v in sorted(by_decided.items()))}")
     print(f"  failed (non-zero exit): {failed}")
     print(f"  total command time: {total_s}s")
     sessions = read_sessions(eng)

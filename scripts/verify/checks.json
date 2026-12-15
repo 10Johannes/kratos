@@ -127,6 +127,12 @@
       "needs": ["python"]
     },
     {
+      "id": "w0-extras",
+      "title": "W0: framing, turbo, target gate, decided_by provenance",
+      "impl": "w0_extras",
+      "needs": ["python", "docker"]
+    },
+    {
       "id": "criticality-gate",
       "title": "criticality gate (unbacked flagged, backed clean, self-only capped)",
       "impl": "criticality_gate",

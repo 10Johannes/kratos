@@ -36,6 +36,8 @@ fail-closed WireGuard gateway.
 | `.\kratos.ps1 impact show` / `impact revoke` | current impact envelope, or end it now |
 | `.\kratos.ps1 guard add --decision deny --type argv_prefix --value "sqlmap --dump" --reason "RoE"` | engagement policy rule (allow / ask / deny) |
 | `.\kratos.ps1 guard list` / `guard remove --id r1` | show or drop policy rules |
+| `.\kratos.ps1 guard turbo on` / `off` | auto-accept destructive-but-reversible commands (never irreversible) |
+| `.\kratos.ps1 guard target-gate off` / `on` | toggle the wrapper's declared-target pre-check (recorded in the ledger) |
 | `.\kratos.ps1 findings lint` | validate findings.json (CVSS vs vector, evidence paths, playbook tags, artifact gate) |
 | `.\kratos.ps1 findings export --format sarif\|json\|csv [--fail-on high]` | write `report/findings.<ext>`; `--fail-on` exits 2 when a finding meets the threshold |
 | `.\kratos.ps1 findings manifest` | hash `evidence/` into `evidence/MANIFEST.json`; state build sets `verified` |

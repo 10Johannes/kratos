@@ -502,25 +502,29 @@ $cmdClass = Get-CmdClass $cmd
 # per-call blast-radius note.
 $policyRule = ""
 $policyDecision = ""
-$guardJson = Join-Path $Root (".pentest\guard\" + $slug + "\guard.json")
+$policyExpires = ""
+$decidedBy = "policy-default"
+$guardJson = Join-Path $guardDir "guard.json"
 if (Test-Path $guardJson) {
     if (-not $script:pyExe) {
         Write-Host "REFUSED: guard.json present but python is missing - policy cannot be evaluated."
         exit 1
     }
     $polOut = (& $script:pyExe (Join-Path $Root "scripts\guard.py") eval --engagement $slug --command $cmd 2>$null | Out-String).Trim()
-    $parts = $polOut -split '\|', 5
+    $parts = $polOut -split '\|', 6
     $policyDecision = if ($parts.Length -gt 0) { $parts[0] } else { "none" }
     $policyRule = if ($parts.Length -gt 1) { $parts[1] } else { "" }
     $policyClass = if ($parts.Length -gt 2) { $parts[2] } else { "" }
     $policyAuthRef = if ($parts.Length -gt 3) { $parts[3] } else { "" }
     $policyNote = if ($parts.Length -gt 4) { $parts[4] } else { "" }
+    $policyExpires = if ($parts.Length -gt 5) { $parts[5] } else { "" }
     if ($policyDecision -eq "deny") {
         Write-Host "REFUSED by engagement policy (rule $policyRule): $policyNote"
         exit 9
     }
     if ($policyClass) { $cmdClass = $policyClass }
     if ($policyDecision -eq "allow") {
+        $decidedBy = "rule"
         if (-not $blastRadius) { $blastRadius = "policy rule ${policyRule}: " + $(if ($policyNote) { $policyNote } else { "allowed by engagement policy" }) }
         if (-not $authRef -and $policyAuthRef) { $authRef = $policyAuthRef }
     }
@@ -529,6 +533,12 @@ if (Test-Path $guardJson) {
         Write-Host "  $policyNote"
         exit 4
     }
+}
+# Turbo: auto-accept destructive-but-reversible approvals only. Irreversible never auto-accepts and
+# a deny rule has already exited above, so deny still outranks turbo.
+if ($cmdClass -eq 'destructive' -and -not $blastRadius -and $decidedBy -ne 'rule' -and (Test-Path (Join-Path $guardDir "turbo"))) {
+    $blastRadius = "turbo: auto-accepted (destructive-but-reversible)"
+    $decidedBy = "turbo"
 }
 if ($cmdClass -ne 'exploit' -and -not $blastRadius) {
     Write-Host "REFUSED: state-changing command requires a blast-radius note."
@@ -542,6 +552,8 @@ if ($cmdClass -eq 'irreversible' -and $requireAuthRef -and -not $authRef) {
     Write-Host "  or set destructive.irreversible_requires_auth_ref=false in pentest.json (lab only)"
     exit 7
 }
+# Provenance: an approval the operator typed beats the bare default; a rule/turbo decided above wins.
+if ($decidedBy -eq 'policy-default' -and ($blastRadius -or $authRef)) { $decidedBy = 'operator' }
 
 # C2 gate: an open session without a teardown record blocks new C2 actions.
 $c2Rx = '(sliver|msfconsole|msfvenom|meterpreter|gophish|evilginx|(^|\s)(nc|ncat)\s+.*(-l|--listen))'
@@ -611,7 +623,10 @@ function Assert-FileTargets {
 }
 
 $scopeBypass = $false
-if ([string]$config.scope_enforcement -eq 'strict') {
+# Target gate (0.7): the wrapper's declared-target pre-check, on by default. Flipping it off is an
+# operator action recorded in the ledger; the nftables allowlist still governs routing.
+$targetGateOn = -not (Test-Path (Join-Path $guardDir "target_gate_off"))
+if ([string]$config.scope_enforcement -eq 'strict' -and $targetGateOn) {
     $scope = @(Get-Scope -Slug $slug)
     $exclusions = @(Get-Scope -Slug $slug -Exclusions)
     if ($scope.Count -eq 0) {
@@ -626,6 +641,9 @@ if ([string]$config.scope_enforcement -eq 'strict') {
         $violations | ForEach-Object { Write-Host "  - $_" }
         exit 2
     }
+} elseif ([string]$config.scope_enforcement -eq 'strict' -and -not $targetGateOn) {
+    $scopeBypass = $true
+    Write-Warning "target gate flipped off - declared-target pre-check skipped; the network allowlist still applies."
 } elseif ([string]$config.scope_enforcement -eq 'off') {
     if ($env:KRATOS_LAB_MODE -ne '1') {
         Write-Host "REFUSED: scope_enforcement 'off' requires KRATOS_LAB_MODE=1 (lab use only)."
@@ -767,9 +785,21 @@ if ($paceHost -and $script:pyExe) {
         $paceAcquired = $true
     }
 }
+# Untrusted-output boundary (0.5): frame command output with a per-call nonce so target-controlled
+# text cannot forge the boundary. KRATOS_RAW=1 opts out; the opt-out is recorded in the ledger.
+$framed = $true
+$nonce = ""
+if ($env:KRATOS_RAW -eq "1") { $framed = $false }
+else {
+    $seed = "$([DateTimeOffset]::UtcNow.ToUnixTimeMilliseconds())-$PID-$([guid]::NewGuid().ToString('N'))"
+    $sha = [System.Security.Cryptography.SHA256]::Create()
+    $nonce = ([BitConverter]::ToString($sha.ComputeHash([Text.Encoding]::UTF8.GetBytes($seed))) -replace '-', '').ToLower().Substring(0, 16)
+    [Console]::Out.WriteLine("<<UNTRUSTED nonce=$nonce>>")
+}
 $startEpoch = [DateTimeOffset]::UtcNow.ToUnixTimeSeconds()
 docker exec kratos-tools bash -lc "echo $b64 | base64 -d | bash"
 $rc = $LASTEXITCODE
+if ($framed) { [Console]::Out.WriteLine(""); [Console]::Out.WriteLine("<<END nonce=$nonce>>") }
 $endEpoch = [DateTimeOffset]::UtcNow.ToUnixTimeSeconds()
 if ($paceAcquired -and $script:pyExe) {
     $prevEap = $ErrorActionPreference
@@ -805,6 +835,10 @@ $line = '{"ts":"' + $ts + '","event":"exec","cmd":' + (ConvertTo-Json -InputObje
         ',"auth_ref":' + (ConvertTo-Json -InputObject $authRef -Compress) +
         ',"impact":"' + $script:ImpactProfile + '"' +
         ',"impact_ref":' + (ConvertTo-Json -InputObject ([string]$script:ImpactRef) -Compress) +
+        ',"decided_by":' + (ConvertTo-Json -InputObject ([string]$decidedBy) -Compress) +
+        ',"policy_rule":' + (ConvertTo-Json -InputObject ([string]$policyRule) -Compress) +
+        ',"policy_expires":' + (ConvertTo-Json -InputObject ([string]$policyExpires) -Compress) +
+        ',"framed":' + $(if ($framed) { 'true' } else { 'false' }) +
         ',"exit":' + $rc + ',"duration_s":' + ($endEpoch - $startEpoch) + '}'
 Write-Ledger -Slug $slug -Json $line
 
