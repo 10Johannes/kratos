@@ -77,13 +77,13 @@ Playbooks parameterize their commands by the engagement's `intensity`:
 
 | Setting | stealth | balanced | aggressive |
 |---|---|---|---|
-| nmap timing | `-T2` | `-T4` | `-T5` |
-| ffuf / feroxbuster threads | `-t 10` | `-t 50` | `-t 200` |
-| nuclei concurrency | `-c 10` | `-c 25` | `-c 75` |
-| masscan rate | n/a (use nmap) | (see recon-aggressive) | `--rate` per playbook |
-| hydra tasks | `-t 4` | `-t 16` | `-t 64` + agent decision, in scope |
-| Password spray cadence | 1 password / account / day | 1 / account / 12h | bursts — lockout policy checked FIRST |
-| Request pacing | 1 rps + jitter | ~10 rps | ceiling per aggression guard |
+| nmap timing | `-T2 --max-rate 1` | `-T3 --max-rate 5` | `-T4 --max-rate 20` |
+| ffuf / feroxbuster | `-t 2` rate 1 | `-t 4` rate 5 | `-t 10` rate 20 |
+| nuclei | `-c 1 -rl 1` | `-c 2 -rl 5` | `-c 4 -rl 20` |
+| masscan rate | refused (use nmap -sT) | `--rate 500` | `--rate 2000` |
+| hydra tasks | `-t 1` | `-t 4` | `-t 8` + agent decision, in scope |
+| Password spray cadence | 1 password / account / day | 1 / account / 12h | bursts - lockout policy checked FIRST |
+| Request pacing | 1 rps | 5 rps | 20 rps |
 | Preference | evasion & OPSEC techniques (opsec-egress) | standard | throughput |
 
 The aggression guard (rate ceiling + auto-backoff on error spikes) applies at

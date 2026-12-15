@@ -117,17 +117,17 @@ docker exec kratos-tools bash -lc 'nmap -sU --top-ports 50 -T4 -iL /workspace/lo
 
 | Setting | stealth | balanced | aggressive |
 |---|---|---|---|
-| nmap timing | `-T2` | `-T4` | `-T5` |
-| host discovery | `-sn -T2` | `-sn -T4` | `-sn -T5` |
-| full-range engine | `nmap -p- -T2` | `nmap -p- -T4` | masscan `--rate 1000` (or `nmap -p- -T5`) |
-| masscan rate | never — use nmap | n/a | `--rate 1000` baseline, capped by the aggression guard |
+| nmap timing | `-T2 --max-rate 1` | `-T3 --max-rate 5` | `-T4 --max-rate 20` |
+| host discovery | `-sn -T2` | `-sn -T3` | `-sn -T4` |
+| full-range engine | `nmap -p- -T2` | `nmap -p- -T3` | masscan `--rate 2000` (or `nmap -p- -T4`) |
+| masscan rate | refused - use nmap -sT | `--rate 500` | `--rate 2000` baseline, capped by the aggression guard |
 | service scripts | `-sCV`, default category — identical at every profile (vuln scripts are M5) |
 
 Notes:
 
-- `-T5` removes retransmission delays: on slow or filtered links it can *miss*
+- `-T4` removes retransmission delays: on slow or filtered links it can *miss*
   open ports. When both speed and accuracy matter, use masscan for the sweep
-  and keep the `-sCV` pass at `-T4`
+  and keep the `-sCV` pass at `-T3`
 - masscan sends raw SYN packets at line rate — only ever against
   `live-hosts.txt`, which itself came from `scope.txt`
 - The aggression guard's auto-backoff applies at every profile and cannot be

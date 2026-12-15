@@ -110,7 +110,7 @@ skip this phase on SPA-heavy targets.
 
 | Setting | stealth | balanced | aggressive |
 |---|---|---|---|
-| feroxbuster threads | `-t 10 --rate-limit 10` | `-t 50` | `-t 200` |
+| feroxbuster threads | `-t 2 --rate-limit 1` | `-t 4 --rate-limit 5` | `-t 10 --rate-limit 20` |
 | katana depth | `-d 1` | `-d 2` | `-d 3 -kf all` |
 | content list | `common.txt` | `common.txt` + tech-specific | + `raft-medium`-class list |
 

@@ -110,8 +110,14 @@
     },
     {
       "id": "impact-envelope",
-      "title": "impact envelope (default 40, client-granted 200, revoked 40)",
+      "title": "impact envelope (default 5, client-granted 200, revoked 5)",
       "impl": "impact_envelope",
+      "needs": ["python"]
+    },
+    {
+      "id": "intensity-doc-parity",
+      "title": "intensity table matches the wrapper (stealth/balanced/aggressive)",
+      "impl": "intensity_doc_parity",
       "needs": ["python"]
     },
     {

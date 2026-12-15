@@ -376,6 +376,45 @@ def impl_retest_patched(ctx):
         cleanup(slug)
 
 
+def impl_intensity_doc_parity(ctx):
+    slug = "_verify-intensity"
+    fixture(ctx, slug)
+    try:
+        doc = (ROOT / "playbooks" / "_meta" / "engagement-conventions" / "SKILL.md").read_text(
+            encoding="utf-8")
+        profiles = {
+            "stealth": {"ffuf": ("-t 2", "rate 1"), "nuclei": ("-c 1", "-rl 1"),
+                        "nmap": ("-T2", "--max-rate 1")},
+            "balanced": {"ffuf": ("-t 4", "rate 5"), "nuclei": ("-c 2", "-rl 5"),
+                         "nmap": ("-T3", "--max-rate 5")},
+            "aggressive": {"ffuf": ("-t 10", "rate 20"), "nuclei": ("-c 4", "-rl 20"),
+                           "nmap": ("-T4", "--max-rate 20")},
+        }
+        doc_problems = []
+        for prof, toks in profiles.items():
+            for tool, pair in toks.items():
+                for t in pair:
+                    if t not in doc:
+                        doc_problems.append(f"doc missing {t} ({prof}/{tool})")
+        wrapper_problems = []
+        cases = (("ffuf -u https://example.com -w x -t 999 -rate 999", "ffuf"),
+                 ("nuclei -u https://example.com -c 99 -rl 99", "nuclei"),
+                 ("nmap -Pn example.com -T5 --max-rate 999", "nmap"))
+        for prof, toks in profiles.items():
+            for cmd, key in cases:
+                rc, out = ctx.kx(cmd, slug, extra={"KRATOS_INTENSITY": prof})
+                if rc is None:
+                    return "SKIP", "shell missing"
+                for t in toks[key]:
+                    if t not in out:
+                        wrapper_problems.append(f"{prof}/{key} missing {t}")
+        if not doc_problems and not wrapper_problems:
+            return "PASS", ""
+        return "FAIL", "; ".join((doc_problems + wrapper_problems)[:4])
+    finally:
+        cleanup(slug)
+
+
 def impl_kx_scope_matrix(ctx):
     slug = "_verify-matrix"
     fixture(ctx, slug, "host:example.com\ncidr:203.0.113.0/24\nip:198.51.100.7\n")
@@ -399,13 +438,14 @@ def impl_aggression_guard(ctx):
     fixture(ctx, slug)
     try:
         cases = [
-            ("ffuf -u https://example.com -w x", "-rate 40"),
-            ("ffuf -u https://example.com -w x -rate 500", "-rate 40"),
-            ("nuclei -u https://example.com -rl 300", "-rl 40"),
-            ("feroxbuster -u https://example.com -w x -t 200", "-t 50"),
-            ("feroxbuster -u https://example.com -w x --rate-limit 500", "--rate-limit 40"),
-            ("nuclei -u https://example.com -c 75", "-c 50"),
-            ("nuclei -u https://example.com", "-c 50"),
+            ("ffuf -u https://example.com -w x", "-rate 5"),
+            ("ffuf -u https://example.com -w x -rate 500", "-rate 5"),
+            ("nuclei -u https://example.com -rl 300", "-rl 5"),
+            ("feroxbuster -u https://example.com -w x -t 200", "-t 4"),
+            ("feroxbuster -u https://example.com -w x --rate-limit 500", "--rate-limit 5"),
+            ("nuclei -u https://example.com -c 75", "-c 2"),
+            ("nuclei -u https://example.com", "-c 2"),
+            ("nmap -Pn example.com -T5 --max-rate 999", "-T3 --max-rate 5"),
         ]
         bad = []
         for cmd, must in cases:
@@ -465,9 +505,9 @@ def impl_impact_envelope(ctx):
         granted = rate()
         run([ctx.py, str(ROOT / "scripts" / "impact.py"), "revoke", "--engagement", slug])
         revoked = rate()
-        if (base, granted, revoked) == ("40", "200", "40"):
+        if (base, granted, revoked) == ("5", "200", "5"):
             return "PASS", ""
-        return "FAIL", f"base={base} granted={granted} revoked={revoked} (want 40,200,40)"
+        return "FAIL", f"base={base} granted={granted} revoked={revoked} (want 5,200,5)"
     finally:
         cleanup(slug)
 
@@ -557,6 +597,7 @@ IMPLS = {
     "aggression_guard": impl_aggression_guard,
     "scope_approval": impl_scope_approval,
     "impact_envelope": impl_impact_envelope,
+    "intensity_doc_parity": impl_intensity_doc_parity,
     "criticality_gate": impl_criticality_gate,
     "gateway_scope_pair": impl_gateway_scope_pair,
 }

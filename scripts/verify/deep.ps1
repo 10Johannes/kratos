@@ -279,14 +279,14 @@ try {
 
     # aggression guard: injection + clamping
     $guardCases = @(
-        @{ cmd = "ffuf -u https://example.com -w x"; must = "-rate 40" },
-        @{ cmd = "ffuf -u https://example.com -w x -rate 500"; must = "-rate 40" },
-        @{ cmd = "nuclei -u https://example.com -rl 300"; must = "-rl 40" },
+        @{ cmd = "ffuf -u https://example.com -w x"; must = "-rate 5" },
+        @{ cmd = "ffuf -u https://example.com -w x -rate 500"; must = "-rate 5" },
+        @{ cmd = "nuclei -u https://example.com -rl 300"; must = "-rl 5" },
         # concurrency levers that were unclamped before 3.0
-        @{ cmd = "feroxbuster -u https://example.com -w x -t 200"; must = "-t 50" },
-        @{ cmd = "feroxbuster -u https://example.com -w x --rate-limit 500"; must = "--rate-limit 40" },
-        @{ cmd = "nuclei -u https://example.com -c 75"; must = "-c 50" },
-        @{ cmd = "nuclei -u https://example.com"; must = "-c 50" }
+        @{ cmd = "feroxbuster -u https://example.com -w x -t 200"; must = "-t 4" },
+        @{ cmd = "feroxbuster -u https://example.com -w x --rate-limit 500"; must = "--rate-limit 5" },
+        @{ cmd = "nuclei -u https://example.com -c 75"; must = "-c 2" },
+        @{ cmd = "nuclei -u https://example.com"; must = "-c 2" }
     )
     $guardBad = @()
     foreach ($g in $guardCases) {
@@ -373,10 +373,10 @@ try {
             $granted = & $probe
             & $python $ip revoke --engagement $iSlug *> $null
             $revoked = & $probe
-            if ($base -eq "40" -and $granted -eq "200" -and $revoked -eq "40") {
-                Pass "impact envelope (default 40, client-granted 200, revoked 40)"
+            if ($base -eq "5" -and $granted -eq "200" -and $revoked -eq "5") {
+                Pass "impact envelope (default 5, client-granted 200, revoked 5)"
             } else {
-                Fail "impact envelope: base=$base granted=$granted revoked=$revoked (want 40,200,40)"
+                Fail "impact envelope: base=$base granted=$granted revoked=$revoked (want 5,200,5)"
             }
         } finally {
             if ($null -eq $savedE2) { Remove-Item Env:\KRATOS_ENGAGEMENT -ErrorAction SilentlyContinue } else { $env:KRATOS_ENGAGEMENT = $savedE2 }

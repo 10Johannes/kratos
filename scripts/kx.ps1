@@ -252,10 +252,11 @@ function Add-RateGuard {
 
     $intensity = if ($env:KRATOS_INTENSITY) { $env:KRATOS_INTENSITY } else { [string]$Config.intensity }
     if (-not $intensity) { $intensity = "balanced" }
-    $maxRate   = switch ($intensity) { "stealth" { 10 } "aggressive" { 100 } default { 40 } }
-    $massMax   = switch ($intensity) { "stealth" { 500 } "aggressive" { 10000 } default { 2000 } }
-    $threadMax = switch ($intensity) { "stealth" { 10 } "aggressive" { 200 } default { 50 } }
-    $hydraMax  = switch ($intensity) { "stealth" { 4 } "aggressive" { 64 } default { 16 } }
+    $maxRate   = switch ($intensity) { "stealth" { 1 } "aggressive" { 20 } default { 5 } }
+    $massMax   = switch ($intensity) { "stealth" { 0 } "aggressive" { 2000 } default { 500 } }
+    $threadMax = switch ($intensity) { "stealth" { 2 } "aggressive" { 10 } default { 4 } }
+    $hydraMax  = switch ($intensity) { "stealth" { 1 } "aggressive" { 8 } default { 4 } }
+    $nucleiMax = switch ($intensity) { "stealth" { 1 } "aggressive" { 4 } default { 2 } }
     if ($guard -and $null -ne $guard.max_rate) { $maxRate = [int]$guard.max_rate }
 
     # Client-authorised impact envelope (guard, not writable by the agent). It can only raise the
@@ -286,7 +287,7 @@ function Add-RateGuard {
     $script:ImpactProfile = $impactProfile
     $script:ImpactRef = $impactRef
 
-    $rx = '^\s*(?<prefix>proxychains4\s+-q\s+)?(?<tool>ffuf|feroxbuster|nuclei|masscan|hydra)\b(?<args>.*)$'
+    $rx = '^\s*(?<prefix>proxychains4\s+-q\s+)?(?<tool>nmap|ffuf|feroxbuster|nuclei|masscan|hydra)\b(?<args>.*)$'
     $m = [regex]::Match($Command, $rx, [System.Text.RegularExpressions.RegexOptions]::Singleline)
     if (-not $m.Success) { return $Command }
 
@@ -295,6 +296,16 @@ function Add-RateGuard {
     $a = $m.Groups['args'].Value
 
     switch ($tool) {
+        'nmap' {
+            # nmap timing is a profile lever too: clamp -T to the profile cap and bound --max-rate.
+            $tCap = switch ($intensity) { "stealth" { 2 } "aggressive" { 4 } default { 3 } }
+            if ($a -match '-T([0-5])') {
+                if ([int]$Matches[1] -gt $tCap) { $a = $a -replace '-T[0-5]', ('-T' + $tCap) }
+            } else { $a += " -T$tCap" }
+            if ($a -match '--max-rate\s+(\d+)') {
+                if ([int]$Matches[1] -gt $maxRate) { $a = $a -replace '(--max-rate\s+)\d+', ('${1}' + $maxRate) }
+            } else { $a += " --max-rate $maxRate" }
+        }
         'ffuf' {
             if ($a -match '-rate\s+(\d+)') {
                 if ([int]$Matches[1] -gt $maxRate) { $a = $a -replace '(-rate\s+)\d+', ('${1}' + $maxRate) }
@@ -318,10 +329,14 @@ function Add-RateGuard {
             } else { $a += " -rl $maxRate" }
             # -c / -concurrency: previously not clamped at all
             if ($a -match '(?<=\s)(-c|-concurrency)\s+(\d+)') {
-                if ([int]$Matches[2] -gt $threadMax) { $a = $a -replace '((?<=\s)(?:-c|-concurrency)\s+)\d+', ('${1}' + $threadMax) }
-            } else { $a += " -c $threadMax" }
+                if ([int]$Matches[2] -gt $nucleiMax) { $a = $a -replace '((?<=\s)(?:-c|-concurrency)\s+)\d+', ('${1}' + $nucleiMax) }
+            } else { $a += " -c $nucleiMax" }
         }
         'masscan' {
+            if ($massMax -le 0) {
+                Write-Host "REFUSED: masscan is refused at stealth intensity - use nmap -sT, or raise intensity."
+                exit 1
+            }
             if ($a -match '--rate\s+(\d+)') {
                 if ([int]$Matches[1] -gt $massMax) { $a = $a -replace '(--rate\s+)\d+', ('${1}' + $massMax) }
             } else { $a += " --rate $massMax" }

@@ -495,9 +495,9 @@ if [[ -z "$INTENSITY" ]]; then
   INTENSITY="${INTENSITY:-balanced}"
 fi
 case "$INTENSITY" in
-  stealth)    MAX_RATE=10;  MASS_MAX=500;   THREAD_MAX=10;  HYDRA_MAX=4 ;;
-  aggressive) MAX_RATE=100; MASS_MAX=10000; THREAD_MAX=200; HYDRA_MAX=64 ;;
-  *)          MAX_RATE=40;  MASS_MAX=2000;  THREAD_MAX=50;  HYDRA_MAX=16 ;;
+  stealth)    MAX_RATE=1;   MASS_MAX=0;    THREAD_MAX=2;  HYDRA_MAX=1; NUCLEI_MAX=1 ;;
+  aggressive) MAX_RATE=20;  MASS_MAX=2000; THREAD_MAX=10; HYDRA_MAX=8; NUCLEI_MAX=4 ;;
+  *)          MAX_RATE=5;   MASS_MAX=500;  THREAD_MAX=4;  HYDRA_MAX=4; NUCLEI_MAX=2 ;;
 esac
 
 # ------ client-authorised impact envelope (guard, not writable by the agent) ---------------------
@@ -541,6 +541,22 @@ if command -v jq >/dev/null 2>&1 && [[ -f "$ROOT/pentest.json" ]]; then
 fi
 if [[ "$MAX_RATE" -gt 0 ]]; then
   case "$CMD" in
+    nmap\ *|proxychains4\ -q\ nmap\ *)
+      # nmap timing is a profile lever too: clamp -T to the profile cap (stealth 2, balanced 3,
+      # aggressive 4) and bound --max-rate to the profile rate.
+      T_CAP=3
+      case "$INTENSITY" in stealth) T_CAP=2 ;; aggressive) T_CAP=4 ;; esac
+      if grep -qE -- '-T[0-5]' <<< "$CMD"; then
+        cur=$(grep -oE -- '-T[0-5]' <<< "$CMD" | head -1 | tr -d 'T-')
+        [[ "$cur" -gt "$T_CAP" ]] && CMD=$(sed -E "s/-T[0-5]/-T$T_CAP/" <<< "$CMD")
+      else
+        CMD="$CMD -T$T_CAP"
+      fi
+      if grep -qE -- '--max-rate[[:space:]]+[0-9]+' <<< "$CMD"; then
+        cur=$(grep -oE -- '--max-rate[[:space:]]+[0-9]+' <<< "$CMD" | grep -oE '[0-9]+' | head -1)
+        [[ "$cur" -gt "$MAX_RATE" ]] && CMD=$(sed -E "s/(--max-rate[[:space:]]+)[0-9]+/\1$MAX_RATE/" <<< "$CMD")
+      else CMD="$CMD --max-rate $MAX_RATE"; fi
+      ;;
     ffuf\ *|proxychains4\ -q\ ffuf\ *)
       if grep -qE -- '-rate[[:space:]]+[0-9]+' <<< "$CMD"; then
         cur=$(grep -oE -- '-rate[[:space:]]+[0-9]+' <<< "$CMD" | grep -oE '[0-9]+' | head -1)
@@ -573,10 +589,14 @@ if [[ "$MAX_RATE" -gt 0 ]]; then
       # concurrency: -c / -concurrency, previously not clamped at all
       if grep -qE -- '(^|[[:space:]])(-c|-concurrency)[[:space:]]+[0-9]+' <<< "$CMD"; then
         cur=$(grep -oE -- '(-c|-concurrency)[[:space:]]+[0-9]+' <<< "$CMD" | grep -oE '[0-9]+' | head -1)
-        [[ "$cur" -gt "$THREAD_MAX" ]] && CMD=$(sed -E "s/((-c|-concurrency)[[:space:]]+)[0-9]+/\1$THREAD_MAX/" <<< "$CMD")
-      else CMD="$CMD -c $THREAD_MAX"; fi
+        [[ "$cur" -gt "$NUCLEI_MAX" ]] && CMD=$(sed -E "s/((-c|-concurrency)[[:space:]]+)[0-9]+/\1$NUCLEI_MAX/" <<< "$CMD")
+      else CMD="$CMD -c $NUCLEI_MAX"; fi
       ;;
     masscan\ *)
+      if [[ "${MASS_MAX:-0}" -le 0 ]]; then
+        echo "REFUSED: masscan is refused at stealth intensity - use nmap -sT, or raise intensity." >&2
+        exit 1
+      fi
       if grep -qE -- '--rate[[:space:]]+[0-9]+' <<< "$CMD"; then
         cur=$(grep -oE -- '--rate[[:space:]]+[0-9]+' <<< "$CMD" | grep -oE '[0-9]+' | head -1)
         [[ "$cur" -gt "$MASS_MAX" ]] && CMD=$(sed -E "s/(--rate[[:space:]]+)[0-9]+/\1$MASS_MAX/" <<< "$CMD")
