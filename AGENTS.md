@@ -205,7 +205,20 @@ top of them.
   and appends `retests.md`. `--finding C-01` walks the chain's members in execution order, stops at
   the first link that no longer reproduces, and writes `broken_at` (override with
   `record --broken-at F-07`). Also exposed as MCP `kratos_retest`.
-- **MCP:** `adapters/mcp/kratos_mcp.py` exposes 12 tools over stdio to any MCP client, plus
+- **Browser and proxy capture:** `kratos_browser` and `kratos_proxy` (MCP tools; state in
+  `.pentest/engagement/<slug>/browser.json` / `proxy.json` via `scripts/kratos-browser.py` /
+  `scripts/kratos-proxy.py`) implement explicit open→capture→close. A second open while one is
+  open is refused (exit 2). Browser capture runs Playwright inside `kratos-tools` through `kx`
+  (scope inherited) and writes `traffic.har`, `trace.zip` and `screenshot.png` under
+  `evidence/browser-<id>/`; proxy captures write HAR/flows under `evidence/proxy-<id>/`. Closing
+  verifies a non-empty capture on disk, records `capture_verified`, and warns when teardown has
+  no capture.
+- **Shared findings write path:** `scripts/findings.py add` (used by MCP `kratos_note_finding` and
+  OpenCode `pentest_note_finding`) holds a cross-platform lock (`scripts/kratos_lock.py`) across id
+  allocation, `findings.md` append and `findings.json` rebuild, so concurrent subagents cannot
+  clobber state. Subagents: `pentest-recon`, `pentest-web`, `pentest-ad`, `pentest-cloud` write
+  findings via the locked tool and still run every target command through `pentest_exec`/`kx`.
+- **MCP:** `adapters/mcp/kratos_mcp.py` exposes 14 tools over stdio to any MCP client, plus
   resources (`kratos://graph` with `?engagement=&format=json|graphml|cypher`,
   `kratos://findings` `?engagement=&format=md`, `kratos://playbook/<name>`) and one prompt per
   domain (11 domains, optional `engagement` argument). It routes tools through the same `kx`

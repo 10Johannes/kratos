@@ -209,6 +209,8 @@ python scripts/kratos-state.py resume      # context to continue without chat hi
 python scripts/kratos-state.py export --format json|graphml|cypher [--out graph.cypher] [--engagement slug]
 python scripts/kratos-operator.py ask --reason captcha|mfa --target https://TARGET/ [--ttl 600]
 python scripts/kratos-operator.py status | complete <id> --note done | cancel <id> | check
+python scripts/kratos-proxy.py open|close <id>|list      # explicit proxy capture lifecycle (verifies capture)
+python scripts/kratos-browser.py open|current|close <id>|list   # browser capture session record
 python scripts/coverage-report.py --engagement <slug>   # linkage coverage.md for one engagement
 python scripts/kratos-report.py            # assemble the deliverable
 python scripts/c2-session.py open|close|list   # C2 session records (`kx` enforces teardown)
@@ -265,6 +267,18 @@ scope entries, anchor targets, intents, facts and findings, and edges for hierar
 (`about`/`resolves`). Formats: `json` (parseable dump), `graphml` (namespaced XML,
 NetworkX/yEd), and `cypher` (Neo4j `CREATE CONSTRAINT` + `MERGE` nodes + `MATCH`/`MERGE`
 edges, e.g. `cypher-shell -f graph.cypher`). `--out <file>` writes instead of stdout.
+
+MCP tools `kratos_browser` (`open` → `capture url=<in-scope URL>` → `close`) and `kratos_proxy`
+(`open` → `close`, or `list`) run the capture lifecycle. A second open while one is open is refused
+(exit 2). Browser capture runs Playwright inside `kratos-tools` through `kx` (scope enforced) and
+writes `traffic.har`, `trace.zip` and `screenshot.png` under `evidence/browser-<id>/`; proxy capture
+writes `.har`/`.mitm`/`.jsonl` under `evidence/proxy-<id>/`. Closing verifies a non-empty capture on
+disk and records `capture_verified` (a WARNING is printed when teardown has no capture).
+
+OpenCode subagents are `pentest-recon`, `pentest-web`, `pentest-ad` and `pentest-cloud`. They all
+run target commands through `pentest_exec` (kx) and record findings with `pentest_note_finding`
+(MCP `kratos_note_finding` / `findings.py add`), which holds a cross-platform lock across id
+allocation, append and `findings.json` rebuild so concurrent children cannot clobber each other.
 
 The MCP server also exposes these over stdio resources and prompts: resources
 `kratos://graph` (`?engagement=<slug>&format=json|graphml|cypher`), `kratos://findings`

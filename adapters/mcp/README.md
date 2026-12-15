@@ -82,7 +82,9 @@ is required after syncing.
 | `kratos_exec` | run a command in `kratos-tools` through `kx` |
 | `kratos_http` | HTTP request through the sandbox and the tunnel |
 | `kratos_playbook` | return a playbook's `SKILL.md` by name |
-| `kratos_note_finding` | append a finding to `findings.md` in the conventions format |
+| `kratos_note_finding` | append a finding to `findings.md` under the shared file lock and rebuild `findings.json` |
+| `kratos_browser` | open / capture / close Playwright sessions (HAR + trace + screenshot evidence, through `kx`) |
+| `kratos_proxy` | open / close / list proxy capture sessions (second open refused; close verifies capture) |
 | `kratos_retest` | replay a finding through `kx` from its evidence and record the verdict |
 | `kratos_state` | build / coverage / accounting / resume / note (intent or fact on an asset) |
 | `kratos_ledger` | tail the action ledger |
@@ -122,5 +124,5 @@ printf '%s\n' \
   | python adapters/mcp/kratos_mcp.py
 ```
 
-Expect a `serverInfo` object and twelve tool definitions. `scripts/verify.ps1` runs the initialize half
-of this as a PASS/FAIL check.
+Expect a `serverInfo` object and fourteen tool definitions. `scripts/verify.ps1` runs the initialize
+half of this as a PASS/FAIL check.

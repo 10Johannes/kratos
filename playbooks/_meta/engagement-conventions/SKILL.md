@@ -30,12 +30,9 @@ executing any phase. When a playbook and these conventions conflict, these win.
 └── report/              # generated deliverables
 ```
 
-The engagement directory is volume-mounted into the container at `/workspace`,
-so tool output saved inside the container lands on the host automatically.
-
-`.pentest/` is gitignored, and the harnesses honour ignore files when searching: engagement
-artifacts are reachable by an explicit read or from the shell, not by project-wide search. Do not
-"fix" that by committing engagement state.
+The engagement directory is mounted at `/workspace`, so container output lands on the host.
+`.pentest/` is gitignored and excluded from project-wide search; reach it by explicit path or shell.
+Never commit engagement state.
 
 `scope.txt` exclusions (`!host:` / `!ip:` / `!cidr:`) are deny-first: refused at `kx` (exit 2) and
 dropped from the gateway allowlist even when an include also matches, and an exclusion the wrapper
@@ -287,10 +284,11 @@ say what the engagement cannot reach without a contract that covers it.
 
 ### Phase rules — session continuity
 
-Each phase runs in a fresh session: the engagement dir carries all state; resume from
-`metadata.json`, `scope.txt`, `findings.md` and the target playbook. Record notes with
-`kratos note intent|fact --asset <a> --text <t>`; `kratos coverage` shows per-asset linkage
-and `kratos plan` ranks least-explored assets next.
+Each phase runs in a fresh session: resume from `metadata.json`, `scope.txt`, `findings.md` and
+the target playbook. Record notes with `kratos note intent|fact --asset <a> --text <t>`;
+`kratos coverage` shows linkage, `kratos plan` ranks least-explored assets. Subagents share one
+findings file: record via `pentest_note_finding` / `kratos_note_finding` / `findings.py add` (file
+lock; rebuilds `findings.json`), never prose findings to the parent.
 
 ### Phase rules — egress
 

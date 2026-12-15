@@ -187,6 +187,18 @@
       "needs": ["python"]
     },
     {
+      "id": "browser-proxy-capture",
+      "title": "browser/proxy open->capture->close lifecycle (second open 2, teardown verifies capture)",
+      "impl": "browser_proxy_capture",
+      "needs": ["python"]
+    },
+    {
+      "id": "shared-write-subagents",
+      "title": "shared findings write lock (4 concurrent adds, MCP note_finding rebuild, ad/cloud subagents, OOS 2)",
+      "impl": "shared_write_subagents",
+      "needs": ["python"]
+    },
+    {
       "id": "w3-noise-cache",
       "title": "identical-GET cache hit + duplicates_avoided in accounting",
       "impl": "w3_noise_cache",

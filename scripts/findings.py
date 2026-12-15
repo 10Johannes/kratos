@@ -35,6 +35,7 @@ ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import kratos_cvss as cvss  # noqa: E402
 import kratos_evidence as kev  # noqa: E402
+from kratos_lock import file_lock  # noqa: E402
 
 SEVERITIES = ("critical", "high", "medium", "low", "info", "informational")
 RANK = {"informational": 0, "info": 0, "low": 1, "medium": 2, "high": 3, "critical": 4}
@@ -326,25 +327,32 @@ def cmd_add(args):
     if args.severity not in SEVERITIES:
         print(f"--severity must be one of: {', '.join(SEVERITIES)}", file=sys.stderr)
         return 3
-    fid = args.id or next_id(eng)
-    cvss_field = args.cvss or "n/a"
-    tags_field = ", ".join(t.strip() for t in (args.tags or "").split(",") if t.strip()) or "none"
-    target_field = args.target or "n/a"
-    evidence_field = args.evidence or f"evidence/{fid.lower()}/"
-    block = [
-        f"## {fid} {args.title} — {args.severity}",
-        f"- Class: {args.klass or 'fixture'}  ·  CVSS: {cvss_field}  ·  Tags: {tags_field}",
-        f"- Target: {target_field}   Evidence: {evidence_field}",
-        f"- Summary: {args.summary or ''}",
-        f"- PoC: {args.poc or ''}",
-        "",
-    ]
     md_path = eng / "findings.md"
-    with md_path.open("a", encoding="utf-8", newline="\n") as fh:
-        fh.write("\n" + "\n".join(block) + "\n")
-    rc = build_state(args.root, slug)
-    if rc != 0:
-        return rc
+    # Concurrent subagents share findings.md + findings.json: hold the lock across id allocation,
+    # append and the state rebuild so two children cannot pick the same id or clobber each other.
+    try:
+        with file_lock(md_path):
+            fid = args.id or next_id(eng)
+            cvss_field = args.cvss or "n/a"
+            tags_field = ", ".join(t.strip() for t in (args.tags or "").split(",") if t.strip()) or "none"
+            target_field = args.target or "n/a"
+            evidence_field = args.evidence or f"evidence/{fid.lower()}/"
+            block = [
+                f"## {fid} {args.title} — {args.severity}",
+                f"- Class: {args.klass or 'fixture'}  ·  CVSS: {cvss_field}  ·  Tags: {tags_field}",
+                f"- Target: {target_field}   Evidence: {evidence_field}",
+                f"- Summary: {args.summary or ''}",
+                f"- PoC: {args.poc or ''}",
+                "",
+            ]
+            with md_path.open("a", encoding="utf-8", newline="\n") as fh:
+                fh.write("\n" + "\n".join(block) + "\n")
+            rc = build_state(args.root, slug)
+            if rc != 0:
+                return rc
+    except TimeoutError as exc:
+        print(f"findings lock timeout: {exc}", file=sys.stderr)
+        return 4
     print(f"added {fid} to {md_path} and rebuilt findings.json")
     return 0
 

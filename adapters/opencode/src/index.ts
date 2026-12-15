@@ -7,7 +7,7 @@
  *
  * Tools are registered under the `pentest` namespace:
  *   pentest_docker_init, pentest_exec, pentest_exec_async, pentest_job,
- *   pentest_scope, pentest_egress, pentest_report
+ *   pentest_scope, pentest_egress, pentest_report, pentest_note_finding
  *
  * Playbooks in <toolkit>/playbooks are registered as skills at load time, so
  * there is no copy/sync step for OpenCode.
@@ -156,6 +156,26 @@ function shellArgs(script: string): { bin: string; args: string[] } {
     return { bin: "powershell", args: ["-NoProfile", "-ExecutionPolicy", "Bypass", "-File", script] }
   }
   return { bin: "bash", args: [script] }
+}
+
+async function runPython(script: string, args: string[]): Promise<RunResult> {
+  const candidates: Array<{ bin: string; args: string[] }> = []
+  if (process.env.KRATOS_PYTHON) {
+    candidates.push({ bin: process.env.KRATOS_PYTHON, args: [script, ...args] })
+  } else if (isWin()) {
+    candidates.push({ bin: "py", args: ["-3", script, ...args] })
+    candidates.push({ bin: "python", args: [script, ...args] })
+  } else {
+    candidates.push({ bin: "python3", args: [script, ...args] })
+    candidates.push({ bin: "python", args: [script, ...args] })
+  }
+  let last: RunResult = { code: 127, stdout: "", stderr: "python not found", timedOut: false }
+  for (const c of candidates) {
+    const r = await runProcess(c.bin, c.args, 60_000)
+    if (r.code !== 127 && !/ENOENT|not found/i.test(r.stderr)) return r
+    last = r
+  }
+  return last
 }
 
 function normalizeScopeValue(value: string): string {
@@ -373,6 +393,42 @@ export default Plugin.define({
           if (content.trim() === "") return text("(job produced no output yet)")
           const lines = content.split(/\r?\n/)
           return text(lines.slice(-n).join("\n"))
+        },
+      })
+
+      editor.add({
+        name: "note_finding",
+        description:
+          "Append a finding to findings.md under the shared file lock and rebuild findings.json. Subagents use this instead of returning prose findings to the parent; concurrent children cannot clobber ids or state.",
+        input: {
+          type: "object",
+          properties: {
+            title: { type: "string" },
+            severity: { type: "string", enum: ["informational", "info", "low", "medium", "high", "critical"] },
+            class: { type: "string", description: "Playbook/class name, e.g. vuln-xss" },
+            target: { type: "string" },
+            evidence: { type: "string", description: "Evidence directory, e.g. evidence/vuln-xss-search-q/" },
+            cvss: { type: "string" },
+            tags: { type: "string" },
+            summary: { type: "string" },
+            poc: { type: "string" },
+            id: { type: "string", description: "Optional explicit finding id (e.g. F-07)" },
+          },
+          required: ["title", "severity"],
+          additionalProperties: false,
+        },
+        options: { namespace: "pentest", codemode: true },
+        execute: async (input: any) => {
+          const slug = requireSlug()
+          const args = ["add", "--title", String(input.title), "--severity", String(input.severity)]
+          for (const key of ["class", "target", "evidence", "cvss", "tags", "summary", "poc", "id"] as const) {
+            const value = input[key]
+            if (value !== undefined && value !== null && String(value) !== "") args.push(`--${key}`, String(value))
+          }
+          args.push("--engagement", slug)
+          const r = await runPython(path.join(SCRIPTS, "findings.py"), args)
+          const out = [r.stdout, r.stderr].filter(Boolean).join("\n").trim()
+          return text(`exit=${r.code}\n${out || "(no output)"}`)
         },
       })
 

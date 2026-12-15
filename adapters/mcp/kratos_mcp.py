@@ -241,28 +241,18 @@ def tool_note_finding(args):
         raise RuntimeError("severity must be informational|low|medium|high|critical")
 
     slug = engagement_slug(args.get("engagement"))
-    eng = engagement_dir(slug)
-    path = eng / "findings.md"
-    if path.is_file():
-        body = path.read_text(encoding="utf-8")
-    else:
-        body = "# Findings\n"
-        path.write_text(body, encoding="utf-8", newline="\n")
-    seq = len(re.findall(r"^##\s+F-\d+", body, re.M)) + 1
-    fid = args.get("id") or f"F-{seq:02d}"
-
-    lines = [
-        "",
-        f"## {fid} {title} - {severity}",
-        f"- Class: {args.get('class') or 'n/a'}  ·  CVSS: {args.get('cvss') or 'n/a'}  ·  Tags: {args.get('tags') or 'n/a'}",
-        f"- Target: {args.get('target') or 'n/a'}   Evidence: {args.get('evidence') or 'n/a'}",
-        f"- Summary: {args.get('summary') or 'n/a'}",
-        f"- PoC: {args.get('poc') or 'marker first; see evidence package'}",
-        "",
-    ]
-    with path.open("a", encoding="utf-8", newline="\n") as fh:
-        fh.write("\n".join(lines))
-    return f"appended {fid} to {path}"
+    engagement_dir(slug)
+    # Shared write path: findings.py add holds the file lock across id allocation, append and the
+    # findings.json rebuild, so concurrent subagents cannot clobber findings.md or duplicate ids.
+    argv = [python_exe(), str(SCRIPTS / "findings.py"), "add",
+            "--title", str(title), "--severity", severity]
+    for key in ("class", "target", "evidence", "cvss", "tags", "summary", "poc", "id"):
+        if args.get(key):
+            argv += ["--" + key, str(args[key])]
+    if slug:
+        argv += ["--engagement", slug]
+    code, out = run(argv, 120)
+    return f"exit={code}\n{out.strip()}", code != 0
 
 
 def tool_state(args):
@@ -379,6 +369,132 @@ def tool_retest(args):
     return f"exit={code}\n{out.strip()}", code != 0
 
 
+BROWSER_CAPTURE_SCRIPT = '''#!/usr/bin/env python3
+"""One-shot Playwright capture: HAR + trace + screenshot into the engagement evidence dir."""
+import argparse
+import os
+from playwright.sync_api import sync_playwright
+
+ap = argparse.ArgumentParser()
+ap.add_argument("--url", required=True)
+ap.add_argument("--out", required=True)
+ap.add_argument("--timeout", type=int, default=30)
+args = ap.parse_args()
+os.makedirs(args.out, exist_ok=True)
+har = os.path.join(args.out, "traffic.har")
+trace = os.path.join(args.out, "trace.zip")
+shot = os.path.join(args.out, "screenshot.png")
+status = None
+title = ""
+error = None
+with sync_playwright() as p:
+    browser = p.chromium.launch(args=["--no-sandbox"])
+    ctx = browser.new_context(
+        ignore_https_errors=True,
+        record_har_path=har,
+        record_har_content="embed",
+        viewport={"width": 1280, "height": 800},
+    )
+    ctx.tracing.start(screenshots=True, snapshots=True, sources=True)
+    page = ctx.new_page()
+    try:
+        resp = page.goto(args.url, wait_until="load", timeout=args.timeout * 1000)
+        status = resp.status if resp else None
+        page.wait_for_timeout(500)
+        title = page.title()
+        page.screenshot(path=shot, full_page=True)
+    except Exception as exc:
+        error = str(exc)[:300]
+    finally:
+        ctx.tracing.stop(path=trace)
+        ctx.close()
+        browser.close()
+if error:
+    print("capture error:", error)
+    raise SystemExit(1)
+print("captured", args.url, "status=" + str(status), "title=" + title)
+print("evidence:", har, trace, shot)
+'''
+
+
+def tool_browser(args):
+    """Open/capture/close Playwright capture sessions (HAR + trace evidence, through kx)."""
+    action = args.get("action")
+    if action not in {"open", "capture", "close", "list"}:
+        raise RuntimeError("action must be open|capture|close|list")
+    slug = engagement_slug(args.get("engagement"))
+    eng = engagement_dir(slug)
+    script = str(SCRIPTS / "kratos-browser.py")
+    if action == "open":
+        argv = [python_exe(), script, "open"]
+        if args.get("label"):
+            argv += ["--label", str(args["label"])]
+        if args.get("target"):
+            argv += ["--target", str(args["target"])]
+        argv += ["--engagement", slug]
+        code, out = run(argv, 60)
+        return f"exit={code}\n{out.strip()}", code != 0
+    if action == "close":
+        sid = args.get("id")
+        if not sid:
+            raise RuntimeError("close requires id")
+        argv = [python_exe(), script, "close", str(sid)]
+        if args.get("note"):
+            argv += ["--note", str(args["note"])]
+        argv += ["--engagement", slug]
+        code, out = run(argv, 60)
+        return f"exit={code}\n{out.strip()}", code != 0
+    if action == "list":
+        code, out = run([python_exe(), script, "list", "--engagement", slug], 60)
+        return f"exit={code}\n{out.strip()}", code != 0
+    # capture
+    url = args.get("url")
+    if not url:
+        raise RuntimeError("capture requires url")
+    rc_cur, cur = run([python_exe(), script, "current", "--engagement", slug], 30)
+    sid = cur.strip().splitlines()[-1].strip() if rc_cur == 0 and cur.strip() else ""
+    if not re.fullmatch(r"B-\d+", sid or ""):
+        raise RuntimeError("no open browser session - call kratos_browser action=open first")
+    scripts_dir = eng / "scripts"
+    scripts_dir.mkdir(parents=True, exist_ok=True)
+    (scripts_dir / "browser_capture.py").write_text(
+        BROWSER_CAPTURE_SCRIPT, encoding="utf-8", newline="\n")
+    timeout = int(args.get("timeout_seconds") or 30)
+    timeout = max(5, min(timeout, 120))
+    out_dir = f"/workspace/evidence/browser-{sid}"
+    command = (f"python3 /workspace/scripts/browser_capture.py --url {shlex.quote(str(url))} "
+               f"--out {shlex.quote(out_dir)} --timeout {timeout}")
+    code, out = run(kx_argv(command), timeout + 90, {"KRATOS_ENGAGEMENT": slug})
+    return f"exit={code}\n{out.strip() or '(no output)'}", code == -1 or denied(out)
+
+
+def tool_proxy(args):
+    """Open/close/list proxy capture sessions (explicit lifecycle; close verifies capture)."""
+    action = args.get("action")
+    if action not in {"open", "close", "list"}:
+        raise RuntimeError("action must be open|close|list")
+    argv = [python_exe(), str(SCRIPTS / "kratos-proxy.py"), action]
+    if action == "open":
+        if args.get("label"):
+            argv += ["--label", str(args["label"])]
+        if args.get("target"):
+            argv += ["--target", str(args["target"])]
+    if action == "close":
+        sid = args.get("id")
+        if not sid:
+            raise RuntimeError("close requires id")
+        argv.append(str(sid))
+        if args.get("capture"):
+            argv += ["--capture", str(args["capture"])]
+        if args.get("note"):
+            argv += ["--note", str(args["note"])]
+    slug = engagement_slug(args.get("engagement"))
+    if slug:
+        argv += ["--engagement", slug]
+    code, out = run(argv, 60)
+    return f"exit={code}\n{out.strip()}", code != 0
+
+
 def tool_c2(args):
     """Open/close/list C2 session records. `kx` enforces the gate from the same file."""
     action = args.get("action")
@@ -462,7 +578,8 @@ TOOLS = {
         },
         "handler": tool_playbook,
     },
-    "kratos_note_finding": {        "description": "Append a finding to findings.md in the conventions format (heading plus Class/CVSS/Tags, Target/Evidence, Summary, PoC).",
+    "kratos_note_finding": {
+        "description": "Append a finding to findings.md under an exclusive file lock and rebuild findings.json (heading plus Class/CVSS/Tags, Target/Evidence, Summary, PoC). Safe for concurrent subagents.",
         "inputSchema": {
             "type": "object",
             "properties": {
@@ -545,6 +662,41 @@ TOOLS = {
         "description": "Run the egress health check: WireGuard handshake, egress IP, DNS, IP baseline.",
         "inputSchema": {"type": "object", "properties": {}},
         "handler": tool_egress,
+    },
+    "kratos_browser": {
+        "description": "Open/capture/close Playwright browser capture sessions. open refuses a second open; capture navigates a URL through kx and writes HAR + trace + screenshot to evidence/browser-<id>/; close verifies the capture on disk.",
+        "inputSchema": {
+            "type": "object",
+            "properties": {
+                "action": {"type": "string", "enum": ["open", "capture", "close", "list"]},
+                "url": {"type": "string", "description": "In-scope URL for action=capture"},
+                "id": {"type": "string", "description": "Session id for close (e.g. B-01)"},
+                "label": {"type": "string"},
+                "target": {"type": "string"},
+                "timeout_seconds": {"type": "number"},
+                "note": {"type": "string"},
+                "engagement": {"type": "string"},
+            },
+            "required": ["action"],
+        },
+        "handler": tool_browser,
+    },
+    "kratos_proxy": {
+        "description": "Explicit open/close proxy capture sessions (modelled on c2-session): open refuses a second concurrent open; close verifies a non-empty capture artifact (HAR/flows) in evidence/proxy-<id>/ and records capture_verified.",
+        "inputSchema": {
+            "type": "object",
+            "properties": {
+                "action": {"type": "string", "enum": ["open", "close", "list"]},
+                "id": {"type": "string", "description": "Session id for close (e.g. P-01)"},
+                "label": {"type": "string"},
+                "target": {"type": "string"},
+                "capture": {"type": "string", "description": "Optional explicit capture path (relative to engagement)"},
+                "note": {"type": "string"},
+                "engagement": {"type": "string"},
+            },
+            "required": ["action"],
+        },
+        "handler": tool_proxy,
     },
     "kratos_c2": {
         "description": "Open, close or list C2 session records. An open session without teardown blocks new C2 commands in kx (exit 5). Closing records killed/removed/verified.",

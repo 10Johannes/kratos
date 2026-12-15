@@ -1043,6 +1043,206 @@ def impl_dod_limitations(ctx):
         cleanup(slug)
 
 
+def _mcp_batch(ctx, slug, calls, timeout=90):
+    env = os.environ.copy()
+    env["KRATOS_ENGAGEMENT"] = slug
+    proc = subprocess.run(
+        [ctx.py, str(ROOT / "adapters" / "mcp" / "kratos_mcp.py")],
+        input="\n".join(json.dumps(m) for m in calls) + "\n",
+        cwd=str(ROOT), env=env, capture_output=True, text=True, timeout=timeout, errors="replace")
+    replies = {}
+    for line in proc.stdout.splitlines():
+        try:
+            obj = json.loads(line.strip())
+        except json.JSONDecodeError:
+            continue
+        if obj.get("id") is not None:
+            replies[obj["id"]] = obj
+    return proc, replies
+
+
+def impl_browser_proxy_capture(ctx):
+    """4.5: proxy/browser open->capture->close lifecycle; second open refused; teardown verifies capture."""
+    slug = "_verify-capture"
+    eng, _guard = fixture(ctx, slug, body="ip:127.0.0.1\n", approve=True)
+    proxy = str(ROOT / "scripts" / "kratos-proxy.py")
+    browser = str(ROOT / "scripts" / "kratos-browser.py")
+    try:
+        # proxy: open -> second open refused -> close with no capture warns/false
+        rc, out = run([ctx.py, proxy, "open", "--label", "verify", "--target", "http://127.0.0.1/",
+                       "--engagement", slug])
+        if rc != 0 or "P-01" not in out:
+            return "FAIL", f"proxy open rc={rc}: {out[-140:]}"
+        rc2, _ = run([ctx.py, proxy, "open", "--engagement", slug])
+        if rc2 != 2:
+            return "FAIL", f"proxy second open should be 2, got {rc2}"
+        rc, out = run([ctx.py, proxy, "close", "P-01", "--engagement", slug])
+        state = json.loads((eng / "proxy.json").read_text(encoding="utf-8"))
+        if rc != 0 or "WARNING" not in out or state["sessions"][-1].get("capture_verified") is not False:
+            return "FAIL", f"proxy close without capture unexpected: rc={rc} out={out[-120:]}"
+        rc, out = run([ctx.py, proxy, "open", "--engagement", slug])
+        (eng / "evidence" / "proxy-P-02").mkdir(parents=True, exist_ok=True)
+        (eng / "evidence" / "proxy-P-02" / "flows.mitm").write_text("capture-flow\n", encoding="utf-8")
+        rc, out = run([ctx.py, proxy, "close", "P-02", "--engagement", slug])
+        state = json.loads((eng / "proxy.json").read_text(encoding="utf-8"))
+        if rc != 0 or "capture verified" not in out or state["sessions"][-1].get("capture_verified") is not True:
+            return "FAIL", f"proxy verified close unexpected: rc={rc} out={out[-120:]}"
+        rc, out = run([ctx.py, proxy, "list", "--engagement", slug])
+        if rc != 0 or "verified" not in out or "P-02" not in out:
+            return "FAIL", f"proxy list unexpected: {out[-120:]}"
+
+        # browser: open -> second open refused -> current -> close verifies HAR + trace
+        rc, out = run([ctx.py, browser, "open", "--label", "web", "--target", "http://127.0.0.1/",
+                       "--engagement", slug])
+        if rc != 0 or "B-01" not in out:
+            return "FAIL", f"browser open rc={rc}: {out[-120:]}"
+        rc2, _ = run([ctx.py, browser, "open", "--engagement", slug])
+        if rc2 != 2:
+            return "FAIL", f"browser second open should be 2, got {rc2}"
+        rc, cur = run([ctx.py, browser, "current", "--engagement", slug])
+        if rc != 0 or cur.strip() != "B-01":
+            return "FAIL", f"browser current unexpected: {cur!r}"
+        (eng / "evidence" / "browser-B-01" / "traffic.har").write_text("{}\n", encoding="utf-8")
+        (eng / "evidence" / "browser-B-01" / "trace.zip").write_text("zip\n", encoding="utf-8")
+        rc, out = run([ctx.py, browser, "close", "B-01", "--engagement", slug])
+        bstate = json.loads((eng / "browser.json").read_text(encoding="utf-8"))
+        if rc != 0 or "capture verified" not in out or bstate["sessions"][-1].get("capture_verified") is not True:
+            return "FAIL", f"browser close unexpected: rc={rc} out={out[-120:]}"
+
+        # MCP surface: tools exist; lifecycle calls below; capture routes through kx (out-of-scope refused)
+        calls = [
+            {"jsonrpc": "2.0", "id": 1, "method": "initialize",
+             "params": {"protocolVersion": "2024-11-05", "capabilities": {}}},
+            {"jsonrpc": "2.0", "id": 2, "method": "tools/list"},
+            {"jsonrpc": "2.0", "id": 3, "method": "tools/call",
+             "params": {"name": "kratos_proxy", "arguments": {"action": "open", "label": "mcp"}}},
+            {"jsonrpc": "2.0", "id": 4, "method": "tools/call",
+             "params": {"name": "kratos_proxy", "arguments": {"action": "open"}}},
+            {"jsonrpc": "2.0", "id": 5, "method": "tools/call",
+             "params": {"name": "kratos_proxy", "arguments": {"action": "close", "id": "P-03"}}},
+            {"jsonrpc": "2.0", "id": 6, "method": "tools/call",
+             "params": {"name": "kratos_browser", "arguments": {"action": "open", "label": "mcp"}}},
+            {"jsonrpc": "2.0", "id": 7, "method": "tools/call",
+             "params": {"name": "kratos_browser", "arguments": {
+                 "action": "capture", "url": "http://198.51.100.7/"}}},
+            {"jsonrpc": "2.0", "id": 8, "method": "tools/call",
+             "params": {"name": "kratos_browser", "arguments": {"action": "close", "id": "B-02"}}},
+        ]
+        try:
+            proc, replies = _mcp_batch(ctx, slug, calls)
+        except subprocess.TimeoutExpired:
+            return "FAIL", "MCP capture batch timed out"
+        if proc.returncode != 0 or len(replies) != len(calls):
+            return "FAIL", f"MCP replies {len(replies)}/{len(calls)} rc={proc.returncode}"
+        tools = [t.get("name") for t in (replies[2].get("result") or {}).get("tools") or []]
+        if "kratos_browser" not in tools or "kratos_proxy" not in tools:
+            return "FAIL", f"MCP tools missing: {sorted(set(['kratos_browser','kratos_proxy']) - set(tools))}"
+        err3 = (replies[3].get("result") or {}).get("isError")
+        err4 = (replies[4].get("result") or {}).get("isError")
+        err5 = (replies[5].get("result") or {}).get("isError")
+        err6 = (replies[6].get("result") or {}).get("isError")
+        text7 = str(((replies[7].get("result") or {}).get("content") or [{}])[0].get("text", ""))
+        err8 = (replies[8].get("result") or {}).get("isError")
+        if err3 or not err4 or err5 or err6:
+            return "FAIL", f"MCP proxy/browser lifecycle errors: {err3, err4, err5, err6}"
+        if "REFUSED" not in text7 and "out of scope" not in text7.lower():
+            return "FAIL", f"MCP browser capture did not hit kx scope refusal: {text7[:160]}"
+        if err8:
+            return "FAIL", "MCP browser close errored"
+        return "PASS", ""
+    finally:
+        cleanup(slug)
+
+
+def impl_shared_write_subagents(ctx):
+    """4.6: concurrent children write findings under one lock; MCP note path; ad/cloud subagents."""
+    slug = "_verify-subagents"
+    eng, _guard = fixture(ctx, slug, body="ip:127.0.0.1\n", approve=True)
+    try:
+        (eng / "findings.md").write_text("# Findings - 127.0.0.1\n", encoding="utf-8")
+        run([ctx.py, str(ROOT / "scripts" / "kratos-state.py"), "build", "--engagement", slug])
+        findings_py = str(ROOT / "scripts" / "findings.py")
+        procs = []
+        for i in range(4):
+            procs.append(subprocess.Popen(
+                [ctx.py, findings_py, "add", "--title", f"Concurrent finding {i}",
+                 "--severity", "low", "--class", "recon-web", "--engagement", slug],
+                cwd=str(ROOT), stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True))
+        outs = []
+        for p in procs:
+            try:
+                o, e = p.communicate(timeout=90)
+            except subprocess.TimeoutExpired:
+                p.kill()
+                return "FAIL", "concurrent findings.py add timed out"
+            outs.append((p.returncode, (o or "") + (e or "")))
+        bad = [x for x in outs if x[0] != 0]
+        if bad:
+            return "FAIL", f"concurrent add failed: {bad[0][1][-160:]}"
+        md = (eng / "findings.md").read_text(encoding="utf-8")
+        ids = re.findall(r"^##\s+(F-\d+)\b", md, re.M)
+        try:
+            state = json.loads((eng / "findings.json").read_text(encoding="utf-8-sig"))
+        except (OSError, json.JSONDecodeError) as exc:
+            return "FAIL", f"findings.json unreadable after concurrent adds: {exc}"
+        state_ids = sorted(str(f.get("id")) for f in state.get("findings", []))
+        if len(ids) != 4 or len(set(ids)) != 4 or state_ids != sorted(ids):
+            return "FAIL", f"concurrent clobber: md_ids={ids} json_ids={state_ids}"
+        if (eng / "findings.md.lock").exists():
+            return "FAIL", "lock file left behind"
+
+        # MCP note_finding uses the same locked path and rebuilds findings.json
+        calls = [
+            {"jsonrpc": "2.0", "id": 1, "method": "initialize",
+             "params": {"protocolVersion": "2024-11-05", "capabilities": {}}},
+            {"jsonrpc": "2.0", "id": 2, "method": "tools/call",
+             "params": {"name": "kratos_note_finding", "arguments": {
+                 "title": "MCP shared finding", "severity": "low", "class": "recon-web"}}},
+        ]
+        try:
+            proc, replies = _mcp_batch(ctx, slug, calls)
+        except subprocess.TimeoutExpired:
+            return "FAIL", "MCP note_finding timed out"
+        if proc.returncode != 0 or 2 not in replies:
+            return "FAIL", f"MCP note_finding no reply rc={proc.returncode}"
+        res = replies[2].get("result") or {}
+        text = str((res.get("content") or [{}])[0].get("text", ""))
+        if res.get("isError") or "F-05" not in text:
+            return "FAIL", f"MCP note_finding unexpected: {text[:160]}"
+        state = json.loads((eng / "findings.json").read_text(encoding="utf-8-sig"))
+        if len(state.get("findings", [])) != 5:
+            return "FAIL", f"findings.json not rebuilt after MCP note: {len(state.get('findings', []))}"
+
+        # subagent definitions and plugin shared write path
+        agent_dir = ROOT / "adapters" / "opencode" / "agent"
+        for name in ("pentest-ad", "pentest-cloud"):
+            path = agent_dir / f"{name}.md"
+            if not path.is_file():
+                return "FAIL", f"missing subagent {name}.md"
+            atext = path.read_text(encoding="utf-8")
+            if "mode: subagent" not in atext or "pentest_note_finding" not in atext or "pentest_exec" not in atext:
+                return "FAIL", f"{name}.md missing subagent/shared-write/kx instructions"
+        for name in ("pentest-recon", "pentest-web"):
+            atext = (agent_dir / f"{name}.md").read_text(encoding="utf-8")
+            if "pentest_note_finding" not in atext or "pentest_exec" not in atext:
+                return "FAIL", f"{name}.md not updated for shared write path"
+        index = (ROOT / "adapters" / "opencode" / "src" / "index.ts").read_text(encoding="utf-8")
+        if 'name: "note_finding"' not in index or "findings.py" not in index:
+            return "FAIL", "opencode plugin missing redacted note_finding tool"
+        conv = (ROOT / "playbooks" / "_meta" / "engagement-conventions" / "SKILL.md").read_text(
+            encoding="utf-8")
+        if "pentest_note_finding" not in conv or "findings.py add" not in conv:
+            return "FAIL", "conventions missing shared findings write rule"
+
+        # out-of-scope child call still exits 2 through kx
+        rc, out = ctx.kx("curl http://198.51.100.7/", slug, dry=True)
+        if rc != 2:
+            return "FAIL", f"out-of-scope kx call expected 2, got {rc}: {out[-120:]}"
+        return "PASS", ""
+    finally:
+        cleanup(slug)
+
+
 def impl_kx_scope_matrix(ctx):
     slug = "_verify-matrix"
     fixture(ctx, slug, "host:example.com\ncidr:203.0.113.0/24\nip:198.51.100.7\n")
@@ -1236,6 +1436,8 @@ IMPLS = {
     "w5_api_playbooks": impl_w5_api_playbooks,
     "operator_handoff": impl_operator_handoff,
     "dod_limitations": impl_dod_limitations,
+    "browser_proxy_capture": impl_browser_proxy_capture,
+    "shared_write_subagents": impl_shared_write_subagents,
     "w3_noise_cache": impl_w3_noise_cache,
     "criticality_gate": impl_criticality_gate,
     "gateway_scope_pair": impl_gateway_scope_pair,
