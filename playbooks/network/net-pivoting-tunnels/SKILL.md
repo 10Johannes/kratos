@@ -2,6 +2,8 @@
 name: net-pivoting-tunnels
 description: "Pivot through an approved foothold into internal networks: map what the foothold can reach, establish local/remote/dynamic tunnels (ssh -L/-R/-D, socat), prove connectivity with a marker, and use scope-limited scanning through the tunnel. Requires agent decision, in scope before use. Triggers: 'pivot', 'pivoting', 'tunnel', 'port forward', 'ssh -L', 'ssh -R', 'ssh -D', 'socks proxy', 'socat', 'internal network access', 'net-pivoting'."
 attack: [T1090, T1572]
+cwe: [CWE-284]
+last_reviewed: 2026-12-15
 risk: high
 intensity: [stealth, balanced, aggressive]
 ---

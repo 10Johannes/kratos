@@ -2,6 +2,8 @@
 name: net-file-transfer-exfil
 description: "Move files between operator and target over approved channels — tooling in, marker evidence out — with integrity checks and cleanup. Real client-data exfiltration is never permitted in this toolkit. Triggers: 'file transfer', 'upload', 'download', 'exfil', 'curl upload', 'base64 transfer', 'scp', 'socat transfer', 'checksum', 'net-file-transfer'."
 attack: [T1105, T1048]
+cwe: [CWE-200]
+last_reviewed: 2026-12-15
 risk: high
 intensity: [stealth, balanced, aggressive]
 ---

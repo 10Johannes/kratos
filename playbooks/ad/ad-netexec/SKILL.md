@@ -2,6 +2,8 @@
 name: ad-netexec
 description: "Validate and use Active Directory credentials with NetExec: authentication checks, share and session mapping, and approved post-authentication actions. Dumping SAM/LSA/NTDS and remote execution are in scope. Triggers: 'netexec', 'nxc', 'crackmapexec', 'credential validation', 'pass the hash', 'smb shares', 'winrm', 'sam dump', 'lsa dump', 'ntds', 'ad-netexec'."
 attack: [T1021.002, T1110]
+cwe: [CWE-522, CWE-287]
+last_reviewed: 2026-12-15
 risk: high
 intensity: [stealth, balanced, aggressive]
 ---

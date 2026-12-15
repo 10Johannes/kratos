@@ -2,7 +2,9 @@
 name: vuln-ssti
 description: "Detect server-side template injection and fingerprint the engine: arithmetic probes across template syntaxes, an output-based engine decision tree, and a marker-render PoC. OS-command payloads are documented for the report and executed only in scope. Triggers: 'ssti', 'template injection', 'server-side template injection', 'jinja', 'twig', 'freemarker', 'velocity', 'thymeleaf', 'smarty', 'template engine', 'vuln-ssti'."
 attack: [T1190, T1059]
+cwe: [CWE-1336, CWE-94]
 wstg: [WSTG-INPV-18]
+last_reviewed: 2026-12-15
 risk: high
 intensity: [stealth, balanced, aggressive]
 ---

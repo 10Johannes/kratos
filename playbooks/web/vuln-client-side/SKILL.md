@@ -2,7 +2,9 @@
 name: vuln-client-side
 description: "Test the browser-side surface: DOM sinks reachable from URL input, prototype pollution through query and JSON merges, DOM clobbering, postMessage handlers with weak origin checks, and secrets left in client storage or bundles. Browser-driven where a browser is the only way to see the behaviour. Triggers: 'client side', 'dom xss', 'dom clobbering', 'prototype pollution', 'postmessage', 'web messaging', 'localstorage token', 'spa route', 'client-side path traversal', 'vuln-client-side'."
 attack: [T1059.007]
+cwe: [CWE-79, CWE-1321]
 wstg: [WSTG-CLNT-01, WSTG-CLNT-11, WSTG-CLNT-12]
+last_reviewed: 2026-12-15
 risk: medium
 intensity: [stealth, balanced, aggressive]
 ---

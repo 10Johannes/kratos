@@ -2,7 +2,9 @@
 name: vuln-request-smuggling
 description: "Detect HTTP request smuggling and desynchronization: front-end/back-end parsing differences via timing probes, CL.TE and TE.CL signatures, and header-handling anomalies. Timing-signature proof only; poisoning exploitation is in scope. Triggers: 'request smuggling', 'http smuggling', 'cl.te', 'te.cl', 'desync', 'transfer-encoding', 'content-length mismatch', 'h2c'."
 attack: [T1190]
+cwe: [CWE-444]
 wstg: [WSTG-INPV-15]
+last_reviewed: 2026-12-15
 risk: high
 intensity: [balanced, aggressive]
 ---

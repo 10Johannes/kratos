@@ -187,6 +187,12 @@
       "needs": ["python"]
     },
     {
+      "id": "taxonomy-backfill",
+      "title": "cwe + last_reviewed on all playbooks, WSTG backfill, lint fails on missing keys, intel flags stale",
+      "impl": "taxonomy_backfill",
+      "needs": ["python"]
+    },
+    {
       "id": "operator-handoff",
       "title": "ask_operator handoff (kx exit 10 pending, 2nd ask refused, complete/expiry resumes, docs)",
       "impl": "operator_handoff",

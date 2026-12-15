@@ -2,6 +2,8 @@
 name: ad-privesc-lateral
 description: "Validate Active Directory privilege-escalation and lateral-movement paths: ACL abuse, delegation (unconstrained/constrained/RBCD), GPO control, and admin-rights mapping. Validation is read-only; exploitation is in scope. Triggers: 'ad privesc', 'acl abuse', 'genericall', 'writedacl', 'delegation', 'rbcd', 'unconstrained delegation', 'gpo abuse', 'lateral movement', 'ad-privesc'."
 attack: [T1098, T1484, T1550.002]
+cwe: [CWE-269, CWE-732]
+last_reviewed: 2026-12-15
 risk: high
 intensity: [stealth, balanced, aggressive]
 ---

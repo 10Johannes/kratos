@@ -2,6 +2,8 @@
 name: evasion-linux
 description: "Assess Linux defense-evasion surfaces in a lab: auditd/journald state, shell-history hygiene, process renaming, and log-awareness mapping. Inventory and lab execution only; client log tampering is refused. Triggers: 'linux evasion', 'auditd', 'journald', 'history', 'process hiding', 'log evasion', 'evasion-linux'."
 attack: [T1562, T1070]
+cwe: [CWE-693]
+last_reviewed: 2026-12-15
 risk: high
 intensity: [stealth, balanced, aggressive]
 ---

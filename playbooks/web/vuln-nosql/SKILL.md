@@ -2,7 +2,9 @@
 name: vuln-nosql
 description: "Find NoSQL injection in document stores and search backends: operator injection in JSON bodies and query strings, boolean and regex-based blind extraction, server-side $where execution, and aggregation-pipeline injection, with a marker document as proof. Triggers: 'nosql', 'nosql injection', 'mongodb', 'mongo', '$ne', '$gt', '$regex', '$where', 'couchdb', 'elasticsearch injection', 'json body injection', 'operator injection'."
 attack: [T1190]
+cwe: [CWE-943, CWE-20]
 wstg: [WSTG-INPV-05]
+last_reviewed: 2026-12-15
 risk: high
 intensity: [stealth, balanced, aggressive]
 ---

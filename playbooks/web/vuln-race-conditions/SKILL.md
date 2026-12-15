@@ -2,6 +2,9 @@
 name: vuln-race-conditions
 description: "Test for race conditions and time-of-check/time-of-use flaws with controlled parallel bursts: single-use token replay, duplicate redemption, and limit-bypass probes on your own disposable objects. Availability-aware pacing is mandatory. Triggers: 'race condition', 'toctou', 'parallel requests', 'duplicate submission', 'coupon double spend', 'limit bypass', 'concurrent', 'race-conditions'."
 attack: [T1190]
+cwe: [CWE-362, CWE-367]
+wstg: [WSTG-BUSL-04, WSTG-BUSL-05]
+last_reviewed: 2026-12-15
 risk: high
 intensity: [balanced, aggressive]
 ---

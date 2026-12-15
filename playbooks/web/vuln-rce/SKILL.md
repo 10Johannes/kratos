@@ -2,7 +2,9 @@
 name: vuln-rce
 description: "Detect and prove Remote Code Execution via OS command injection, code/eval injection, and argument injection. Proof-first: benign marker payloads only. Triggers: 'rce', 'remote code execution', 'command injection', 'os command injection', 'code injection', 'eval injection', 'argument injection', 'shell injection', 'backtick injection'."
 attack: [T1190, T1059]
+cwe: [CWE-78, CWE-94]
 wstg: [WSTG-INPV-11, WSTG-INPV-12]
+last_reviewed: 2026-12-15
 risk: high
 intensity: [stealth, balanced, aggressive]
 ---

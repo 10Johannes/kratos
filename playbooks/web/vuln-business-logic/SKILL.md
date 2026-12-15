@@ -1,7 +1,9 @@
 ---
 name: vuln-business-logic
 description: "Model a business flow, build its assumption table, and probe logic flaws with safe mutations on your own disposable objects: quantity/price tampering, step skipping, parameter and flag abuse, and duplicate submission. Every probe is marker-valued and operator-scoped. Triggers: 'business logic', 'logic flaw', 'price tampering', 'quantity manipulation', 'step bypass', 'workflow bypass', 'parameter tampering', 'coupon abuse', 'vuln-business-logic'."
+cwe: [CWE-840, CWE-20]
 wstg: [WSTG-BUSL-01]
+last_reviewed: 2026-12-15
 risk: medium
 intensity: [stealth, balanced, aggressive]
 ---

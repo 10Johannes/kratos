@@ -2,6 +2,8 @@
 name: ad-coerced-auth-relay
 description: "Test authentication coercion and NTLM relay: LLMNR/NBT-NS/mDNS/DHCPv6 poisoning, coercion via coerce_plus (PetitPotam/DFSCoerce/PrinterBug), and relay to LDAP/ADCS HTTP endpoints. Capture/relay proof only; ADCS abuse and account takeover are in scope. Triggers: 'responder', 'mitm6', 'ntlmrelayx', 'coerce', 'petitpotam', 'printerbug', 'df scoerce', 'ntlm relay', 'llmnr poisoning', 'ad-coerced-auth'."
 attack: [T1557.001, T1187]
+cwe: [CWE-294, CWE-522]
+last_reviewed: 2026-12-15
 risk: high
 intensity: [balanced, aggressive]
 ---

@@ -2,7 +2,9 @@
 name: vuln-ssrf
 description: "Find Server-Side Request Forgery: inventory URL-accepting parameters and fetch/webhook features, prove internal reachability with benign canaries (loopback echo endpoint, cloud metadata instance-id line, or an out-of-band callback), and scope what the server can reach — paced. Proof-first: reachability markers by default; metadata credentials, dangerous schemes and internal exploitation continue in scope. Triggers: 'ssrf', 'server-side request forgery', 'url parameter', 'webhook', 'fetch url', 'internal request', 'cloud metadata', '169.254.169.254', 'imds', 'oob callback'."
 attack: [T1190]
+cwe: [CWE-918]
 wstg: [WSTG-INPV-19]
+last_reviewed: 2026-12-15
 risk: high
 intensity: [stealth, balanced, aggressive]
 ---

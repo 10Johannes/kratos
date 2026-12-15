@@ -2,6 +2,9 @@
 name: recon-api-surface
 description: "Credential-free API surface discovery for single-page apps: bootstrap the client shell with mocked auth/permission/menu responses (client-side only), record outbound API calls without sending them, harvest static bundles, enumerate runtime routes and restore the permission tree. Produces api_merged.txt and route_map.json without using any real credential or OTP. Triggers: 'api surface', 'spa recon', 'spa routes', 'route map', 'api enumeration', 'client-side routes', 'permission tree', 'recon-api-surface'."
 attack: [T1595, T1592]
+cwe: [CWE-200]
+wstg: [WSTG-INFO-06, WSTG-INFO-07]
+last_reviewed: 2026-12-15
 risk: low
 intensity: [stealth, balanced, aggressive]
 ---

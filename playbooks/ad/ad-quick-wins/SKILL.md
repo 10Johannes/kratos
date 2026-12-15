@@ -2,6 +2,8 @@
 name: ad-quick-wins
 description: "Check for high-impact AD vulnerabilities without exploiting them: Zerologon, MS17-010, PrintNightmare, GPP passwords, LAPS access, and coercion-capable hosts. Check-then-stop: detection output is the PoC; exploitation is in scope. Triggers: 'zerologon', 'ms17-010', 'printnightmare', 'gpp password', 'laps', 'quick wins', 'cve check', 'ad-quick-wins'."
 attack: [T1210]
+cwe: [CWE-287, CWE-306]
+last_reviewed: 2026-12-15
 risk: high
 intensity: [balanced, aggressive]
 ---

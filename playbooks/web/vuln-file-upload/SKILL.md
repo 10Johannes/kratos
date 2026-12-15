@@ -2,6 +2,9 @@
 name: vuln-file-upload
 description: "Inventory upload surfaces and prove unrestricted file upload: probe extension, content-type, and magic-byte validation with benign marker files, check filename traversal handling, then upload a marker .txt and prove URL retrieval. Executable uploads are in scope. Triggers: 'file upload', 'unrestricted file upload', 'upload bypass', 'avatar upload', 'webshell upload', 'file upload rce', 'extension validation', 'content-type validation', 'magic bytes', 'mime validation', 'filename traversal', 'upload path traversal'."
 attack: [T1190]
+cwe: [CWE-434, CWE-22]
+wstg: [WSTG-CONF-04, WSTG-INPV-11]
+last_reviewed: 2026-12-15
 risk: high
 intensity: [stealth, balanced, aggressive]
 ---

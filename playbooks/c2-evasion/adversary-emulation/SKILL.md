@@ -2,6 +2,8 @@
 name: adversary-emulation
 description: "Execute ATT&CK-aligned multi-stage chains from the intel library in a lab: map a chain to playbooks, run it end to end, capture telemetry expectations, and report detection gaps. Lab-scoped emulation. Triggers: 'adversary emulation', 'attack chain', 'ttp chain', 'red team simulation', 'emulation', 'kill chain', 'adversary-emulation'."
 attack: [T1078]
+cwe: [CWE-693]
+last_reviewed: 2026-12-15
 risk: high
 intensity: [stealth, balanced, aggressive]
 ---

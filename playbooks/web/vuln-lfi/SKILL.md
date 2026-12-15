@@ -2,7 +2,9 @@
 name: vuln-lfi
 description: "Find and prove path traversal and file inclusion: walk a depth ladder against file-reading parameters, detect local and remote inclusion, use PHP stream wrappers to read source, and chain an inclusion primitive into the log-poisoning playbook. Marker first, then continue in scope. Triggers: 'lfi', 'local file inclusion', 'rfi', 'path traversal', 'directory traversal', 'file read', 'php filter', 'php://filter', 'wrapper', 'include', 'off-by-slash', 'nginx alias traversal', 'vuln-lfi'."
 attack: [T1190, T1059]
+cwe: [CWE-22, CWE-98]
 wstg: [WSTG-ATHZ-01]
+last_reviewed: 2026-12-15
 risk: high
 intensity: [stealth, balanced, aggressive]
 ---

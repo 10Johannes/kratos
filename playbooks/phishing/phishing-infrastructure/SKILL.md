@@ -2,6 +2,8 @@
 name: phishing-infrastructure
 description: "Stand up authorized phishing infrastructure: an operator-owned domain with DNS/SPF/DKIM/DMARC, TLS via DNS-01, gophish/evilginx3 hosting on a VPS, a test-inbox delivery proof, and full teardown. Triggers: 'phishing infrastructure', 'gophish', 'evilginx', 'phishing domain', 'redirector', 'smtp relay', 'dns-01', 'phishing-infrastructure'."
 attack: [T1583.001, T1585.001]
+cwe: [CWE-451]
+last_reviewed: 2026-12-15
 risk: high
 intensity: [stealth, balanced, aggressive]
 ---

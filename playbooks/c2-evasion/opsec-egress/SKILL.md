@@ -2,6 +2,8 @@
 name: opsec-egress
 description: "Operate and verify the engagement egress layer: profile selection (WireGuard/ProtonVPN vs proxychains vs direct), tunnel and DNS leak checks, tool behavior under each profile, service allowlist, fingerprint hygiene, and the account-rotation workflow. Read before the first active phase of any engagement. Triggers: 'egress', 'opsec', 'proxychains', 'vpn', 'wireguard', 'protonvpn', 'tunnel check', 'dns leak', 'egress ip', 'rotation', 'opsec-egress'."
 attack: [T1090]
+cwe: [CWE-200]
+last_reviewed: 2026-12-15
 risk: medium
 intensity: [stealth, balanced, aggressive]
 ---

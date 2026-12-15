@@ -2,6 +2,8 @@
 name: ad-bloodhound
 description: "Collect and analyze Active Directory attack paths with BloodHound: remote collection via bloodhound-python, ingest, and the standard queries (shortest path to DA, kerberoastable, delegation, session edges). Collection only; executing a path is in scope. Triggers: 'bloodhound', 'sharphound', 'attack path', 'shortest path', 'graph analysis', 'bloodhound-python', 'session collection', 'ad-bloodhound'."
 attack: [T1087.002, T1069.002]
+cwe: [CWE-200, CWE-284]
+last_reviewed: 2026-12-15
 risk: high
 intensity: [stealth, balanced, aggressive]
 ---

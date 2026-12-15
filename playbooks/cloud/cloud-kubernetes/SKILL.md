@@ -2,6 +2,8 @@
 name: cloud-kubernetes
 description: "Assess Kubernetes clusters: API discovery, anonymous-auth checks, kubelet and etcd exposure, dashboard reachability, and read-only enumeration with an approved token. Pod creation and exec are in scope. Triggers: 'kubernetes', 'k8s', 'kubelet', 'etcd', 'kube-apiserver', 'dashboard', 'service account token', 'rbac', 'cloud-kubernetes'."
 attack: [T1610]
+cwe: [CWE-284, CWE-306]
+last_reviewed: 2026-12-15
 risk: high
 intensity: [stealth, balanced, aggressive]
 ---

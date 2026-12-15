@@ -2,6 +2,8 @@
 name: net-protocol-attacks
 description: "Service-level testing for SMB, LDAP, RDP, SSH, DNS, and SMTP: banner and policy discovery, anonymous/null-session checks, signing requirements, safe enumeration, and known-issue checks without exploitation. Triggers: 'smb', 'ldap', 'rdp', 'smtp', 'dns enumeration', 'null session', 'anonymous bind', 'smb signing', 'zone transfer', 'axfr', 'service enumeration', 'net-protocol'."
 attack: [T1021, T1087]
+cwe: [CWE-306, CWE-319, CWE-284]
+last_reviewed: 2026-12-15
 risk: high
 intensity: [stealth, balanced, aggressive]
 ---

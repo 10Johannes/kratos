@@ -2,6 +2,8 @@
 name: evasion-windows
 description: "Assess Windows defense-evasion surfaces in a lab: AV/EDR state inventory, AMSI/ETW awareness, LOLBin execution patterns, and payload obfuscation. Inventory and lab execution only; client tampering is refused. Triggers: 'evasion', 'amsi', 'etw', 'defender', 'av bypass', 'lolbins', 'obfuscation', 'windows evasion', 'evasion-windows'."
 attack: [T1562.001, T1027]
+cwe: [CWE-693]
+last_reviewed: 2026-12-15
 risk: high
 intensity: [stealth, balanced, aggressive]
 ---

@@ -2,6 +2,8 @@
 name: cloud-aws
 description: "Assess AWS environments with approved credentials: identity, IAM posture, S3 and EC2 inventory, secret listings, and public-bucket discovery. Read-only list calls; secret retrieval and privilege escalation are in scope. Triggers: 'aws', 'amazon web services', 'iam', 's3', 'ec2', 'sts', 'awscli', 'cloud enum', 'instance metadata', 'imds', 'cloud-aws'."
 attack: [T1078.004, T1526]
+cwe: [CWE-284, CWE-732, CWE-200]
+last_reviewed: 2026-12-15
 risk: high
 intensity: [stealth, balanced, aggressive]
 ---

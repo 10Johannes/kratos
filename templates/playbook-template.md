@@ -2,7 +2,9 @@
 name: playbook-name               # MUST equal the directory name, kebab-case
 description: "One sentence: what this playbook does and when to use it. MUST end with a Triggers list. Triggers: 'keyword1', 'keyword2', 'keyword3'."
 attack: [T1190]                   # MITRE ATT&CK IDs (T#### or T####.###) — at least one tag of attack/wstg
-wstg: [WSTG-INPV-03]              # OWASP WSTG IDs (WSTG-XXXX-##) — optional, web playbooks
+wstg: [WSTG-INPV-03]              # OWASP WSTG IDs (WSTG-XXXX-##) — backfilled on web/recon playbooks
+cwe: [CWE-79]                     # CWE IDs (CWE-###) — required, lint-enforced
+last_reviewed: 2026-12-15         # YYYY-MM-DD — required, lint-enforced; check-intel flags stale
 risk: medium                      # low | medium | high — required for exploitation playbooks
 intensity: [stealth, balanced, aggressive]   # profiles this playbook parameterizes
 ---

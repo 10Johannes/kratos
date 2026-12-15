@@ -2,6 +2,9 @@
 name: vuln-shell-cves
 description: "Assess 2026 shell-yield CVE families (PHP2Shell, the November PHP batch, Nginx2Shell and the nginx extras) without detonating them: fingerprint the runtime, check exposure preconditions, compare against the dated intel file, and detect with templates. Every proof here is a memory-corruption crash, so exploitation stays on a lab replica. Triggers: 'php2shell', 'nginx2shell', 'nginx2root', 'cve-2026-109618', 'cve-2026-123007', 'shell cve', 'php rce', 'nginx rce', 'http2 rce', 'unpatched php', 'vuln-shell-cves'."
 attack: [T1190, T1059]
+cwe: [CWE-1104]
+wstg: [WSTG-INFO-02]
+last_reviewed: 2026-12-15
 risk: high
 intensity: [stealth, balanced, aggressive]
 ---

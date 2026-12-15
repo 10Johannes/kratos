@@ -2,6 +2,9 @@
 name: web-aggressive-discovery
 description: "High-throughput content and surface discovery: recursive feroxbuster with extension fuzzing, full-tag nuclei with OOB, mass dalfox, arjun parameter discovery, kiterunner API brute, and vhost fuzzing — parameterized by intensity and bounded by the aggression guard. Triggers: 'aggressive discovery', 'content discovery', 'directory brute', 'feroxbuster', 'ffuf', 'nuclei full', 'dalfox mass', 'arjun', 'kiterunner', 'vhost fuzz', 'web-aggressive'."
 attack: [T1595]
+cwe: [CWE-200, CWE-538]
+wstg: [WSTG-INFO-04, WSTG-INFO-06]
+last_reviewed: 2026-12-15
 risk: medium
 intensity: [balanced, aggressive]
 ---

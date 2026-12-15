@@ -2,6 +2,9 @@
 name: vuln-api-spec
 description: "Drive API testing from the contract: acquire the OpenAPI or Swagger document, build an operation inventory, test authorization per operation, probe for undocumented parameters, and check schema-level input validation. Produces the inventory the mass-assignment, BFLA and inventory playbooks consume. Triggers: 'api', 'openapi', 'swagger', 'api spec', 'operation inventory', 'api auth matrix', 'schema validation', 'rest api testing', 'vuln-api-spec'."
 attack: [T1190, T1595]
+cwe: [CWE-284, CWE-20]
+wstg: [WSTG-INFO-06, WSTG-CONF-06]
+last_reviewed: 2026-12-15
 risk: high
 intensity: [stealth, balanced, aggressive]
 ---

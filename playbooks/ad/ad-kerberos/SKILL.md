@@ -2,6 +2,8 @@
 name: ad-kerberos
 description: "Kerberos abuse testing: username enumeration, AS-REP roasting, Kerberoasting, and ticket capture for offline analysis. Captures are the PoC; cracking and ticket forgery are in scope. Triggers: 'kerberos', 'kerberoast', 'as-rep roast', 'asreproast', 'getnpusers', 'getuserspns', 'kerbrute', 'golden ticket', 'silver ticket', 'spn', 'ad-kerberos'."
 attack: [T1558.003, T1558.004]
+cwe: [CWE-522]
+last_reviewed: 2026-12-15
 risk: high
 intensity: [stealth, balanced, aggressive]
 ---

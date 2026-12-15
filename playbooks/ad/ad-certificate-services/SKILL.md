@@ -2,6 +2,8 @@
 name: ad-certificate-services
 description: "Assess Active Directory Certificate Services: enumerate CAs and templates, identify ESC1-ESC8 misconfigurations with certipy, and document abuse paths. Read-only template analysis; certificate requests and relay exploitation are in scope. Triggers: 'adcs', 'certificate services', 'certipy', 'esc1', 'esc8', 'vulnerable template', 'pkinit', 'certificate template', 'ad-certificate'."
 attack: [T1649]
+cwe: [CWE-295, CWE-284]
+last_reviewed: 2026-12-15
 risk: high
 intensity: [stealth, balanced, aggressive]
 ---

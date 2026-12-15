@@ -2,6 +2,9 @@
 name: vuln-graphql
 description: "Test a GraphQL endpoint: introspection and schema mapping, introspection-disabled recovery, field-level authorization on queries versus mutations, and bounded cost-control checks (batching, depth, aliasing). Read-only proof by default. Triggers: 'graphql', 'introspection', 'schema', 'graphql batching', 'query depth', 'query cost', 'graphql aliasing', 'field authorization', 'graphql mutations', 'graphql-ws', 'vuln-graphql'."
 attack: [T1190]
+cwe: [CWE-284, CWE-20]
+wstg: [WSTG-INFO-06, WSTG-ATHZ-02]
+last_reviewed: 2026-12-15
 risk: medium
 intensity: [stealth, balanced, aggressive]
 ---

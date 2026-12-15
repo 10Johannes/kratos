@@ -2,6 +2,9 @@
 name: vuln-llm-app
 description: "Test applications built on a language model: system-prompt disclosure and instruction override, indirect injection through ingested documents, tool/function-calling abuse, cross-tenant retrieval boundaries, and unsafe rendering of model output, with a marker string as proof. Triggers: 'llm', 'prompt injection', 'jailbreak', 'system prompt', 'tool calling', 'function calling', 'rag', 'vector store', 'ai assistant', 'chatbot', 'agentic', 'indirect prompt injection'."
 attack: [T1190]
+cwe: [CWE-1426, CWE-200]
+wstg: [WSTG-INPV-11]
+last_reviewed: 2026-12-15
 risk: high
 intensity: [stealth, balanced, aggressive]
 ---

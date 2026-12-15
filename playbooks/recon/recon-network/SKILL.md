@@ -2,6 +2,9 @@
 name: recon-network
 description: "Active host and port reconnaissance across in-scope IP ranges: host discovery with nmap -sn, staged port scanning (top-100 first, then the full range on live hosts, with masscan available for the aggressive sweep), and service/version detection with nmap -sCV using the default script category only. Produces the live-host, open-port, and service inventory later phases build on. Triggers: 'network recon', 'host discovery', 'ping sweep', 'port scan', 'port scanning', 'nmap', 'masscan', 'service detection', 'version detection', 'recon-network'."
 attack: [T1595]
+cwe: [CWE-200]
+wstg: [WSTG-INFO-02, WSTG-INFO-04]
+last_reviewed: 2026-12-15
 risk: low
 intensity: [stealth, balanced, aggressive]
 ---

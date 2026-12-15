@@ -2,7 +2,9 @@
 name: vuln-bfla
 description: "Test function-level authorization: call admin-scoped operations as a low-privilege user, tamper with HTTP methods and method-override headers, and probe path and version confusion. Distinguishes a missing function check from a missing object check. Triggers: 'bfla', 'function level authorization', 'admin endpoint', 'method tampering', 'verb tampering', 'x-http-method-override', 'privilege escalation api', 'api5', 'broken function level authorization', 'vuln-bfla'."
 attack: [T1190]
+cwe: [CWE-285, CWE-862]
 wstg: [WSTG-ATHZ-02]
+last_reviewed: 2026-12-15
 risk: high
 intensity: [stealth, balanced, aggressive]
 ---

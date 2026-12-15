@@ -2,7 +2,9 @@
 name: vuln-xss
 description: "Find and prove Cross-Site Scripting: map which parameters reflect input and in what context (HTML body, attribute, JS string, URL), climb a context-appropriate payload ladder that renders the engagement marker, then check stored and DOM-based sinks. Proof-first: marker payloads prove execution by default; session or credential theft continues in scope. Triggers: 'xss', 'cross-site scripting', 'reflected xss', 'stored xss', 'dom xss', 'dom-based xss', 'html injection', 'payload context', 'script injection', 'dalfox'."
 attack: [T1190]
+cwe: [CWE-79]
 wstg: [WSTG-INPV-01, WSTG-INPV-02]
+last_reviewed: 2026-12-15
 risk: medium
 intensity: [stealth, balanced, aggressive]
 ---

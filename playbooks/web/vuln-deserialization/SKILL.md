@@ -2,6 +2,9 @@
 name: vuln-deserialization
 description: "Detect insecure deserialization: identify serialized object formats (Java, .NET, PHP, Python pickle, Ruby Marshal, YAML, node-serialize), fingerprint the parser behavior, and prove deserialization without executing gadget chains. Triggers: 'deserialization', 'insecure deserialization', 'serialized object', 'java serialization', 'php object injection', 'pickle', 'yaml deserialization', 'viewstate', 'gadget chain'."
 attack: [T1190]
+cwe: [CWE-502]
+wstg: [WSTG-INPV-11]
+last_reviewed: 2026-12-15
 risk: high
 intensity: [stealth, balanced, aggressive]
 ---

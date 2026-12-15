@@ -1,6 +1,8 @@
 ---
 name: engagement-conventions
 description: "Global conventions every Kratos playbook and phase follows: artifact layout, proof-first marker policy, intensity profiles, evidence capture rules, execution host rules, continuation conditions, session continuity. Read before executing ANY phase playbook. Triggers: 'conventions', 'artifact layout', 'evidence rules', 'intensity profile', 'marker policy', 'proof-first', 'poc-first'."
+cwe: [CWE-1059]
+last_reviewed: 2026-12-15
 risk: low
 intensity: [stealth, balanced, aggressive]
 ---
@@ -250,7 +252,7 @@ members. Double-counting is a report defect.
 
 ### Phase rules — context hygiene
 
-- Never Read or grep a >100 KB minified bundle into context; batch-process it with a script
+- Never Read/grep a >100 KB bundle into context; batch-process with a script
   (read → adapt → write into `OUTDIR`, record `CHANGES.md`); keep counts/paths only.
 - Pipe grep through `| head -20` or `-m 5`; verify counts with `wc -l` / `ls | wc -l`, never
   read whole directories.

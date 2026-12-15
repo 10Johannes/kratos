@@ -2,7 +2,9 @@
 name: vuln-jwt-oauth
 description: "Test token-based authentication: JWT structure and signature handling (alg, kid, jku, key confusion), OAuth/OIDC flow weaknesses (redirect_uri, state, PKCE, token leakage) and SAML assertions, forbidden claims validated end to end against your own test identity. Proof-first: a forged token for your own account carrying the engagement marker, never another user's session. Triggers: 'jwt', 'jku', 'kid injection', 'alg none', 'oauth', 'oidc', 'openid', 'redirect_uri', 'pkce', 'state parameter', 'implicit flow', 'saml', 'sso', 'claim confusion', 'audience'."
 attack: [T1190, T1078, T1550]
+cwe: [CWE-347, CWE-287, CWE-601]
 wstg: [WSTG-ATHN-04, WSTG-SESS-02]
+last_reviewed: 2026-12-15
 risk: high
 intensity: [stealth, balanced, aggressive]
 ---

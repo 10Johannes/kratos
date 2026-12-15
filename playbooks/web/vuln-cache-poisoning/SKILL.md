@@ -2,6 +2,9 @@
 name: vuln-cache-poisoning
 description: "Test web cache poisoning and cache deception with unkeyed-header markers: cache detection, unkeyed input discovery, and marker propagation proof against your own requests. Never poisons shared caches for real users. Triggers: 'cache poisoning', 'web cache', 'unkeyed header', 'x-forwarded-host', 'cache deception', 'age header', 'cdn cache', 'cache key'."
 attack: [T1190]
+cwe: [CWE-349, CWE-20]
+wstg: [WSTG-CONF-02, WSTG-INPV-15]
+last_reviewed: 2026-12-15
 risk: high
 intensity: [balanced, aggressive]
 ---

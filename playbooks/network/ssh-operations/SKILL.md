@@ -2,6 +2,8 @@
 name: ssh-operations
 description: "SSH operational hygiene for engagements: key handling, jump hosts (ProxyJump), connection multiplexing, local/remote/dynamic tunnels, known_hosts and history hygiene, and teardown. Use whenever an engagement relies on SSH access. Triggers: 'ssh', 'proxyjump', 'jump host', 'controlmaster', 'ssh tunnel', 'known_hosts', 'ssh key', 'ssh-operations'."
 attack: [T1021.004]
+cwe: [CWE-522]
+last_reviewed: 2026-12-15
 risk: medium
 intensity: [stealth, balanced, aggressive]
 ---

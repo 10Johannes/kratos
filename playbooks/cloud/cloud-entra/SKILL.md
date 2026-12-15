@@ -2,6 +2,8 @@
 name: cloud-entra
 description: "Assess Microsoft Entra ID (Azure AD) tenants with an approved token or app registration: identity, tenant posture, directory role enumeration, and conditional-access observations via Microsoft Graph. Read-only; token escalation and data access are in scope. Triggers: 'entra', 'azure ad', 'microsoft graph', 'tenant', 'conditional access', 'app registration', 'service principal', 'oauth consent', 'cloud-entra'."
 attack: [T1078.004]
+cwe: [CWE-284, CWE-269]
+last_reviewed: 2026-12-15
 risk: high
 intensity: [stealth, balanced, aggressive]
 ---

@@ -1,7 +1,9 @@
 ---
 name: vuln-auth-session
 description: "Audit authentication and session management: map the session scheme (cookie, JWT, or OAuth), check cookie attributes plus logout/timeout/fixation behavior, probe JWT weaknesses (alg:none forge with own-account marker claims, weak HMAC secret via hashcat, kid/jku/x5u vectors), and review OAuth redirect handling and 2FA hardening — all check-only or marker PoCs. Triggers: 'session management', 'cookie attributes', 'httponly', 'secure flag', 'samesite', 'session fixation', 'jwt', 'alg none', 'token forgery', 'oauth', 'redirect_uri', 'state parameter', '2fa', 'mfa'."
+cwe: [CWE-287, CWE-613]
 wstg: [WSTG-SESS-01, WSTG-SESS-02, WSTG-SESS-03, WSTG-ATHN-01, WSTG-ATHN-04]
+last_reviewed: 2026-12-15
 risk: high
 intensity: [stealth, balanced, aggressive]
 ---

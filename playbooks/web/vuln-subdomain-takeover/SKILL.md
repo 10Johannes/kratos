@@ -2,6 +2,9 @@
 name: vuln-subdomain-takeover
 description: "Verify subdomain takeover candidates from dangling DNS records: provider fingerprinting, claim-free proof, and scoped remediation evidence. Never claims the resource without explicit agent decision, in scope. Triggers: 'subdomain takeover', 'dangling cname', 'dns takeover', 'unclaimed bucket', 'github pages takeover', 'heroku takeover', 'azure takeover', 'takeover'."
 attack: [T1584.001]
+cwe: [CWE-284, CWE-350]
+wstg: [WSTG-INFO-04, WSTG-CONF-02]
+last_reviewed: 2026-12-15
 risk: high
 intensity: [stealth, balanced, aggressive]
 ---

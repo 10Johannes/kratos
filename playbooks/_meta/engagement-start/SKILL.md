@@ -1,6 +1,8 @@
 ---
 name: engagement-start
 description: "Initialize a new pentest engagement: collect the in-scope target list, create the engagement workspace, record engagement metadata and intensity profile, and route to the first recon playbook. Run this BEFORE any other playbook in an engagement. Triggers: 'start engagement', 'new engagement', 'begin pentest', 'new target', 'scope declaration', 'initialize engagement'."
+cwe: [CWE-1059]
+last_reviewed: 2026-12-15
 risk: low
 intensity: [stealth, balanced, aggressive]
 ---

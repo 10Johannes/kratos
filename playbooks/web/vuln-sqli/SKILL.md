@@ -2,7 +2,9 @@
 name: vuln-sqli
 description: "Detect and confirm SQL injection in web inputs: manual error, boolean, and short-delay time-based probes first, then sqlmap confirmation capped at banner and database names. Proof-first: DBMS banner and database NAMES as the default proof; table contents, file operations and OS interaction continue in scope. Triggers: 'sqli', 'sql injection', 'blind sqli', 'boolean-based', 'time-based', 'error-based', 'sqlmap', 'order by', 'union select', 'database enumeration'."
 attack: [T1190]
+cwe: [CWE-89]
 wstg: [WSTG-INPV-05]
+last_reviewed: 2026-12-15
 risk: high
 intensity: [stealth, balanced, aggressive]
 ---

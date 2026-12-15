@@ -2,6 +2,8 @@
 name: c2-frameworks
 description: "Run approved command-and-control operations with Sliver or Metasploit: listener design, session establishment in a lab or contracted scope, marker check-in, and teardown. Persistence and production use are in scope. Triggers: 'c2', 'command and control', 'sliver', 'metasploit', 'meterpreter', 'implant', 'listener', 'beacon', 'session', 'c2-frameworks'."
 attack: [T1071, T1105]
+cwe: [CWE-693]
+last_reviewed: 2026-12-15
 risk: high
 intensity: [stealth, balanced, aggressive]
 ---

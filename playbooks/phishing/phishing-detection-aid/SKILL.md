@@ -2,6 +2,8 @@
 name: phishing-detection-aid
 description: "Turn a phishing simulation into defensive value: susceptibility metrics, mail-gateway detection checks (SPF/DKIM/DMARC, quarantine), reporting-rate analysis, and concrete awareness recommendations. Triggers: 'phishing metrics', 'susceptibility', 'awareness', 'mail gateway', 'quarantine', 'report rate', 'phishing-detection'."
 attack: [T1566]
+cwe: [CWE-451]
+last_reviewed: 2026-12-15
 risk: low
 intensity: [stealth, balanced, aggressive]
 ---

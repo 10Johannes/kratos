@@ -2,6 +2,8 @@
 name: siem-evasion
 description: "Validate detection coverage (purple-team): map each technique to its expected telemetry source, run it in the lab, and record whether the SIEM alerted. Produces the detection-gap matrix; client log tampering is refused. Triggers: 'siem', 'detection', 'purple team', 'telemetry', 'event id', 'sysmon', 'alert gap', 'siem-evasion'."
 attack: [T1562.006, T1070]
+cwe: [CWE-778, CWE-693]
+last_reviewed: 2026-12-15
 risk: high
 intensity: [stealth, balanced, aggressive]
 ---

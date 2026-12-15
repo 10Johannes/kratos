@@ -1,6 +1,8 @@
 ---
 name: report-generation
 description: "Assemble the client deliverable from findings.md and the evidence tree: evidence completeness check, CVSS/severity assignment, executive summary, technical findings with PoC references, remediation, and QA. Use at the end of every engagement. Triggers: 'report', 'generate report', 'engagement report', 'findings report', 'write-up', 'deliverable', 'cvss', 'remediation'."
+cwe: [CWE-1059]
+last_reviewed: 2026-12-15
 risk: low
 intensity: [stealth, balanced, aggressive]
 ---

@@ -2,6 +2,8 @@
 name: phishing-campaign
 description: "Run an authorized phishing simulation: validate a named recipient list, send a benign pretext in batches, track opens/clicks, stop on any complaint, and report susceptibility metrics. Real credential capture and malware are refused. Triggers: 'phishing campaign', 'simulation', 'pretext', 'click tracking', 'susceptibility', 'phishing test', 'phishing-campaign'."
 attack: [T1566.002]
+cwe: [CWE-451]
+last_reviewed: 2026-12-15
 risk: high
 intensity: [stealth, balanced, aggressive]
 ---

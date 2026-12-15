@@ -2,6 +2,9 @@
 name: recon-aggressive
 description: "High-throughput reconnaissance: masscan full-range sweeps, active amass with permutations (alterx/puredns), AXFR attempts, vhost fuzzing, and cloud asset hunting. Aggressive intensity only; bounded by the aggression guard. Triggers: 'masscan', 'full port scan', 'aggressive recon', 'active enumeration', 'amass active', 'puredns', 'zone transfer', 'axfr', 'vhost fuzz', 'subdomain permutations', 'recon-aggressive'."
 attack: [T1595, T1595.002]
+cwe: [CWE-200]
+wstg: [WSTG-INFO-04, WSTG-INFO-06]
+last_reviewed: 2026-12-15
 risk: high
 intensity: [balanced, aggressive]
 ---

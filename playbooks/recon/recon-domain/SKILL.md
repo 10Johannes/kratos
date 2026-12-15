@@ -2,6 +2,9 @@
 name: recon-domain
 description: "Passive external domain enumeration for an in-scope apex domain: subdomains via subfinder, amass passive, and Certificate Transparency (crt.sh); per-host DNS records with dig; WHOIS/registrar/ASN ownership of the resolved IP space; and a consolidated resolved-subdomain list for later phases. No packets touch in-scope infrastructure — third-party OSINT sources and public resolvers only. Triggers: 'domain recon', 'subdomain enumeration', 'passive dns', 'certificate transparency', 'crt.sh', 'dns records', 'whois', 'asn ownership', 'subdomain takeover candidate', 'recon-domain'."
 attack: [T1592]
+cwe: [CWE-200]
+wstg: [WSTG-INFO-01, WSTG-INFO-04]
+last_reviewed: 2026-12-15
 risk: low
 intensity: [stealth, balanced, aggressive]
 ---

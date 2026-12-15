@@ -89,7 +89,8 @@ top of them.
 ## Current capability
 
 - `playbooks/` holds **72 SKILL.md playbooks** across 11 domains - the knowledge layer. Every
-  playbook carries lint-enforced `## Definition of done` and `## Limitations` sections; the
+  playbook carries lint-enforced `cwe` + `last_reviewed` taxonomy (`check-intel` flags stale
+  reviews) and `## Definition of done` / `## Limitations` sections; the
   report lists the used playbooks' limitations under **What was NOT tested**. Read the
   relevant playbook before acting on any phase. `playbooks/_meta/exploit-chains/` is the chain layer:
   52 discovery templates in `templates.md`, the E0–E3 ladder with a per-family artifact gate, and the probe order that

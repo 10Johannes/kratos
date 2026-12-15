@@ -1,7 +1,9 @@
 ---
 name: vuln-idor
 description: "Test for Insecure Direct Object References: inventory the object references (IDs, UUIDs, filenames) that requests carry, swap them between two controlled test accounts, diff responses for authorization failures, and check vertical admin-object access read-only. Proof-first: read-only retrieval of a second controlled account's object; mass enumeration and writes continue in scope. Triggers: 'idor', 'insecure direct object reference', 'broken access control', 'bola', 'horizontal privilege escalation', 'authorization bypass', 'object reference', 'response diffing'."
+cwe: [CWE-639, CWE-284]
 wstg: [WSTG-ATHZ-04]
+last_reviewed: 2026-12-15
 risk: high
 intensity: [stealth, balanced, aggressive]
 ---

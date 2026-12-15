@@ -2,7 +2,9 @@
 name: vuln-host-header
 description: "Test trust in the Host header and its overrides: reflection into links and password-reset mail, absolute-URI and X-Original-URL routing bypass, virtual-host and default-vhost confusion, and the cacheable-reflection boundary that stops before any real user is affected. Triggers: 'host header', 'host header injection', 'x-forwarded-host', 'x-original-url', 'x-rewrite-url', 'absolute uri', 'password reset poisoning', 'vhost confusion', 'default vhost', 'routing bypass'."
 attack: [T1190, T1595]
+cwe: [CWE-644, CWE-601]
 wstg: [WSTG-INPV-15]
+last_reviewed: 2026-12-15
 risk: medium
 intensity: [stealth, balanced, aggressive]
 ---

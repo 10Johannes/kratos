@@ -2,7 +2,9 @@
 name: vuln-websocket
 description: "Test the WebSocket transport: upgrade handshake and token placement, origin validation for cross-site hijacking, per-message authentication, and subscription channel authorization. Handshake and read-only frame proof; no frame flooding. Triggers: 'websocket', 'ws', 'wss', 'socket.io', 'cswsh', 'cross-site websocket hijacking', 'ws handshake', 'origin check', 'subscription channel', 'ws upgrade', 'vuln-websocket'."
 attack: [T1190]
+cwe: [CWE-346, CWE-284]
 wstg: [WSTG-CLNT-10]
+last_reviewed: 2026-12-15
 risk: medium
 intensity: [stealth, balanced, aggressive]
 ---

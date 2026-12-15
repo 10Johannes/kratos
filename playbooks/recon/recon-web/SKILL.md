@@ -2,6 +2,9 @@
 name: recon-web
 description: "Web fingerprinting and baselining for every live web host in scope: httpx probing, whatweb fingerprinting, WAF/CDN/origin classification (wafw00f + cdncheck), baseline content discovery, and a JS/asset inventory handed to recon-secrets-osint. Most client targets sit behind a WAF/CDN — classification here decides later bypass routes. Triggers: 'web recon', 'web fingerprinting', 'httpx', 'whatweb', 'waf detection', 'wafw00f', 'cdn check', 'content discovery', 'feroxbuster', 'js inventory', 'katana', 'recon-web'."
 attack: [T1595, T1592]
+cwe: [CWE-200, CWE-538]
+wstg: [WSTG-INFO-02, WSTG-INFO-03, WSTG-INFO-06, WSTG-INFO-08]
+last_reviewed: 2026-12-15
 risk: low
 intensity: [stealth, balanced, aggressive]
 ---

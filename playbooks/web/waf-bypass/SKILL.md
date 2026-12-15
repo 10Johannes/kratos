@@ -2,6 +2,9 @@
 name: waf-bypass
 description: "Fingerprint a WAF/CDN and bypass it methodically: encoding and mutation families, HTTP parameter pollution, content-type switching, tamper chains, and origin discovery — proven with a blocked-payload vs bypassed-payload marker pair. Triggers: 'waf', 'waf bypass', 'wafw00f', 'origin ip', 'cdn bypass', 'payload encoding', 'tamper', 'modsecurity', 'cloudflare bypass', 'imperva', 'waf-bypass'."
 attack: [T1190]
+cwe: [CWE-693]
+wstg: [WSTG-CONF-06, WSTG-INPV-15]
+last_reviewed: 2026-12-15
 risk: high
 intensity: [stealth, balanced, aggressive]
 ---

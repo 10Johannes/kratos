@@ -2,6 +2,9 @@
 name: vuln-api-inventory
 description: "Find API versions and hosts that are forgotten rather than secured: deprecated and shadow versions, staging and gateway hosts, and exposed documentation and actuator endpoints. Compares authorization posture across versions instead of testing a single known surface. Triggers: 'api inventory', 'shadow api', 'deprecated api', 'api versioning', 'swagger exposure', 'actuator', 'api9', 'improper inventory management', 'old api version', 'vuln-api-inventory'."
 attack: [T1595, T1190]
+cwe: [CWE-200, CWE-284]
+wstg: [WSTG-INFO-06, WSTG-CONF-05]
+last_reviewed: 2026-12-15
 risk: medium
 intensity: [stealth, balanced, aggressive]
 ---

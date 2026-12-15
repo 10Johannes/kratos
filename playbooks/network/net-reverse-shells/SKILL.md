@@ -2,6 +2,8 @@
 name: net-reverse-shells
 description: "Establish and stabilize an approved reverse shell once the exploitation continuation conditions hold: callback listener on the operator's host, base64-safe payload delivery, success proof (id/whoami), PTY upgrade, and teardown. No persistence, no data access. Triggers: 'reverse shell', 'shell upgrade', 'pty', 'callback', 'listener', 'nc -lvnp', 'socat shell', 'interactive shell', 'net-reverse-shells'."
 attack: [T1059, T1071]
+cwe: [CWE-78]
+last_reviewed: 2026-12-15
 risk: high
 intensity: [stealth, balanced, aggressive]
 ---

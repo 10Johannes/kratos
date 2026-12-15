@@ -13,6 +13,7 @@ Usage: python scripts/lint-playbooks.py [path-to-playbooks-dir]
 import json
 import re
 import sys
+from datetime import date
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -21,6 +22,8 @@ PLAYBOOKS = Path(sys.argv[1]) if len(sys.argv) > 1 else ROOT / "playbooks"
 KEBAB = re.compile(r"^[a-z0-9]+(-[a-z0-9]+)*$")
 ATTACK_RE = re.compile(r"^T\d{4}(\.\d{3})?$")
 WSTG_RE = re.compile(r"^WSTG-[A-Z]{4}-\d{2}$")
+CWE_RE = re.compile(r"^CWE-\d+$")
+DATE_RE = re.compile(r"^\d{4}-\d{2}-\d{2}$")
 RISKS = {"low", "medium", "high"}
 INTENSITY = {"stealth", "balanced", "aggressive"}
 
@@ -134,6 +137,22 @@ def check_playbook(domain, dirname, path):
             issues.append((ERROR, f"{domain}/{name}: bad WSTG tag '{t}' (expected WSTG-XXXX-##)"))
     if domain not in NO_TAG_DOMAINS and not attack and not wstg:
         issues.append((ERROR, f"{domain}/{name}: needs at least one valid 'attack' or 'wstg' tag"))
+    cwe = split_tags(fm.get("cwe"))
+    if not cwe:
+        issues.append((ERROR, f"{domain}/{name}: frontmatter missing 'cwe' (list of CWE-### tags)"))
+    for tag in cwe:
+        if not CWE_RE.match(str(tag).upper()):
+            issues.append((ERROR, f"{domain}/{name}: bad CWE tag '{tag}' (expected CWE-###)"))
+    last_reviewed = str(fm.get("last_reviewed") or "").strip()
+    if not last_reviewed:
+        issues.append((ERROR, f"{domain}/{name}: frontmatter missing 'last_reviewed' (YYYY-MM-DD)"))
+    elif not DATE_RE.match(last_reviewed):
+        issues.append((ERROR, f"{domain}/{name}: bad last_reviewed '{last_reviewed}' (expected YYYY-MM-DD)"))
+    else:
+        try:
+            date.fromisoformat(last_reviewed)
+        except ValueError:
+            issues.append((ERROR, f"{domain}/{name}: bad last_reviewed '{last_reviewed}' (not a real date)"))
 
     # ── risk / intensity ────────────────────────────────────────────────
     exploitation = name.startswith(POC_PREFIXES)
@@ -248,6 +267,8 @@ def build_index():
                 "triggers": triggers,
                 "attack": fm.get("attack") or [],
                 "wstg": fm.get("wstg") or [],
+                "cwe": fm.get("cwe") or [],
+                "last_reviewed": fm.get("last_reviewed") or "",
                 "risk": fm.get("risk") or "",
                 "intensity": fm.get("intensity") or [],
             })

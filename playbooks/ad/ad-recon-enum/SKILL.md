@@ -2,6 +2,8 @@
 name: ad-recon-enum
 description: "Enumerate an Active Directory domain: users, groups, computers, trusts, and password policy via NetExec, LDAP queries, enum4linux-ng, and kerbrute, plus BloodHound collection where approved. Read-only enumeration; credential use and dumps are in scope. Triggers: 'ad recon', 'domain enumeration', 'active directory', 'ldap enumeration', 'domain users', 'netexec enum', 'bloodhound', 'kerbrute userenum', 'enum4linux', 'ad-recon'."
 attack: [T1087.002, T1615]
+cwe: [CWE-200]
+last_reviewed: 2026-12-15
 risk: high
 intensity: [stealth, balanced, aggressive]
 ---

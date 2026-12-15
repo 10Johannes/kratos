@@ -1370,6 +1370,77 @@ def impl_patch_diff_contract(ctx):
     return "PASS", ""
 
 
+def impl_taxonomy_backfill(ctx):
+    """5.1: cwe + last_reviewed on every playbook, WSTG backfill on web/recon, lint fails, intel stale."""
+    from datetime import date as _date
+    root = ROOT / "playbooks"
+    cwe_re = re.compile(r"^CWE-\d+$")
+    missing, bad = [], []
+    count = 0
+    for skill in sorted(root.glob("*/*/SKILL.md")):
+        count += 1
+        name = skill.parent.name
+        domain = skill.parent.parent.name
+        text = skill.read_text(encoding="utf-8")
+        m = re.match(r"^---\r?\n(.*?)\r?\n---", text, re.S)
+        fm = m.group(1) if m else ""
+        cwem = re.search(r"^cwe:\s*\[(.*?)\]", fm, re.M)
+        lr = re.search(r"^last_reviewed:\s*(\d{4}-\d{2}-\d{2})\s*$", fm, re.M)
+        wstg = re.search(r"^wstg:\s*\[(.*?)\]", fm, re.M)
+        if not cwem or not cwem.group(1).strip():
+            missing.append(f"{name}:cwe")
+        else:
+            tags = [t.strip().strip("'\"") for t in cwem.group(1).split(",") if t.strip()]
+            if not tags or any(not cwe_re.match(t.upper()) for t in tags):
+                bad.append(f"{name}:cwe")
+        if not lr:
+            missing.append(f"{name}:last_reviewed")
+        else:
+            try:
+                _date.fromisoformat(lr.group(1))
+            except ValueError:
+                bad.append(f"{name}:last_reviewed")
+        if domain in ("web", "recon") and (not wstg or not wstg.group(1).strip()):
+            missing.append(f"{name}:wstg")
+    if missing or bad:
+        return "FAIL", f"missing={missing[:5]} bad={bad[:5]}"
+    index = json.loads((root / "index.json").read_text(encoding="utf-8"))
+    entries = {p.get("name"): p for p in index.get("playbooks", [])}
+    if len(entries) != count or any(not e.get("cwe") or not e.get("last_reviewed")
+                                    for e in entries.values()):
+        return "FAIL", "playbooks/index.json missing cwe/last_reviewed entries"
+    tmp = Path(tempfile.mkdtemp(prefix="kratos-tax-"))
+    try:
+        original = (root / "web" / "vuln-sqli" / "SKILL.md").read_text(encoding="utf-8")
+        skill = tmp / "web" / "vuln-test" / "SKILL.md"
+        skill.parent.mkdir(parents=True)
+        no_cwe = re.sub(r"^name: vuln-sqli", "name: vuln-test", original, count=1, flags=re.M)
+        no_cwe = re.sub(r"^cwe:.*\n", "", no_cwe, count=1, flags=re.M)
+        skill.write_text(no_cwe, encoding="utf-8")
+        rc, out = run([ctx.py, str(ROOT / "scripts" / "lint-playbooks.py"), str(tmp)])
+        if rc == 0 or "missing 'cwe'" not in out:
+            return "FAIL", "lint did not fail on missing cwe"
+        no_date = re.sub(r"^name: vuln-sqli", "name: vuln-test", original, count=1, flags=re.M)
+        no_date = re.sub(r"^last_reviewed:.*\n", "", no_date, count=1, flags=re.M)
+        skill.write_text(no_date, encoding="utf-8")
+        rc2, out2 = run([ctx.py, str(ROOT / "scripts" / "lint-playbooks.py"), str(tmp)])
+        if rc2 == 0 or "missing 'last_reviewed'" not in out2:
+            return "FAIL", "lint did not fail on missing last_reviewed"
+        stale = tmp / "stale" / "web" / "vuln-old" / "SKILL.md"
+        stale.parent.mkdir(parents=True)
+        stale.write_text(
+            "---\nname: vuln-old\ndescription: \"x\"\nwstg: [WSTG-INFO-01]\n"
+            "cwe: [CWE-79]\nlast_reviewed: 2020-01-01\nrisk: low\n"
+            "intensity: [stealth]\n---\n# X\n", encoding="utf-8")
+        rc3, out3 = run([ctx.py, str(ROOT / "scripts" / "check-intel.py"),
+                         "--playbooks", str(tmp / "stale"), "--fail-age", "90", "--max-age", "30"])
+        if rc3 == 0 or "playbook/vuln-old" not in out3 or "past review" not in out3:
+            return "FAIL", f"check-intel did not flag stale playbook: rc={rc3} out={out3[-160:]}"
+        return "PASS", ""
+    finally:
+        shutil.rmtree(tmp, ignore_errors=True)
+
+
 def impl_kx_scope_matrix(ctx):
     slug = "_verify-matrix"
     fixture(ctx, slug, "host:example.com\ncidr:203.0.113.0/24\nip:198.51.100.7\n")
@@ -1563,6 +1634,7 @@ IMPLS = {
     "w5_api_playbooks": impl_w5_api_playbooks,
     "w5_context_chains": impl_w5_context_chains,
     "patch_diff_contract": impl_patch_diff_contract,
+    "taxonomy_backfill": impl_taxonomy_backfill,
     "operator_handoff": impl_operator_handoff,
     "dod_limitations": impl_dod_limitations,
     "browser_proxy_capture": impl_browser_proxy_capture,

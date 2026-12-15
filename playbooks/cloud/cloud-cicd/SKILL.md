@@ -2,6 +2,8 @@
 name: cloud-cicd
 description: "Audit CI/CD pipelines and repositories: org/repo discovery, secret metadata, risky workflow patterns (pull_request_target, script injection, unpinned actions), self-hosted runner exposure, and artifact/registry surfaces. Static analysis only. Triggers: 'cicd', 'ci/cd', 'github actions', 'gitlab ci', 'workflow', 'runner', 'secrets', 'supply chain', 'pull_request_target', 'cloud-cicd'."
 attack: [T1195]
+cwe: [CWE-829, CWE-522]
+last_reviewed: 2026-12-15
 risk: high
 intensity: [stealth, balanced, aggressive]
 ---
