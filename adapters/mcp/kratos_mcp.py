@@ -264,9 +264,20 @@ def tool_note_finding(args):
 
 def tool_state(args):
     command = args.get("command", "build")
-    if command not in {"build", "coverage", "accounting", "resume"}:
-        raise RuntimeError("command must be build|coverage|accounting|resume")
+    if command not in {"build", "coverage", "accounting", "resume", "note"}:
+        raise RuntimeError("command must be build|coverage|accounting|resume|note")
     argv = [python_exe(), str(SCRIPTS / "kratos-state.py"), command]
+    if command == "note":
+        subject = args.get("subject") or args.get("kind")
+        if subject not in {"intent", "fact"}:
+            raise RuntimeError("note requires subject=intent|fact")
+        if not args.get("asset") or not args.get("text"):
+            raise RuntimeError("note requires asset and text")
+        argv += [subject, "--asset", str(args["asset"]), "--text", str(args["text"])]
+        if args.get("rung"):
+            argv += ["--rung", str(args["rung"])]
+        if args.get("closes") is not None:
+            argv += ["--closes", str(args["closes"])]
     slug = engagement_slug(args.get("engagement"))
     if slug:
         argv += ["--engagement", slug]
@@ -496,11 +507,16 @@ TOOLS = {
         "handler": tool_report,
     },
     "kratos_state": {
-        "description": "Build or read the engagement state model: findings.json, graph.db, coverage, accounting, resume.",
+        "description": "Build or read the engagement state model: findings.json, graph.db, coverage, accounting, resume, or record an exploration note (command=note with subject=intent|fact, asset, text, optional rung/closes).",
         "inputSchema": {
             "type": "object",
             "properties": {
-                "command": {"type": "string", "enum": ["build", "coverage", "accounting", "resume"]},
+                "command": {"type": "string", "enum": ["build", "coverage", "accounting", "resume", "note"]},
+                "subject": {"type": "string", "enum": ["intent", "fact"]},
+                "asset": {"type": "string"},
+                "text": {"type": "string"},
+                "rung": {"type": "string"},
+                "closes": {"type": "number"},
                 "engagement": {"type": "string"},
             },
         },

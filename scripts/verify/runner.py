@@ -14,6 +14,7 @@ import argparse
 import json
 import os
 import shutil
+import sqlite3
 import subprocess
 import sys
 import tempfile
@@ -621,6 +622,77 @@ def impl_w3_noise_cache(ctx):
         cleanup(slug)
 
 
+def impl_exploration_graph(ctx):
+    """4.1/4.2: kratos note -> exploration tables -> coverage linkage -> exploration-ranked plan."""
+    slug = "_verify-explore"
+    eng, _guard = fixture(ctx, slug, body="host:app.example.com\nhost:api.example.com\n", approve=True)
+    try:
+        (eng / "logs").mkdir(exist_ok=True)
+        (eng / "logs" / "probe.txt").write_text("http://app.example.com/ 200 OK\n", encoding="utf-8")
+        (eng / "evidence").mkdir(exist_ok=True)
+        (eng / "findings.md").write_text(
+            "## F-01 Example finding -- High\n"
+            "Class: Broken Access Control\n"
+            "Target: https://app.example.com/api/users\n"
+            "Evidence: evidence/F-01/response.txt\n", encoding="utf-8")
+        py = ctx.py
+        state = str(ROOT / "scripts" / "kratos-state.py")
+        plan = str(ROOT / "scripts" / "kratos-plan.py")
+        rc, out = run([py, state, "build", "--engagement", slug])
+        if rc != 0:
+            return "FAIL", f"build rc={rc}: {out[-160:]}"
+        rc1, o1 = run([py, state, "note", "intent", "--asset", "host:api.example.com",
+                       "--text", "probe auth", "--engagement", slug])
+        rc2, o2 = run([py, state, "note", "intent", "--asset", "app.example.com",
+                       "--text", "check /api/users", "--engagement", slug])
+        rc3, o3 = run([py, state, "note", "fact", "--asset", "app.example.com",
+                       "--text", "all users returned", "--rung", "E1", "--engagement", slug])
+        if (rc1, rc2, rc3) != (0, 0, 0):
+            return "FAIL", f"note rc={(rc1, rc2, rc3)}: {(o1 + o2 + o3)[-160:]}"
+        db = sqlite3.connect(eng / "graph.db")
+        try:
+            tables = {r[0] for r in db.execute("SELECT name FROM sqlite_master WHERE type='table'")}
+            need = {"intents", "facts", "exploration_edges", "anchors"}
+            if not need <= tables:
+                return "FAIL", f"missing tables: {sorted(need - tables)}"
+            n_anchor = db.execute(
+                "SELECT COUNT(*) FROM anchors WHERE node_type IN ('intent','fact')").fetchone()[0]
+            n_edge = db.execute("SELECT COUNT(*) FROM exploration_edges").fetchone()[0]
+            statuses = [r[0] for r in db.execute("SELECT status FROM intents ORDER BY id")]
+            fact_intent = db.execute("SELECT intent_id FROM facts").fetchone()[0]
+        finally:
+            db.close()
+        if n_anchor != 3 or n_edge < 3:
+            return "FAIL", f"anchors={n_anchor} edges={n_edge}"
+        if statuses != ["open", "closed"] or fact_intent != 2:
+            return "FAIL", f"intent status/fact link unexpected: {statuses} intent={fact_intent}"
+        rc, cov = run([py, state, "coverage", "--engagement", slug, "--write"])
+        ok_cov = (rc == 0 and "host:app.example.com" in cov and "facts=1" in cov
+                  and "findings=F-01" in cov and "host:api.example.com" in cov
+                  and "intents=1 (1 open)" in cov and (eng / "coverage.md").is_file())
+        rc_cr, cr_out = run([py, str(ROOT / "scripts" / "coverage-report.py"),
+                             "--engagement", slug])
+        ok_cr = rc_cr == 0 and "facts=1" in cr_out and "F-01" in cr_out
+        rc_p, p_out = run([py, plan, "--engagement", slug])
+        ok_plan = (rc_p == 0
+                   and p_out.find("### api.example.com") < p_out.find("### app.example.com"))
+        rc_b, _ = run([py, state, "build", "--engagement", slug])
+        db = sqlite3.connect(eng / "graph.db")
+        try:
+            kept = (db.execute("SELECT COUNT(*) FROM intents").fetchone()[0] == 2
+                    and db.execute("SELECT COUNT(*) FROM facts").fetchone()[0] == 1
+                    and db.execute("SELECT COUNT(*) FROM anchors WHERE node_type='finding'"
+                                   ).fetchone()[0] == 1)
+        finally:
+            db.close()
+        if ok_cov and ok_cr and ok_plan and rc_b == 0 and kept:
+            return "PASS", ""
+        return "FAIL", (f"cov={ok_cov} cr={ok_cr} plan={ok_plan} kept={kept}"
+                        f" cov_out={cov[-200:]} plan_out={p_out[:160]}")
+    finally:
+        cleanup(slug)
+
+
 def impl_kx_scope_matrix(ctx):
     slug = "_verify-matrix"
     fixture(ctx, slug, "host:example.com\ncidr:203.0.113.0/24\nip:198.51.100.7\n")
@@ -808,6 +880,7 @@ IMPLS = {
     "w0_extras": impl_w0_extras,
     "replay_safety": impl_replay_safety,
     "report_verification": impl_report_verification,
+    "exploration_graph": impl_exploration_graph,
     "w3_noise_cache": impl_w3_noise_cache,
     "criticality_gate": impl_criticality_gate,
     "gateway_scope_pair": impl_gateway_scope_pair,

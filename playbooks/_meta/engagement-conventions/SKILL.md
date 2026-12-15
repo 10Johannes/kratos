@@ -181,11 +181,10 @@ has not reached the rung, whatever the tester saw on screen.
 
 #### Scoring
 
-Score the impact at the final link. Never add member scores: a 4.3 and a 0.0 do not make a 4.3 chain,
-and a Low plus an Info is a chain *candidate*, not a Medium. Member severity and chain severity are
-independent in both directions — an Informational link (a wildcard CORS header) can sit inside a
-Critical chain, and member entries keep their own scores. Use `S:C` when the chain crosses a security
-boundary (a token read from a second origin does).
+Score the impact at the final link; never add member scores (a Low plus an Info is a chain
+*candidate*, not a Medium). Member and chain severity are independent both ways — an Informational
+link (e.g. a wildcard CORS header) can sit inside a Critical chain; members keep their own scores.
+Use `S:C` when the chain crosses a security boundary (a token read from a second origin does).
 
 #### Downgrade triggers — state the reason in the entry
 
@@ -298,10 +297,10 @@ left, say what the engagement cannot reach without a contract that covers it.
 
 ### Phase rules — session continuity
 
-Run each phase in a fresh agent session when context grows: the engagement
-directory carries all state. A new session resumes by reading `metadata.json`,
-`scope.txt`, `findings.md`, and the target playbook — no conversation history
-needed.
+Each phase runs in a fresh session: the engagement dir carries all state; resume from
+`metadata.json`, `scope.txt`, `findings.md` and the target playbook. Record notes with
+`kratos note intent|fact --asset <a> --text <t>`; `kratos coverage` shows per-asset linkage
+and `kratos plan` ranks least-explored assets next.
 
 ### Phase rules — egress
 

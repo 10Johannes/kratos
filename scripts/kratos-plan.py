@@ -95,6 +95,54 @@ def read_graph(eng: Path):
         return None, {}, []
 
 
+def asset_host(asset: str) -> str:
+    """Host part of an anchor asset key (host:x | ip:x | service:x:80/tcp ...)."""
+    if not asset:
+        return ""
+    val = asset.split(":", 1)[1] if ":" in asset else asset
+    if "://" in val:
+        m = re.match(r"^[a-z][a-z0-9+.-]*://([^/?#\s]+)", val, re.I)
+        if m:
+            val = m.group(1)
+    val = val.split("/", 1)[0]
+    if re.fullmatch(r"\d{1,3}(?:\.\d{1,3}){3}", val):
+        return val
+    if val.count(":") == 1:
+        val = val.split(":", 1)[0]
+    return val.strip(".").lower()
+
+
+def read_exploration(eng: Path):
+    """(intents, facts, findings): the exploration notes plus filed findings."""
+    intents, facts = [], []
+    db_path = eng / "graph.db"
+    if db_path.is_file():
+        try:
+            db = sqlite3.connect(db_path)
+            names = {r[0] for r in db.execute(
+                "SELECT name FROM sqlite_master WHERE type='table'")}
+            if "intents" in names:
+                intents = db.execute(
+                    "SELECT id, asset, text, status FROM intents ORDER BY id").fetchall()
+            if "facts" in names:
+                facts = db.execute(
+                    "SELECT id, asset, text, rung FROM facts ORDER BY id").fetchall()
+            db.close()
+        except sqlite3.Error:
+            pass
+    findings = []
+    fj = eng / "findings.json"
+    if fj.is_file():
+        try:
+            for f in json.loads(fj.read_text(encoding="utf-8-sig")).get("findings", []):
+                if isinstance(f, dict) and f.get("id"):
+                    findings.append((f.get("id"), f.get("asset"),
+                                     f.get("severity"), f.get("title")))
+        except (OSError, json.JSONDecodeError):
+            pass
+    return intents, facts, findings
+
+
 def age_days(stamp: str) -> int | None:
     try:
         return (date.today() - date.fromisoformat(str(stamp)[:10])).days
@@ -153,20 +201,89 @@ def plan(eng: Path, max_age: int) -> int:
         by_host.setdefault(m.group("host"), []).append(
             (int(m.group("port")), m.group("detail") or ""))
 
+    # Exploration notes (4.1): intents/facts/findings per asset, used to rank what is least
+    # explored instead of ordering assets alphabetically by intel correlation alone.
+    intents, facts, findings = read_exploration(eng)
+    notes: dict[str, dict] = {}
+
+    def bucket(host: str) -> dict:
+        return notes.setdefault(host, {"intents": [], "facts": [], "findings": []})
+
+    for iid, asset, text, status in intents:
+        h = asset_host(asset)
+        if h:
+            bucket(h)["intents"].append((iid, text, status))
+    for fid, asset, text, rung in facts:
+        h = asset_host(asset)
+        if h:
+            bucket(h)["facts"].append((fid, text, rung))
+    for fid, asset, sev, title in findings:
+        h = asset_host(asset)
+        if h:
+            bucket(h)["findings"].append((fid, sev, title))
+
+    def exploration(host: str):
+        st = notes.get(host) or {"intents": [], "facts": [], "findings": []}
+        open_int = sum(1 for _, _, s in st["intents"] if s == "open")
+        explored = len(st["facts"]) + len(st["findings"])
+        return st, open_int, explored
+
+    def rank_key(host: str):
+        _, open_int, explored = exploration(host)
+        if open_int:
+            return (0, -open_int, host)
+        if explored == 0:
+            return (1, 0, host)
+        return (2, explored, host)
+
+    ranked_hosts = sorted(
+        set(by_host)
+        | {value.lower() for kind, value in scope if kind in ("host", "ip")}
+        | set(notes),
+        key=rank_key)
+
+    add("## Exploration ranking")
+    add("")
+    add("Unexplored-per-asset: open intents first, then assets with no recorded facts or findings,")
+    add("then the least-explored. Record notes with `kratos note intent|fact`.")
+    add("")
+    add("| Asset | Open intents | Facts | Findings | Priority |")
+    add("|---|---|---|---|---|")
+    for host in ranked_hosts:
+        st, open_int, explored = exploration(host)
+        prio = "active intent" if open_int else ("unexplored" if explored == 0 else "least explored")
+        add(f"| `{host}` | {open_int} | {len(st['facts'])} | {len(st['findings'])} | {prio} |")
+    add("")
+
     add("## Per-asset probe order")
     add("")
-    add("Order is deliberate: credential-free observation first, then configuration, then")
-    add("technology classes, then CVE families (lab replica only where noted).")
+    add("Order is deliberate: active/least-explored assets first, then credential-free")
+    add("observation, configuration, technology classes, then CVE families (lab replica only")
+    add("where noted).")
     add("")
-    if not by_host:
-        add("No services in the graph yet. Run `recon-web`/`recon-network` and rebuild state.")
-    for host in sorted(by_host):
+    if not ranked_hosts:
+        add("No assets in the graph yet. Run `recon-web`/`recon-network` and rebuild state.")
+    for host in ranked_hosts:
         add(f"### {host}")
         add("")
-        rows = sorted(by_host[host])
+        st, open_int, explored = exploration(host)
+        if st["intents"] or st["facts"] or st["findings"]:
+            add(f"Exploration: {open_int} open intent(s), {len(st['facts'])} fact(s), "
+                f"{len(st['findings'])} finding(s).")
+            for iid, text, status in st["intents"]:
+                if status == "open":
+                    add(f"- open intent {iid}: {text}")
+            for fid, sev, title in st["findings"]:
+                add(f"- finding {fid} [{sev}]: {title}")
+            add("")
+        rows = sorted(by_host.get(host, []))
         step = 1
-        add(f"{step}. `recon-web` against https://{host}/ - tech, headers, TLS, robots, WAF")
-        step += 1
+        if host in by_host:
+            add(f"{step}. `recon-web` against https://{host}/ - tech, headers, TLS, robots, WAF")
+            step += 1
+        else:
+            add(f"{step}. not yet fingerprinted - run `recon-web` against https://{host}/")
+            step += 1
         for port, detail in rows:
             corr = ports.get(port)
             if corr:

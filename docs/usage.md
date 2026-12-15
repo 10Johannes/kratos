@@ -197,14 +197,17 @@ moments yield SKIPs (retry later), never hidden failures.
 
 ```bash
 python scripts/kratos-state.py build       # ledger + scope + logs -> findings.json, graph.db
-python scripts/kratos-state.py coverage    # in-scope entries never observed
+python scripts/kratos-state.py coverage [--write]   # per-entry anchor linkage; --write saves coverage.md
+python scripts/kratos-state.py note intent --asset host:x --text "question to answer"
+python scripts/kratos-state.py note fact --asset host:x --text "what was learned" --rung E1 [--closes N]
 python scripts/kratos-state.py accounting  # command counts, failures, bypass events
-python scripts/kratos-state.py resume      # context to continue without chat history
+python scripts/kratos-state.py resume      # context to continue without chat history (incl. open intents)
+python scripts/coverage-report.py --engagement <slug>   # linkage coverage.md for one engagement
 python scripts/kratos-report.py            # assemble the deliverable
 python scripts/c2-session.py open|close|list   # C2 session records (`kx` enforces teardown)
 python scripts/kratos-oob.py init --domain ENGID.<oast-host>|ingest|list|status
 python scripts/kratos-auth.py set <profile> --cookie '<value>'|list|show|env|rm
-python scripts/kratos-plan.py [--write]    # per-asset probe order from graph + intel
+python scripts/kratos-plan.py [--write]    # per-asset probe order (exploration-ranked) + intel
 python scripts/kratos-merge.py [--write]   # duplicate finding groups (same bug, many hosts)
 python scripts/check-intel.py              # intel freshness (dated CVE/tech/port files)
 python scripts/check-secrets.py --staged   # pre-commit secret guard
@@ -227,7 +230,7 @@ A chain has no request of its own — each link keeps its evidence with its memb
 different status than its evidence recorded, writing `broken_at` into `findings.json`. It does not
 change severity: demote by editing the `C-` heading, then rebuild.
 
-The same is reachable through the CLI: `.\kratos.ps1 state | coverage | accounting | resume | report`,
+The same is reachable through the CLI: `.\kratos.ps1 state | coverage | accounting | resume | report | note`,
 plus `plan | duplicates | intel | oob | auth | pause | unpause | hooks`.
 Each takes an optional engagement slug (`.\kratos.ps1 report e-sim-cloud`); with `KRATOS_ENGAGEMENT`
 exported — which `kx` does on every call — the slug can be omitted, and it is only required when more
@@ -236,6 +239,18 @@ than one engagement exists on disk.
 `graph.db` holds assets (`root_domain` → `subdomain` / `ip` → `service` / `endpoint`), the scope
 denominator with a tested flag, and the run history from `ledger.jsonl`. Rebuilding is idempotent
 and never overwrites findings already recorded in `findings.json`.
+
+The exploration graph lives in the same database (`intents`, `facts`, `exploration_edges`,
+`anchors`) and is **preserved** across rebuilds. `kratos note intent --asset <a> --text <t>`
+records a question to answer; `kratos note fact --asset <a> --text <t> [--rung E1] [--closes N]`
+records what was learned and closes the oldest open intent on that asset (or the id named by
+`--closes`). Both are also reachable via MCP `kratos_state` with `command=note`, and through
+both CLIs (`kratos note ...`). `kratos coverage` renders each scope entry's observation flag
+plus the linked intents, facts and findings via anchors — linkage, not a binary flag;
+`--write` (or `coverage-report.py --engagement <slug>`) writes `coverage.md` in the engagement
+directory. `kratos plan` ranks assets by exploration state: open intents first, then assets
+with no recorded facts/findings, then the least-explored, before falling back to the
+port/technology/CVE correlations.
 
 Structured tool output is parsed rather than regex-scanned (`scripts/kratos_parsers.py`): nmap XML
 and text (open ports, product/version), nuclei JSONL (template, severity, matched-at), httpx JSONL

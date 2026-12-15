@@ -81,6 +81,35 @@ CREATE TABLE IF NOT EXISTS tool_findings (
   seen TEXT,
   UNIQUE (tool, template, matched_at)
 );
+-- Exploration graph (4.1): what we meant to find out, what we learned, and what links a node to
+-- an asset. Unlike the derived tables above, these rows are never deleted by a rebuild.
+CREATE TABLE IF NOT EXISTS intents (
+  id INTEGER PRIMARY KEY,
+  ts TEXT NOT NULL,
+  asset TEXT,                      -- host:<host> | ip:<ip> | cidr:<cidr>
+  text TEXT NOT NULL,
+  status TEXT NOT NULL DEFAULT 'open'   -- open|closed
+);
+CREATE TABLE IF NOT EXISTS facts (
+  id INTEGER PRIMARY KEY,
+  ts TEXT NOT NULL,
+  asset TEXT,
+  text TEXT NOT NULL,
+  rung TEXT,                       -- E0|E1|E2|E3|E0-negative (optional)
+  intent_id INTEGER REFERENCES intents(id)
+);
+CREATE TABLE IF NOT EXISTS exploration_edges (
+  src TEXT NOT NULL,               -- intent:<id> | fact:<id> | asset:<asset>
+  dst TEXT NOT NULL,
+  relation TEXT NOT NULL,          -- about|resolves
+  PRIMARY KEY (src, dst, relation)
+);
+CREATE TABLE IF NOT EXISTS anchors (
+  node_type TEXT NOT NULL,         -- scope|asset|intent|fact|finding
+  node_ref TEXT NOT NULL,          -- intent:<id> | fact:<id> | F-01 | kind:value
+  asset TEXT NOT NULL,             -- normalized kind:value the node belongs to
+  PRIMARY KEY (node_type, node_ref, asset)
+);
 """
 
 # Structured tool output lives beside this script so the parsers are importable.
@@ -142,6 +171,74 @@ def read_scope(eng: Path):
         if value:
             out.append((kind.strip().lower(), value.strip()))
     return out
+
+
+EXPLICIT_KIND_RE = re.compile(
+    r"^(host|ip|cidr|domain|subdomain|root_domain|service|endpoint|url):(.+)$", re.I)
+
+
+def _host_of(value: str) -> str:
+    """Host part of a URL, host:port, service value or bare host - lowercased."""
+    v = value.strip()
+    if "://" in v:
+        m = re.match(r"^[a-z][a-z0-9+.-]*://([^/?#\s]+)", v, re.I)
+        if m:
+            v = m.group(1)
+    v = v.split("/", 1)[0]
+    if IP_RE.fullmatch(v):
+        return v
+    if v.startswith("[") and "]" in v:
+        return v
+    if v.count(":") == 1:
+        v = v.split(":", 1)[0]
+    return v.strip(".").lower()
+
+
+def normalize_asset(raw: str) -> str:
+    """Canonical asset key used by anchors: host:<host> | ip:<ip> | cidr:<cidr>."""
+    s = (raw or "").strip()
+    if not s:
+        return ""
+    m = EXPLICIT_KIND_RE.match(s)
+    if m:
+        kind, val = m.group(1).lower(), m.group(2).strip()
+        if kind == "cidr":
+            return f"cidr:{val}"
+        if kind == "ip":
+            return f"ip:{val}"
+        if kind in ("url", "endpoint", "service"):
+            h = _host_of(val)
+            return f"ip:{h}" if IP_RE.fullmatch(h) else f"host:{h}"
+        if kind in ("host", "domain", "subdomain", "root_domain"):
+            return f"host:{_host_of(val)}"
+        return f"{kind}:{val}"
+    if "://" in s:
+        h = _host_of(s)
+        return f"ip:{h}" if IP_RE.fullmatch(h) else f"host:{h}"
+    if re.match(r"^\d{1,3}(\.\d{1,3}){3}/\d{1,2}$", s):
+        return f"cidr:{s}"
+    h = _host_of(s)
+    return f"ip:{h}" if IP_RE.fullmatch(h) else f"host:{h}"
+
+
+def asset_value(key: str) -> str:
+    return key.split(":", 1)[1] if key and ":" in key else (key or "")
+
+
+def _anchor_matches_entry(asset_key: str, entry_kind: str, entry_value: str) -> bool:
+    if not asset_key:
+        return False
+    akind = asset_key.split(":", 1)[0] if ":" in asset_key else ""
+    aval = asset_value(asset_key)
+    host = aval.lower() if akind == "host" else _host_of(asset_key)
+    ev = entry_value.lower()
+    if akind == "ip" and entry_kind == "cidr" and _in_cidr(aval, entry_value):
+        return True
+    if host == ev or aval.lower() == ev:
+        return True
+    if entry_kind == "cidr" and IP_RE.fullmatch(host) and _in_cidr(host, entry_value):
+        return True
+    return False
 
 
 def read_runs(eng: Path):
@@ -288,6 +385,7 @@ def build(root: Path, slug: str | None):
 
     db = sqlite3.connect(eng / "graph.db")
     db.executescript(SCHEMA)
+    # Derived tables are rebuilt; exploration notes (intents/facts/edges) persist across builds.
     db.execute("DELETE FROM assets")
     db.execute("DELETE FROM edges")
     db.execute("DELETE FROM scope")
@@ -370,9 +468,13 @@ def build(root: Path, slug: str | None):
     total_scope = db.execute("SELECT COUNT(*) FROM scope").fetchone()[0]
     hit_counts = dict(db.execute(
         "SELECT severity, COUNT(*) FROM tool_findings GROUP BY severity").fetchall())
+    n_intents = db.execute("SELECT COUNT(*) FROM intents").fetchone()[0]
+    n_open_intents = db.execute("SELECT COUNT(*) FROM intents WHERE status='open'").fetchone()[0]
+    n_facts = db.execute("SELECT COUNT(*) FROM facts").fetchone()[0]
     db.close()
 
     write_findings(eng, slug)
+    refresh_derived_anchors(eng)
 
     print(f"engagement: {slug}")
     print(f"  assets: {sum(counts.values())} {counts}")
@@ -380,9 +482,44 @@ def build(root: Path, slug: str | None):
     if hit_counts:
         pretty = ", ".join(f"{k or 'unknown'} {v}" for k, v in sorted(hit_counts.items()))
         print(f"  tool detections (unreviewed): {sum(hit_counts.values())} [{pretty}]")
+    if n_intents or n_facts:
+        print(f"  exploration: {n_intents} intents ({n_open_intents} open), {n_facts} facts")
     print(f"  runs: {len(runs)}")
     print(f"  wrote: {eng / 'graph.db'}")
     return 0
+
+
+def refresh_derived_anchors(eng: Path):
+    """Rebuild anchors for derived nodes (assets, scope, findings); keep intent/fact anchors."""
+    db_path = eng / "graph.db"
+    if not db_path.is_file():
+        return
+    db = sqlite3.connect(db_path)
+    try:
+        db.executescript(SCHEMA)
+        db.execute("DELETE FROM anchors WHERE node_type IN ('asset','scope','finding')")
+        for kind, value in db.execute("SELECT kind, value FROM assets").fetchall():
+            db.execute("INSERT OR IGNORE INTO anchors (node_type,node_ref,asset) VALUES (?,?,?)",
+                       ("asset", f"{kind}:{value}", normalize_asset(f"{kind}:{value}")))
+        for kind, value in db.execute("SELECT kind, value FROM scope").fetchall():
+            db.execute("INSERT OR IGNORE INTO anchors (node_type,node_ref,asset) VALUES (?,?,?)",
+                       ("scope", f"{kind}:{value}", f"{kind}:{value}"))
+        fj = eng / "findings.json"
+        if fj.is_file():
+            try:
+                findings = json.loads(fj.read_text(encoding="utf-8-sig")).get("findings", [])
+            except (OSError, json.JSONDecodeError):
+                findings = []
+            for f in findings:
+                if not isinstance(f, dict) or not f.get("asset") or not f.get("id"):
+                    continue
+                db.execute("INSERT OR IGNORE INTO anchors (node_type,node_ref,asset) VALUES (?,?,?)",
+                           ("finding", str(f["id"]), normalize_asset(str(f["asset"]))))
+        db.commit()
+    except sqlite3.Error:
+        pass
+    finally:
+        db.close()
 
 
 def _in_cidr(ip: str, cidr: str):
@@ -607,17 +744,181 @@ def write_findings(eng: Path, slug: str):
     return path
 
 
-def coverage(root: Path, slug: str | None):
-    eng = find_engagement(root, slug)
+def note(root: Path, args) -> int:
+    """Record an intent (a question to answer) or a fact (something learned) on an asset."""
+    eng = find_engagement(root, args.engagement)
+    subject = args.note_kind
+    if subject not in ("intent", "fact"):
+        print("usage: kratos-state.py note intent|fact --asset <asset> --text <text> "
+              "[--rung E0..E3|E0-negative] [--closes <intent-id>]", file=sys.stderr)
+        return 1
+    if not args.asset or not (args.text or "").strip():
+        print("note requires --asset and --text", file=sys.stderr)
+        return 1
+    asset = normalize_asset(args.asset)
+    text = args.text.strip()
     db = sqlite3.connect(eng / "graph.db")
-    rows = db.execute("SELECT kind,value,tested FROM scope ORDER BY tested, value").fetchall()
-    if not rows:
+    db.executescript(SCHEMA)
+    stamp = now()
+    try:
+        if subject == "intent":
+            iid = db.execute(
+                "INSERT INTO intents (ts, asset, text, status) VALUES (?,?,?,?)",
+                (stamp, asset, text, "open")).lastrowid
+            db.execute("INSERT OR IGNORE INTO anchors (node_type,node_ref,asset) VALUES (?,?,?)",
+                       ("intent", f"intent:{iid}", asset))
+            db.execute("INSERT OR IGNORE INTO exploration_edges (src,dst,relation) VALUES (?,?,?)",
+                       (f"intent:{iid}", f"asset:{asset}", "about"))
+            db.commit()
+            print(f"intent {iid} recorded for {asset} (open)")
+            return 0
+
+        rung = (args.rung or "").strip() or None
+        if rung:
+            canon = {v.lower(): v for v in RUNG_VOCAB}
+            rung = canon.get(rung.lower(), rung)
+        intent_id = args.closes
+        if intent_id is not None:
+            row = db.execute("SELECT id, asset FROM intents WHERE id=?", (intent_id,)).fetchone()
+            if not row:
+                print(f"intent {intent_id} not found", file=sys.stderr)
+                return 1
+            if row[1]:
+                asset = row[1]
+        else:
+            row = db.execute(
+                "SELECT id FROM intents WHERE status='open' AND asset=? ORDER BY id LIMIT 1",
+                (asset,)).fetchone()
+            if row:
+                intent_id = row[0]
+        fid = db.execute(
+            "INSERT INTO facts (ts, asset, text, rung, intent_id) VALUES (?,?,?,?,?)",
+            (stamp, asset, text, rung, intent_id)).lastrowid
+        db.execute("INSERT OR IGNORE INTO anchors (node_type,node_ref,asset) VALUES (?,?,?)",
+                   ("fact", f"fact:{fid}", asset))
+        db.execute("INSERT OR IGNORE INTO exploration_edges (src,dst,relation) VALUES (?,?,?)",
+                   (f"fact:{fid}", f"asset:{asset}", "about"))
+        if intent_id is not None:
+            db.execute("UPDATE intents SET status='closed' WHERE id=?", (intent_id,))
+            db.execute("INSERT OR IGNORE INTO exploration_edges (src,dst,relation) VALUES (?,?,?)",
+                       (f"fact:{fid}", f"intent:{intent_id}", "resolves"))
+        db.commit()
+        tail = f", closes intent {intent_id}" if intent_id is not None else ""
+        rung_txt = f" [{rung}]" if rung else ""
+        print(f"fact {fid}{rung_txt} recorded for {asset}{tail}")
+        return 0
+    finally:
+        db.close()
+
+
+def _id_key(node_ref: str):
+    _, _, num = node_ref.partition(":")
+    return (0, int(num)) if num.isdigit() else (1, node_ref)
+
+
+def coverage_lines(eng: Path):
+    """Per scope entry: observation flag plus linked intents/facts/findings through anchors.
+
+    Returns None when there is no graph yet, [] when the scope table is empty.
+    """
+    db_path = eng / "graph.db"
+    if not db_path.is_file():
+        return None
+    db = sqlite3.connect(db_path)
+    try:
+        db.executescript(SCHEMA)
+        rows = db.execute("SELECT kind,value,tested FROM scope ORDER BY tested, value").fetchall()
+        if not rows:
+            return []
+        anchors = db.execute(
+            "SELECT node_type,node_ref,asset FROM anchors ORDER BY node_type,node_ref").fetchall()
+        intents = {f"intent:{r[0]}": r for r in db.execute(
+            "SELECT id, asset, text, status, ts FROM intents ORDER BY id")}
+        facts = {f"fact:{r[0]}": r for r in db.execute(
+            "SELECT id, asset, text, rung, intent_id, ts FROM facts ORDER BY id")}
+    finally:
+        db.close()
+
+    findings = {}
+    fj = eng / "findings.json"
+    if fj.is_file():
+        try:
+            for f in json.loads(fj.read_text(encoding="utf-8-sig")).get("findings", []):
+                if isinstance(f, dict) and f.get("id"):
+                    findings[str(f["id"])] = f
+        except (OSError, json.JSONDecodeError):
+            pass
+
+    lines: list[str] = []
+    observed = unattested = with_findings = open_intents_total = 0
+    for kind, value, tested in rows:
+        entry = f"{kind}:{value}"
+        linked = [(nt, nr, asset) for nt, nr, asset in anchors
+                  if _anchor_matches_entry(asset, kind, value)]
+        intent_ids = sorted({nr for nt, nr, _ in linked if nt == "intent"}, key=_id_key)
+        fact_ids = sorted({nr for nt, nr, _ in linked if nt == "fact"}, key=_id_key)
+        finding_ids: list[str] = []
+        for nt, nr, _ in linked:
+            if nt == "finding" and nr in findings and nr not in finding_ids:
+                finding_ids.append(nr)
+        open_int = sum(1 for i in intent_ids
+                       if intents.get(i, (None, None, None, "open"))[3] == "open")
+        open_intents_total += open_int
+        has_attestation = bool(intent_ids or fact_ids or finding_ids)
+        if tested:
+            observed += 1
+        if finding_ids:
+            with_findings += 1
+        if not has_attestation and not tested:
+            unattested += 1
+        status = ["observed" if tested else "UNOBSERVED"]
+        if not has_attestation:
+            status.append("unexplored")
+        elif open_int:
+            status.append("in-progress")
+        else:
+            status.append("attested")
+        lines.append(
+            f"  {entry}  [{' '.join(status)}]  anchors={len(linked)}  "
+            f"intents={len(intent_ids)} ({open_int} open)  facts={len(fact_ids)}  "
+            f"findings={','.join(finding_ids) if finding_ids else 'none'}")
+        for iid in intent_ids:
+            _, _, text, istatus, _ = intents.get(iid, (None, None, "?", "?"))
+            lines.append(f"      {iid} [{istatus}] {text}")
+        for fid in fact_ids:
+            _, _, text, rung, iid, _ = facts.get(fid, (None, None, "?", None, None, None))
+            rung_txt = f"[{rung}] " if rung else ""
+            tail = f" (resolves intent:{iid})" if iid else ""
+            lines.append(f"      {fid} {rung_txt}{text}{tail}")
+        for fid in finding_ids:
+            f = findings.get(fid) or {}
+            lines.append(f"      {fid} [{f.get('severity')}] {f.get('status', 'open')} "
+                         f"{f.get('title', '')}")
+
+    summary = (f"scope entries: {len(rows)}  observed: {observed}  unattested: {unattested}  "
+               f"with findings: {with_findings}  open intents: {open_intents_total}")
+    return [summary] + lines
+
+
+def coverage(root: Path, slug: str | None, write: bool = False):
+    eng = find_engagement(root, slug)
+    lines = coverage_lines(eng)
+    if not lines:
         print("no scope entries recorded - run the build first")
         return 2
-    untested = [f"{k}:{v}" for k, v, t in rows if not t]
-    print(f"scope entries: {len(rows)}  tested: {len(rows) - len(untested)}  untested: {len(untested)}")
-    for entry in untested:
-        print(f"  untested  {entry}")
+    print("\n".join(lines))
+    if write:
+        out = eng / "coverage.md"
+        md = [
+            f"# Coverage - {eng.name}",
+            "",
+            f"Generated {now()}. Per scope entry: observation flag plus the intents, facts and "
+            "findings linked through the anchor table (not a binary tested flag).",
+            "",
+            "```",
+        ] + lines + ["```", ""]
+        out.write_text("\n".join(md), encoding="utf-8")
+        print(f"wrote {out}", file=sys.stderr)
     return 0
 
 
@@ -771,10 +1072,20 @@ def resume(root: Path, slug: str | None):
         db = sqlite3.connect(db_path)
         n_assets = db.execute("SELECT COUNT(*) FROM assets").fetchone()[0]
         untested = [f"{k}:{v}" for k, v, t in db.execute("SELECT kind,value,tested FROM scope WHERE tested=0")]
+        try:
+            open_intents = db.execute(
+                "SELECT id, asset, text FROM intents WHERE status='open' ORDER BY id").fetchall()
+            n_facts = db.execute("SELECT COUNT(*) FROM facts").fetchone()[0]
+        except sqlite3.OperationalError:
+            open_intents, n_facts = [], 0
         db.close()
         print(f"- assets known: {n_assets}; untested scope entries: {len(untested)}")
         for entry in untested[:10]:
             print(f"    untested  {entry}")
+        if open_intents or n_facts:
+            print(f"- exploration: {len(open_intents)} open intent(s), {n_facts} fact(s)")
+            for iid, asset, text in open_intents[:10]:
+                print(f"    intent:{iid} {asset}  {text}")
 
     print("\nNext: read the playbook for the open phase, then run through kx.")
     return 0
@@ -783,14 +1094,27 @@ def resume(root: Path, slug: str | None):
 def main():
     ap = argparse.ArgumentParser(description="Kratos engagement state builder")
     ap.add_argument("command", nargs="?", default="build",
-                    choices=["build", "coverage", "accounting", "resume"])
+                    choices=["build", "coverage", "accounting", "resume", "note"])
+    ap.add_argument("note_kind", nargs="?", default=None, choices=["intent", "fact"],
+                    help="note subject: intent (question to answer) or fact (what was learned)")
     ap.add_argument("--engagement", default=None)
     ap.add_argument("--root", default=str(Path(__file__).resolve().parent.parent))
+    ap.add_argument("--asset", default=None,
+                    help="note: host, ip, cidr or kind:value the note is about")
+    ap.add_argument("--text", default=None, help="note: the intent/fact text")
+    ap.add_argument("--rung", default=None,
+                    help="note fact: evidence rung (E0, E1, E2, E3, E0-negative)")
+    ap.add_argument("--closes", type=int, default=None,
+                    help="note fact: intent id to close (default: oldest open intent on the asset)")
+    ap.add_argument("--write", action="store_true", help="coverage: also write coverage.md")
     args = ap.parse_args()
     root = Path(args.root)
+    if args.command == "note":
+        return note(root, args)
+    if args.command == "coverage":
+        return coverage(root, args.engagement, args.write)
     return {
         "build": build,
-        "coverage": coverage,
         "accounting": accounting,
         "resume": resume,
     }[args.command](root, args.engagement)

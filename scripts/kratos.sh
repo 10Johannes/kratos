@@ -259,6 +259,7 @@ case "$(echo "$CMD" | tr '[:upper:]' '[:lower:]')" in
   coverage)   run_state coverage ;;
   accounting) run_state accounting ;;
   resume)     run_state resume ;;
+  note)       run_py kratos-state.py note "$ARG" "${@:3}" ;;
   report)     run_report ;;
   pause)      do_pause "$ARG" ;;
   unpause)    do_unpause ;;
@@ -289,7 +290,8 @@ Kratos CLI
   ./kratos.sh install             register the OpenCode plugin
   ./kratos.sh engagement <target> scaffold an engagement (host or CIDR)
   ./kratos.sh state [eng]        rebuild findings.json + graph.db from the ledger and logs
-  ./kratos.sh coverage [eng]     in-scope entries never observed
+  ./kratos.sh coverage [eng]     per scope entry: linked intents, facts, findings (--write saves coverage.md)
+  ./kratos.sh note intent|fact --asset <a> --text <t> [--rung E1] [--closes <id>] [--engagement eng]
   ./kratos.sh accounting [eng]   command counts, failures, bypass events
   ./kratos.sh resume [eng]       everything a fresh session needs to continue
   ./kratos.sh report [eng]       assemble the engagement report from artifacts on disk

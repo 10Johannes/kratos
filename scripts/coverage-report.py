@@ -1,11 +1,17 @@
 #!/usr/bin/env python3
-"""coverage-report - generate coverage.md from playbook frontmatter tags.
+"""coverage-report - generate coverage.md.
 
-Parses attack/wstg/risk from every playbooks/<domain>/<name>/SKILL.md and writes
-an auditable coverage matrix: per-domain counts, technique indexes, risk spread.
+Default mode: playbook taxonomy coverage from frontmatter tags — per-domain counts,
+technique indexes, risk spread (repo-level coverage.md).
+
+Engagement mode (`--engagement <slug>` [--write]): per-asset linkage coverage from
+graph.db anchors — observation flag plus linked intents, facts and findings, written
+to `.pentest/engagement/<slug>/coverage.md` (4.2).
 """
 
+import argparse
 import re
+import subprocess
 import sys
 from collections import defaultdict
 from pathlib import Path
@@ -35,6 +41,17 @@ def parse_frontmatter(text: str) -> dict:
 
 
 def main() -> int:
+    ap = argparse.ArgumentParser(description="Kratos coverage report")
+    ap.add_argument("--engagement", default=None,
+                    help="engagement slug: emit per-asset linkage coverage instead of the playbook matrix")
+    ap.add_argument("--write", action="store_true",
+                    help="engagement mode: write coverage.md in the engagement directory")
+    args = ap.parse_args()
+    if args.engagement or args.write:
+        cmd = [sys.executable, str(ROOT / "scripts" / "kratos-state.py"), "coverage", "--write"]
+        if args.engagement:
+            cmd += ["--engagement", args.engagement]
+        return subprocess.call(cmd)
     if not PLAYBOOKS.exists():
         print(f"coverage-report: playbooks dir not found: {PLAYBOOKS}")
         return 2

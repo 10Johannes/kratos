@@ -444,6 +444,7 @@ switch ($Command.ToLower()) {
     "coverage"   { exit (Invoke-State "coverage" $Argument) }
     "accounting" { exit (Invoke-State "accounting" $Argument) }
     "resume"     { exit (Invoke-State "resume" $Argument) }
+    "note"       { exit (Invoke-Py "kratos-state.py" (@("note") + @(Get-CommandArgs))) }
     "report"     { exit (Invoke-Report $Argument) }
     "pause"      { exit (Invoke-Pause $Argument) }
     "unpause"    { exit (Invoke-Unpause) }
@@ -477,7 +478,8 @@ Kratos CLI
   .\kratos.ps1 install             register the OpenCode plugin
   .\kratos.ps1 engagement <target> scaffold an engagement (host or CIDR)
   .\kratos.ps1 state [eng]         rebuild findings.json + graph.db from the ledger and logs
-  .\kratos.ps1 coverage [eng]      in-scope entries never observed
+  .\kratos.ps1 coverage [eng]      per scope entry: linked intents, facts, findings (--write saves coverage.md)
+  .\kratos.ps1 note intent|fact --asset <a> --text <t> [--rung E1] [--closes <id>] [--engagement eng]
   .\kratos.ps1 accounting [eng]    command counts, failures, bypass events
   .\kratos.ps1 resume [eng]        everything a fresh session needs to continue
   .\kratos.ps1 report [eng]        assemble the engagement report from artifacts on disk

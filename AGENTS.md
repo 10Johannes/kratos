@@ -181,8 +181,13 @@ top of them.
   before they reach a commit, and the matched value is never printed.
 - **Report:** `.\kratos.ps1 report` (or the MCP `kratos_report` tool) assembles the deliverable from findings, evidence, coverage gaps and C2 sessions; a missing section is stated as missing, never invented. Every finding's CVSS vector is recomputed and a stated score that contradicts it is printed under **CVSS consistency**. Exploit chains (`C-xx`) render in their own **Attack chains** section above the findings, and their members are constituents rather than separate entries in the severity totals; `E0` / `E0-negative` entries render under **Untested and negative probes** and never as findings.
 - **State:** `.\kratos.ps1 state` rebuilds `findings.json` + `graph.db` from the ledger, scope file
-  and tool logs; `coverage` lists in-scope assets never observed; `accounting` reports command
-  counts and bypass events; `resume` prints what a fresh session needs to continue.
+  and tool logs; `coverage` renders per scope entry the observation flag plus linked intents,
+  facts and findings from the anchor table (`--write` saves `coverage.md`); `note intent|fact
+  --asset <a> --text <t> [--rung E1] [--closes N]` records exploration notes in the graph
+  (preserved across rebuilds; MCP `kratos_state` with `command=note`); `accounting` reports
+  command counts and bypass events; `resume` prints what a fresh session needs to continue,
+  including open intents. `plan` ranks assets by exploration state (open intents first, then
+  unexplored) as well as by intel correlations.
 - **Retest:** `python scripts/kratos-retest.py replay --finding F-01` re-issues the finding's saved
   `evidence/.../request.txt` through `kx` (scope and egress still apply) and saves the response;
   `record --verdict reproduced|fixed|inconclusive` updates the finding's status in `findings.json`
