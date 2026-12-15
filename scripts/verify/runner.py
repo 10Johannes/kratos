@@ -589,6 +589,38 @@ def impl_report_verification(ctx):
         cleanup(slug)
 
 
+def impl_w3_noise_cache(ctx):
+    """3.5 noise accounting + 3.6 identical-GET cache through a seeded cache entry."""
+    if not ctx.container_up("kratos-tools"):
+        return "SKIP", "kratos-tools not running"
+    import hashlib
+    slug = "_verify-w3"
+    eng, guard = fixture(ctx, slug, body="ip:127.0.0.1\n", approve=True)
+    lab = {"KRATOS_LAB_MODE": "1", "KRATOS_EGRESS_OFFLINE": "1"}
+    cmd = "curl -s --max-time 2 http://127.0.0.1:9/"
+    key = hashlib.sha256(cmd.encode()).hexdigest()[:24]
+    cache_dir = guard / "cache"
+    cache_dir.mkdir(parents=True, exist_ok=True)
+    (cache_dir / key).write_text("CACHED-FOR-VERIFY-123\n", encoding="utf-8")
+    try:
+        rc, out = ctx.kx(cmd, slug, dry=False, extra=lab)
+        if rc is None:
+            return "SKIP", "shell missing"
+        hit = "CACHED-FOR-VERIFY-123" in out
+        snap = json.loads(run([ctx.py, str(ROOT / "scripts" / "kratos-pace.py"), "snapshot",
+                               "--engagement", slug])[1] or "{}")
+        hosts = snap.get("hosts") or []
+        dupes = hosts[0].get("duplicates_avoided") if hosts else None
+        acct_rc, acct = run([ctx.py, str(ROOT / "scripts" / "kratos-state.py"), "accounting",
+                             "--engagement", slug])
+        noise_line = "duplicates_avoided=1" in acct
+        if hit and rc == 0 and dupes == 1 and noise_line:
+            return "PASS", ""
+        return "FAIL", f"hit={hit} rc={rc} dupes={dupes} noise_line={noise_line} acct={acct[-160:]}"
+    finally:
+        cleanup(slug)
+
+
 def impl_kx_scope_matrix(ctx):
     slug = "_verify-matrix"
     fixture(ctx, slug, "host:example.com\ncidr:203.0.113.0/24\nip:198.51.100.7\n")
@@ -776,6 +808,7 @@ IMPLS = {
     "w0_extras": impl_w0_extras,
     "replay_safety": impl_replay_safety,
     "report_verification": impl_report_verification,
+    "w3_noise_cache": impl_w3_noise_cache,
     "criticality_gate": impl_criticality_gate,
     "gateway_scope_pair": impl_gateway_scope_pair,
 }

@@ -279,6 +279,28 @@ function Add-RateGuard {
             }
         } catch { }
     }
+    # 3.3 caps are data: intel/scanner-flags.json (same numbers as the switch above and kx.sh).
+    $nmapT = switch ($intensity) { "stealth" { 2 } "aggressive" { 4 } default { 3 } }
+    $nmapMaxRate = $maxRate
+    $script:CacheTtlS = 30
+    $flagsPath = Join-Path $Root "intel\scanner-flags.json"
+    $flagProfile = if ($impactProfile) { $impactProfile } else { $intensity }
+    if (Test-Path $flagsPath) {
+        try {
+            $fj = Get-Content $flagsPath -Raw | ConvertFrom-Json
+            $pf = $fj.profiles.$flagProfile
+            if ($pf) {
+                $maxRate     = [int]$pf.max_rate
+                $massMax     = [int]$pf.mass_max
+                $threadMax   = [int]$pf.thread_max
+                $hydraMax    = [int]$pf.hydra_max
+                $nucleiMax   = [int]$pf.nuclei_max
+                $nmapT       = [int]$pf.nmap_t
+                $nmapMaxRate = [int]$pf.nmap_max_rate
+                $script:CacheTtlS = [int]$pf.cache_ttl_s
+            }
+        } catch { }
+    }
     # Absolute maximum compiled in: a bad grant cannot make the wrapper unbounded.
     if ($maxRate   -gt 400)   { $maxRate = 400 }
     if ($threadMax -gt 800)   { $threadMax = 800 }
@@ -298,13 +320,13 @@ function Add-RateGuard {
     switch ($tool) {
         'nmap' {
             # nmap timing is a profile lever too: clamp -T to the profile cap and bound --max-rate.
-            $tCap = switch ($intensity) { "stealth" { 2 } "aggressive" { 4 } default { 3 } }
+            $tCap = if ($nmapT) { $nmapT } else { switch ($intensity) { "stealth" { 2 } "aggressive" { 4 } default { 3 } } }
             if ($a -match '-T([0-5])') {
                 if ([int]$Matches[1] -gt $tCap) { $a = $a -replace '-T[0-5]', ('-T' + $tCap) }
             } else { $a += " -T$tCap" }
             if ($a -match '--max-rate\s+(\d+)') {
-                if ([int]$Matches[1] -gt $maxRate) { $a = $a -replace '(--max-rate\s+)\d+', ('${1}' + $maxRate) }
-            } else { $a += " --max-rate $maxRate" }
+                if ([int]$Matches[1] -gt $nmapMaxRate) { $a = $a -replace '(--max-rate\s+)\d+', ('${1}' + $nmapMaxRate) }
+            } else { $a += " --max-rate $nmapMaxRate" }
         }
         'ffuf' {
             if ($a -match '-rate\s+(\d+)') {
@@ -458,6 +480,35 @@ if ($maxCommands -gt 0 -and -not $isDryRun) {
         Write-Host "REFUSED: command budget exhausted for '$slug' ($execUsed/$maxCommands)."
         Write-Host "  raise budgets.max_commands in pentest.json, or start a new engagement"
         exit 6
+    }
+}
+# 3.7 task budget: KRATOS_TASK names the task; max_task_commands caps it and reserve_commands triggers
+# a WRAP-UP notice. Token spend is not visible to this layer (documented as such).
+$maxTask = 0; $reserveCmd = 1
+if ($config.budgets) {
+    if ($null -ne $config.budgets.max_task_commands) { $maxTask = [int]$config.budgets.max_task_commands }
+    if ($null -ne $config.budgets.reserve_commands) { $reserveCmd = [int]$config.budgets.reserve_commands }
+}
+$taskName = [string]$env:KRATOS_TASK
+if ($maxTask -gt 0 -and $taskName -and -not $isDryRun) {
+    $ledgerPath = Join-Path $Root ".pentest\engagement\$slug\ledger.jsonl"
+    $taskUsed = 0
+    if (Test-Path $ledgerPath) {
+        foreach ($line in Get-Content $ledgerPath -ErrorAction SilentlyContinue) {
+            if ($line -match '"event":"exec"' -and $line -match ('"task":' + [regex]::Escape((ConvertTo-Json -InputObject $taskName -Compress)))) { $taskUsed++ }
+        }
+    }
+    if ($taskUsed -ge $maxTask) {
+        Write-Host "REFUSED: task budget exhausted for task '$taskName' ($taskUsed/$maxTask)."
+        exit 6
+    }
+    if ($taskUsed -ge ($maxTask - $reserveCmd)) {
+        Write-Host "WRAP-UP: task '$taskName' has $($maxTask - $taskUsed) command(s) left - wrap up now."
+    }
+}
+if ($maxCommands -gt 0 -and -not $isDryRun) {
+    if ($execUsed -ge ($maxCommands - $reserveCmd) -and $execUsed -lt $maxCommands) {
+        Write-Host "WRAP-UP: engagement has $($maxCommands - $execUsed) command(s) left - wrap up now."
     }
 }
 
@@ -766,8 +817,28 @@ $paceProfile = if ($script:ImpactProfile) { $script:ImpactProfile } else {
     $it = if ($env:KRATOS_INTENSITY) { $env:KRATOS_INTENSITY } else { [string]$config.intensity }
     if ($it) { $it } else { 'balanced' }
 }
+# 3.6 identical-GET cache: curl/wget with no state-changing flag, keyed by the exact command, TTL by
+# profile (60/30/10 s). A fresh hit skips the network and the pacing slot; duplicates_avoided++.
+$cacheTtl = if ($script:CacheTtlS) { [int]$script:CacheTtlS } else { 30 }
+$paceCachable = $false
+$cacheHit = $false
+$cacheFile = ''
+if ($paceHost -and ($cmd -match '^(curl|wget)\s') -and
+    ($cmd -notmatch '(^|\s)(-X|--request|-d|--data|--data-[a-z-]+|-F|--form|-T|--upload-file|--post-data|--post-file)(\s|=|$)')) {
+    $paceCachable = $true
+}
+if ($paceCachable) {
+    $sha2 = [System.Security.Cryptography.SHA256]::Create()
+    $ckey = ([BitConverter]::ToString($sha2.ComputeHash([Text.Encoding]::UTF8.GetBytes($cmd))) -replace '-', '').ToLower().Substring(0, 24)
+    $cacheDir = Join-Path $guardDir "cache"
+    $cacheFile = Join-Path $cacheDir $ckey
+    if (Test-Path $cacheFile) {
+        $age = [DateTimeOffset]::UtcNow.ToUnixTimeSeconds() - [DateTimeOffset]::new((Get-Item $cacheFile).LastWriteTimeUtc).ToUnixTimeSeconds()
+        if ($age -ge 0 -and $age -le $cacheTtl) { $cacheHit = $true }
+    }
+}
 $paceAcquired = $false
-if ($paceHost -and $script:pyExe) {
+if ($paceHost -and $script:pyExe -and (-not $cacheHit)) {
     $paceScript = Join-Path $Root "scripts\kratos-pace.py"
     if (Test-Path $paceScript) {
         # pace writes progress to stderr; with ErrorActionPreference=Stop PowerShell 5.1 would turn
@@ -785,6 +856,13 @@ if ($paceHost -and $script:pyExe) {
         $paceAcquired = $true
     }
 }
+if ($cacheHit -and $script:pyExe) {
+    $prevEap = $ErrorActionPreference
+    $ErrorActionPreference = 'Continue'
+    try {
+        & $script:pyExe (Join-Path $Root "scripts\kratos-pace.py") dupe --engagement $slug --host $paceHost --profile $paceProfile 2>&1 | Out-Null
+    } finally { $ErrorActionPreference = $prevEap }
+}
 # Untrusted-output boundary (0.5): frame command output with a per-call nonce so target-controlled
 # text cannot forge the boundary. KRATOS_RAW=1 opts out; the opt-out is recorded in the ledger.
 $framed = $true
@@ -797,8 +875,27 @@ else {
     [Console]::Out.WriteLine("<<UNTRUSTED nonce=$nonce>>")
 }
 $startEpoch = [DateTimeOffset]::UtcNow.ToUnixTimeSeconds()
-docker exec kratos-tools bash -lc "echo $b64 | base64 -d | bash"
-$rc = $LASTEXITCODE
+if ($cacheHit) {
+    [Console]::Out.Write([IO.File]::ReadAllText($cacheFile))
+    $rc = 0
+} elseif ($paceCachable -and $cacheFile) {
+    $prevEap = $ErrorActionPreference
+    $ErrorActionPreference = 'Continue'
+    try {
+        $outText = (& docker exec kratos-tools bash -lc "echo $b64 | base64 -d | bash" 2>&1 | Out-String)
+        $rc = $LASTEXITCODE
+    } finally { $ErrorActionPreference = $prevEap }
+    [Console]::Out.Write($outText)
+    if ($rc -eq 0) {
+        try {
+            New-Item -ItemType Directory -Force -Path (Split-Path $cacheFile) | Out-Null
+            [IO.File]::WriteAllText($cacheFile, $outText)
+        } catch { }
+    }
+} else {
+    docker exec kratos-tools bash -lc "echo $b64 | base64 -d | bash"
+    $rc = $LASTEXITCODE
+}
 if ($framed) { [Console]::Out.WriteLine(""); [Console]::Out.WriteLine("<<END nonce=$nonce>>") }
 $endEpoch = [DateTimeOffset]::UtcNow.ToUnixTimeSeconds()
 if ($paceAcquired -and $script:pyExe) {
@@ -835,6 +932,7 @@ $line = '{"ts":"' + $ts + '","event":"exec","cmd":' + (ConvertTo-Json -InputObje
         ',"auth_ref":' + (ConvertTo-Json -InputObject $authRef -Compress) +
         ',"impact":"' + $script:ImpactProfile + '"' +
         ',"impact_ref":' + (ConvertTo-Json -InputObject ([string]$script:ImpactRef) -Compress) +
+        ',"task":' + (ConvertTo-Json -InputObject ([string]$env:KRATOS_TASK) -Compress) +
         ',"decided_by":' + (ConvertTo-Json -InputObject ([string]$decidedBy) -Compress) +
         ',"policy_rule":' + (ConvertTo-Json -InputObject ([string]$policyRule) -Compress) +
         ',"policy_expires":' + (ConvertTo-Json -InputObject ([string]$policyExpires) -Compress) +

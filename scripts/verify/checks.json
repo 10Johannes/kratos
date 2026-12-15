@@ -151,6 +151,12 @@
       "needs": ["python"]
     },
     {
+      "id": "w3-noise-cache",
+      "title": "identical-GET cache hit + duplicates_avoided in accounting",
+      "impl": "w3_noise_cache",
+      "needs": ["python", "docker"]
+    },
+    {
       "id": "w0-extras",
       "title": "W0: framing, turbo, target gate, decided_by provenance",
       "impl": "w0_extras",

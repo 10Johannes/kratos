@@ -199,6 +199,39 @@ if [[ "$MAX_COMMANDS" =~ ^[0-9]+$ ]] && (( MAX_COMMANDS > 0 )) && [[ "${KRATOS_D
     exit 6
   fi
 fi
+# 3.7 task budget (KRATOS_TASK names the task): max_task_commands caps one task; once used reaches
+# cap - reserve_commands the wrapper emits WRAP-UP on stderr for forced wrap-up. Token spend is not
+# visible to this layer and is documented as such.
+MAX_TASK_COMMANDS=0
+RESERVE_COMMANDS=1
+if [[ -f "$ROOT/pentest.json" ]]; then
+  if command -v jq >/dev/null 2>&1; then
+    MAX_TASK_COMMANDS="$(jq -r '.budgets.max_task_commands // 0' "$ROOT/pentest.json" 2>/dev/null || echo 0)"
+    RESERVE_COMMANDS="$(jq -r '.budgets.reserve_commands // 1' "$ROOT/pentest.json" 2>/dev/null || echo 1)"
+  else
+    MAX_TASK_COMMANDS="$(sed -n 's/.*"max_task_commands"[[:space:]]*:[[:space:]]*\([0-9][0-9]*\).*/\1/p' "$ROOT/pentest.json" | head -1)"
+    RESERVE_COMMANDS="$(sed -n 's/.*"reserve_commands"[[:space:]]*:[[:space:]]*\([0-9][0-9]*\).*/\1/p' "$ROOT/pentest.json" | head -1)"
+  fi
+fi
+MAX_TASK_COMMANDS="${MAX_TASK_COMMANDS:-0}"; RESERVE_COMMANDS="${RESERVE_COMMANDS:-1}"
+if [[ -n "${KRATOS_TASK:-}" && "$MAX_TASK_COMMANDS" =~ ^[0-9]+$ ]] && (( MAX_TASK_COMMANDS > 0 )) && [[ "${KRATOS_DRY_RUN:-0}" != "1" ]]; then
+  tledger="$ROOT/.pentest/engagement/$SLUG/ledger.jsonl"
+  task_used=0
+  [[ -f "$tledger" ]] && task_used="$(grep -c "\"task\":\"$KRATOS_TASK\"" "$tledger" 2>/dev/null)" || true
+  task_used="${task_used:-0}"
+  if (( task_used >= MAX_TASK_COMMANDS )); then
+    echo "REFUSED: task budget exhausted for task '$KRATOS_TASK' ($task_used/$MAX_TASK_COMMANDS)." >&2
+    exit 6
+  fi
+  if (( task_used >= MAX_TASK_COMMANDS - RESERVE_COMMANDS )); then
+    echo "WRAP-UP: task '$KRATOS_TASK' has $((MAX_TASK_COMMANDS - task_used)) command(s) left - wrap up now." >&2
+  fi
+fi
+if [[ "$MAX_COMMANDS" =~ ^[0-9]+$ ]] && (( MAX_COMMANDS > 0 )) && [[ "${KRATOS_DRY_RUN:-0}" != "1" ]] && [[ -n "${EXEC_USED:-}" ]]; then
+  if (( EXEC_USED >= MAX_COMMANDS - RESERVE_COMMANDS && EXEC_USED < MAX_COMMANDS )); then
+    echo "WRAP-UP: engagement has $((MAX_COMMANDS - EXEC_USED)) command(s) left - wrap up now." >&2
+  fi
+fi
 
 # Commands that change state on the target require a recorded precondition:
 # a blast-radius note and (where reversible) a rollback plan.
@@ -517,6 +550,14 @@ case "$INTENSITY" in
   aggressive) MAX_RATE=20;  MASS_MAX=2000; THREAD_MAX=10; HYDRA_MAX=8; NUCLEI_MAX=4 ;;
   *)          MAX_RATE=5;   MASS_MAX=500;  THREAD_MAX=4;  HYDRA_MAX=4; NUCLEI_MAX=2 ;;
 esac
+# 3.3 Profile caps are data: intel/scanner-flags.json (the case above is the no-python fallback).
+FLAGS_JSON="$ROOT/intel/scanner-flags.json"
+FLAGS_PY="$(require_python 2>/dev/null || true)"
+NMAP_T=3; NMAP_MAX_RATE=$MAX_RATE; CACHE_TTL_S=30
+if [[ -n "$FLAGS_PY" && -f "$FLAGS_JSON" ]]; then
+  fl="$(cd "$ROOT" && MSYS2_ARG_CONV_EXCL='*' MSYS2_NO_PATHCONV=1 "$FLAGS_PY" scripts/kratos-flags.py shell "$INTENSITY" 2>/dev/null || true)"
+  [[ -n "$fl" ]] && eval "$fl"
+fi
 
 # ------ client-authorised impact envelope (guard, not writable by the agent) ---------------------
 # `intensity` is the operator's throttle. When a client asks to see how devastating an attack could
@@ -542,6 +583,11 @@ if [[ -f "$IMPACT_FILE" ]] && ! grep -q '"revoked_at"[[:space:]]*:[[:space:]]*"[
     [[ -n "${IM_THREAD_MAX:-}" && "$IM_THREAD_MAX" -gt "$THREAD_MAX" ]] && THREAD_MAX="$IM_THREAD_MAX"
     [[ -n "${IM_MASS_MAX:-}" && "$IM_MASS_MAX" -gt "$MASS_MAX" ]] && MASS_MAX="$IM_MASS_MAX"
     [[ -n "${IM_HYDRA_MAX:-}" && "$IM_HYDRA_MAX" -gt "$HYDRA_MAX" ]] && HYDRA_MAX="$IM_HYDRA_MAX"
+    # the authorised profile's full caps from the flag table (includes nuclei/nmap/cache)
+    if [[ -n "$FLAGS_PY" && -f "$FLAGS_JSON" ]]; then
+      fl2="$(cd "$ROOT" && MSYS2_ARG_CONV_EXCL='*' MSYS2_NO_PATHCONV=1 "$FLAGS_PY" scripts/kratos-flags.py shell "$IMPACT_PROFILE" 2>/dev/null || true)"
+      [[ -n "$fl2" ]] && eval "$fl2"
+    fi
   fi
 fi
 # The absolute maximum is compiled in: a typo or a hand-edited grant cannot make the wrapper
@@ -560,10 +606,8 @@ fi
 if [[ "$MAX_RATE" -gt 0 ]]; then
   case "$CMD" in
     nmap\ *|proxychains4\ -q\ nmap\ *)
-      # nmap timing is a profile lever too: clamp -T to the profile cap (stealth 2, balanced 3,
-      # aggressive 4) and bound --max-rate to the profile rate.
-      T_CAP=3
-      case "$INTENSITY" in stealth) T_CAP=2 ;; aggressive) T_CAP=4 ;; esac
+      # nmap timing is a profile lever too: clamp -T to the profile cap and bound --max-rate.
+      T_CAP="${NMAP_T:-3}"
       if grep -qE -- '-T[0-5]' <<< "$CMD"; then
         cur=$(grep -oE -- '-T[0-5]' <<< "$CMD" | head -1 | tr -d 'T-')
         [[ "$cur" -gt "$T_CAP" ]] && CMD=$(sed -E "s/-T[0-5]/-T$T_CAP/" <<< "$CMD")
@@ -572,8 +616,8 @@ if [[ "$MAX_RATE" -gt 0 ]]; then
       fi
       if grep -qE -- '--max-rate[[:space:]]+[0-9]+' <<< "$CMD"; then
         cur=$(grep -oE -- '--max-rate[[:space:]]+[0-9]+' <<< "$CMD" | grep -oE '[0-9]+' | head -1)
-        [[ "$cur" -gt "$MAX_RATE" ]] && CMD=$(sed -E "s/(--max-rate[[:space:]]+)[0-9]+/\1$MAX_RATE/" <<< "$CMD")
-      else CMD="$CMD --max-rate $MAX_RATE"; fi
+        [[ "$cur" -gt "${NMAP_MAX_RATE:-$MAX_RATE}" ]] && CMD=$(sed -E "s/(--max-rate[[:space:]]+)[0-9]+/\1${NMAP_MAX_RATE:-$MAX_RATE}/" <<< "$CMD")
+      else CMD="$CMD --max-rate ${NMAP_MAX_RATE:-$MAX_RATE}"; fi
       ;;
     ffuf\ *|proxychains4\ -q\ ffuf\ *)
       if grep -qE -- '-rate[[:space:]]+[0-9]+' <<< "$CMD"; then
@@ -720,20 +764,44 @@ fi
 # which left /workspace unset and made every 'cd /workspace' fail. Opt that one call out.
 MSYS2_ARG_CONV_EXCL='*' MSYS2_NO_PATHCONV=1 docker exec kratos-tools ln -sfn "/engagements/$SLUG" /workspace >/dev/null 2>&1 || true
 
-# ------ per-host governor (token bucket + in-flight + jitter + backoff, state in the guard store) --
+# ------ per-host governor + identical-GET cache (state in the guard store) ----------------------
 PACE_HOST=""
 PACE_ACQUIRED=0
+CACHE_HIT=0
+PACE_CACHABLE=0
+CACHE_FILE=""
 PACE_PY="$(require_python 2>/dev/null || true)"
 if [[ -n "$PACE_PY" && -f "$ROOT/scripts/kratos-pace.py" ]]; then
   PACE_HOST="$( { grep -oE 'https?://[^/[:space:]"<>]+' <<< "$CMD" | sed -E 's#https?://##; s#:[0-9]+$##'; grep -oE '\b[0-9]{1,3}(\.[0-9]{1,3}){3}\b' <<< "$CMD"; } 2>/dev/null | head -1 )"
 fi
 PACE_PROFILE="${IMPACT_PROFILE:-${INTENSITY:-balanced}}"
-if [[ -n "$PACE_HOST" ]]; then
+# 3.6 Identical-GET cache: curl/wget with no state-changing flag, keyed by the exact command,
+# TTL by profile (60/30/10 s). A fresh hit skips both the network and the pacing slot.
+if [[ -n "$PACE_HOST" && "${CACHE_TTL_S:-0}" -gt 0 ]]; then
+  case "$CMD" in
+    curl\ *|wget\ *)
+      if ! grep -qE -- '(^|[[:space:]])(-X|--request|-d|--data|--data-[a-z-]+|-F|--form|-T|--upload-file|--post-data|--post-file)([[:space:]]|=|$)' <<< "$CMD"; then
+        PACE_CACHABLE=1
+      fi ;;
+  esac
+fi
+if [[ "$PACE_CACHABLE" == "1" ]]; then
+  ckey="$(printf '%s' "$CMD" | sha256sum 2>/dev/null | cut -c1-24)"
+  [[ -n "$ckey" ]] && CACHE_FILE="$GUARD_DIR/cache/$ckey"
+  if [[ -n "$CACHE_FILE" && -f "$CACHE_FILE" ]]; then
+    cage=$(( $(date +%s) - $(stat -c %Y "$CACHE_FILE" 2>/dev/null || echo 0) ))
+    [[ "$cage" -ge 0 && "$cage" -le "${CACHE_TTL_S:-30}" ]] && CACHE_HIT=1
+  fi
+fi
+if [[ -n "$PACE_HOST" && "$CACHE_HIT" != "1" ]]; then
   if ! (cd "$ROOT" && MSYS2_ARG_CONV_EXCL='*' MSYS2_NO_PATHCONV=1 "$PACE_PY" scripts/kratos-pace.py wait --engagement "$SLUG" --host "$PACE_HOST" --profile "$PACE_PROFILE"); then
     echo "REFUSED: per-host pacing timeout for '$PACE_HOST' (busy or backed off)." >&2
     exit 1
   fi
   PACE_ACQUIRED=1
+fi
+if [[ "$CACHE_HIT" == "1" && -n "$PACE_PY" ]]; then
+  (cd "$ROOT" && MSYS2_ARG_CONV_EXCL='*' MSYS2_NO_PATHCONV=1 "$PACE_PY" scripts/kratos-pace.py dupe --engagement "$SLUG" --host "$PACE_HOST" --profile "$PACE_PROFILE") >/dev/null 2>&1 || true
 fi
 
 # ------ untrusted-output boundary (0.5) -------------------------------------------------------------
@@ -750,12 +818,26 @@ else
 fi
 
 START_EPOCH=$(date +%s)
-if [[ -n "$AUTH_ENV_REL" ]]; then
-  docker exec kratos-tools bash -lc ". /engagements/$SLUG/$AUTH_ENV_REL && cd /workspace && $CMD"
+if [[ "$CACHE_HIT" == "1" ]]; then
+  cat "$CACHE_FILE"
+  RC=0
 else
-  docker exec kratos-tools bash -lc "cd /workspace && $CMD"
+  if [[ -n "$AUTH_ENV_REL" ]]; then
+    DOCKER_CMD=". /engagements/$SLUG/$AUTH_ENV_REL && cd /workspace && $CMD"
+  else
+    DOCKER_CMD="cd /workspace && $CMD"
+  fi
+  if [[ "$PACE_CACHABLE" == "1" && -n "$CACHE_FILE" ]]; then
+    mkdir -p "$(dirname "$CACHE_FILE")" 2>/dev/null || true
+    docker exec kratos-tools bash -lc "$DOCKER_CMD" | tee "$CACHE_FILE.tmp"
+    RC=${PIPESTATUS[0]}
+    if [[ "$RC" -eq 0 ]]; then mv "$CACHE_FILE.tmp" "$CACHE_FILE" 2>/dev/null || true
+    else rm -f "$CACHE_FILE.tmp" 2>/dev/null || true; fi
+  else
+    docker exec kratos-tools bash -lc "$DOCKER_CMD"
+    RC=$?
+  fi
 fi
-RC=$?
 if [[ "$FRAMED" == "true" ]]; then printf '\n<<END nonce=%s>>\n' "$NONCE"; fi
 END_EPOCH=$(date +%s)
 if [[ "${PACE_ACQUIRED:-0}" == "1" ]]; then
@@ -782,6 +864,6 @@ if [[ -f "$META_FILE" ]]; then
 fi
 
 CMD_INTENT="$(intent_of "$CMD")"
-ledger "{\"ts\":\"$(now_iso)\",\"event\":\"exec\",\"cmd\":\"$(json_escape "$CMD")\",\"class\":\"$CMD_CLASS\",\"intent\":\"$CMD_INTENT\",\"targets\":\"$(json_escape "$TARGETS")\",\"scope_check\":\"$([[ $SCOPE_BYPASS -eq 1 ]] && echo skipped || echo enforced)\",\"egress_bypass\":$([[ $EGRESS_BYPASS -eq 1 ]] && echo true || echo false),\"egress_ip\":\"$(json_escape "$EGRESS_IP")\",\"auth\":\"$(json_escape "$AUTH_PROFILE")\",\"blast_radius\":\"$(json_escape "$BLAST_RADIUS")\",\"rollback\":\"$(json_escape "$ROLLBACK")\",\"auth_ref\":\"$(json_escape "$AUTH_REF")\",\"impact\":\"$IMPACT_PROFILE\",\"impact_ref\":\"$(json_escape "$IMPACT_REF")\",\"decided_by\":\"$DECIDED_BY\",\"policy_rule\":\"$(json_escape "$POLICY_RULE")\",\"policy_expires\":\"$(json_escape "${POLICY_EXPIRES:-}")\",\"framed\":$([[ "$FRAMED" == "true" ]] && echo true || echo false),\"exit\":$RC,\"duration_s\":$((END_EPOCH - START_EPOCH))}"
+ledger "{\"ts\":\"$(now_iso)\",\"event\":\"exec\",\"cmd\":\"$(json_escape "$CMD")\",\"class\":\"$CMD_CLASS\",\"intent\":\"$CMD_INTENT\",\"targets\":\"$(json_escape "$TARGETS")\",\"scope_check\":\"$([[ $SCOPE_BYPASS -eq 1 ]] && echo skipped || echo enforced)\",\"egress_bypass\":$([[ $EGRESS_BYPASS -eq 1 ]] && echo true || echo false),\"egress_ip\":\"$(json_escape "$EGRESS_IP")\",\"auth\":\"$(json_escape "$AUTH_PROFILE")\",\"blast_radius\":\"$(json_escape "$BLAST_RADIUS")\",\"rollback\":\"$(json_escape "$ROLLBACK")\",\"auth_ref\":\"$(json_escape "$AUTH_REF")\",\"impact\":\"$IMPACT_PROFILE\",\"impact_ref\":\"$(json_escape "$IMPACT_REF")\",\"task\":\"$(json_escape "${KRATOS_TASK:-}")\",\"decided_by\":\"$DECIDED_BY\",\"policy_rule\":\"$(json_escape "$POLICY_RULE")\",\"policy_expires\":\"$(json_escape "${POLICY_EXPIRES:-}")\",\"framed\":$([[ "$FRAMED" == "true" ]] && echo true || echo false),\"exit\":$RC,\"duration_s\":$((END_EPOCH - START_EPOCH))}"
 
 exit $RC

@@ -663,6 +663,40 @@ def accounting(root: Path, slug: str | None):
     sessions = read_sessions(eng)
     open_sessions = [s for s in sessions if s.get("status") == "open"]
     print(f"  bypass events: {bypass}")
+    # 3.5 per-host noise accounting (state in the guard store; duplicates_avoided from the GET cache)
+    noise_path = root / ".pentest" / "guard" / eng.name / "noise.json"
+    if noise_path.is_file():
+        try:
+            noise = json.loads(noise_path.read_text(encoding="utf-8-sig"))
+            hosts = noise.get("hosts") or {}
+            if hosts:
+                print("  noise (per host):")
+                for host, h in sorted(hosts.items()):
+                    print(f"    {host}: rpm={h.get('rpm', 0)} peak_rpm={h.get('peak_rpm', 0)} "
+                          f"peak_inflight={h.get('peak_inflight', 0)} backoffs={h.get('backoffs', 0)} "
+                          f"duplicates_avoided={h.get('dupes', 0)}")
+        except (OSError, json.JSONDecodeError):
+            pass
+    # 3.7 budget remaining (per-engagement; task budget is per KRATOS_TASK)
+    try:
+        import os as _os
+        cfg = root / "pentest.json"
+        if cfg.is_file():
+            b = (json.loads(cfg.read_text(encoding="utf-8-sig")).get("budgets") or {})
+            max_cmd = int(b.get("max_commands") or 0)
+            if max_cmd > 0:
+                remaining = max(0, max_cmd - len(runs))
+                print(f"  budget: commands used {len(runs)} of {max_cmd} ({remaining} remaining)")
+            max_task = int(b.get("max_task_commands") or 0)
+            if max_task > 0:
+                task_filter = _os.environ.get("KRATOS_TASK")
+                task_runs = sum(1 for r in runs
+                                if (task_filter is None or r.get("task") == task_filter))
+                print(f"  budget: task commands {task_runs} of {max_task} "
+                      f"({max(0, max_task - task_runs)} remaining)")
+            print("  note: token spend is not tracked by this layer (the harness does not expose it)")
+    except (OSError, json.JSONDecodeError, ValueError):
+        pass
     if sessions:
         print(f"  c2 sessions: {len(sessions)} ({len(open_sessions)} open)")
         for s in open_sessions:

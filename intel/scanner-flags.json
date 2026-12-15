@@ -1,0 +1,20 @@
+{
+  "version": 1,
+  "_meta": { "updated": "2026-12-15", "decay": false },
+  "comment": "Single source for the aggression ceilings. kx reads the per-profile caps from here (python fallback: the inline case defaults match); verify's intensity-doc-parity reads the same numbers against the conventions table.",
+  "profiles": {
+    "stealth":    { "max_rate": 1,   "mass_max": 0,     "thread_max": 2,   "hydra_max": 1,   "nuclei_max": 1,  "nmap_t": 2, "nmap_max_rate": 1,   "cache_ttl_s": 60 },
+    "balanced":   { "max_rate": 5,   "mass_max": 500,   "thread_max": 4,   "hydra_max": 4,   "nuclei_max": 2,  "nmap_t": 3, "nmap_max_rate": 5,   "cache_ttl_s": 30 },
+    "aggressive": { "max_rate": 20,  "mass_max": 2000,  "thread_max": 10,  "hydra_max": 8,   "nuclei_max": 4,  "nmap_t": 4, "nmap_max_rate": 20,  "cache_ttl_s": 10 },
+    "elevated":   { "max_rate": 200, "mass_max": 20000, "thread_max": 400, "hydra_max": 128, "nuclei_max": 32, "nmap_t": 4, "nmap_max_rate": 200, "cache_ttl_s": 10 },
+    "maximum":    { "max_rate": 400, "mass_max": 50000, "thread_max": 800, "hydra_max": 256, "nuclei_max": 64, "nmap_t": 4, "nmap_max_rate": 400, "cache_ttl_s": 10 }
+  },
+  "tools": {
+    "ffuf":        { "rate_flag": "-rate",        "concurrency_flag": "-t" },
+    "feroxbuster": { "rate_flag": "--rate-limit", "concurrency_flag": "-t" },
+    "nuclei":      { "rate_flag": "-rl",          "concurrency_flag": "-c" },
+    "hydra":       { "concurrency_flag": "-t" },
+    "masscan":     { "rate_flag": "--rate" },
+    "nmap":        { "timing_flag": "-T", "rate_flag": "--max-rate" }
+  }
+}

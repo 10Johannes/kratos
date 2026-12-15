@@ -217,6 +217,20 @@ def cmd_backoff(args):
     return 0
 
 
+def cmd_dupe(args):
+    _, path = resolve(args.root, args.engagement)
+    host = args.host.strip().lower()
+    if not host:
+        return 0
+    p = PROFILES.get(args.profile or "balanced", PROFILES["balanced"])
+    with Locked(path):
+        data = load(path)
+        h = host_state(data, host, p, time.time())
+        h["dupes"] = int(h.get("dupes", 0)) + 1
+        save(path, data)
+    return 0
+
+
 def cmd_snapshot(args):
     slug, path = resolve(args.root, args.engagement)
     data = load(path)
@@ -225,7 +239,7 @@ def cmd_snapshot(args):
         out["hosts"].append({
             "host": host, "rpm": h.get("rpm", 0), "peak_rpm": h.get("peak_rpm", 0),
             "inflight": h.get("inflight", 0), "peak_inflight": h.get("peak_inflight", 0),
-            "backoffs": h.get("backoffs", 0),
+            "backoffs": h.get("backoffs", 0), "duplicates_avoided": h.get("dupes", 0),
         })
     print(json.dumps(out, indent=2))
     return 0
@@ -234,13 +248,13 @@ def cmd_snapshot(args):
 def main():
     ap = argparse.ArgumentParser(description="Per-host pacing governor for Kratos.")
     sub = ap.add_subparsers(dest="command", required=True)
-    for name in ("wait", "release", "backoff", "snapshot"):
+    for name in ("wait", "release", "backoff", "snapshot", "dupe"):
         p = sub.add_parser(name)
         p.add_argument("--engagement", "-e")
         p.add_argument("--root", type=Path, default=ROOT)
-        if name in ("wait", "release", "backoff"):
+        if name in ("wait", "release", "backoff", "dupe"):
             p.add_argument("--host", required=True)
-        if name in ("wait", "backoff"):
+        if name in ("wait", "backoff", "dupe"):
             p.add_argument("--profile", default="balanced")
         if name == "wait":
             p.add_argument("--timeout", type=float, default=120.0)
@@ -249,7 +263,7 @@ def main():
             p.add_argument("--seconds", type=float)
     args = ap.parse_args()
     return {"wait": cmd_wait, "release": cmd_release, "backoff": cmd_backoff,
-            "snapshot": cmd_snapshot}[args.command](args)
+            "snapshot": cmd_snapshot, "dupe": cmd_dupe}[args.command](args)
 
 
 if __name__ == "__main__":

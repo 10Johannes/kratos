@@ -52,6 +52,10 @@ def main() -> int:
             problems += 1
             continue
         meta = data.get("_meta") or {}
+        if meta.get("decay") is False:
+            # static reference data (e.g. scanner-flags.json) does not age
+            rows.append((path.name, 0, "static (no decay)", "ok"))
+            continue
         stamp = meta.get("updated")
         days = age(stamp) if stamp else None
         if days is None:
