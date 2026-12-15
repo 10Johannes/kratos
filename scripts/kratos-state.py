@@ -922,6 +922,283 @@ def coverage(root: Path, slug: str | None, write: bool = False):
     return 0
 
 
+def build_export(eng: Path):
+    """Assemble the export graph (nodes + edges) from graph.db and findings.json."""
+    db_path = eng / "graph.db"
+    if not db_path.is_file():
+        return None
+    db = sqlite3.connect(db_path)
+    try:
+        db.executescript(SCHEMA)
+        assets = db.execute(
+            "SELECT id, kind, value, parent_id FROM assets ORDER BY id").fetchall()
+        asset_edges = db.execute(
+            "SELECT src, dst, rel FROM edges ORDER BY src, dst, rel").fetchall()
+        scope = db.execute(
+            "SELECT kind, value, tested, asset_id FROM scope ORDER BY kind, value").fetchall()
+        intents = db.execute(
+            "SELECT id, ts, asset, text, status FROM intents ORDER BY id").fetchall()
+        facts = db.execute(
+            "SELECT id, ts, asset, text, rung, intent_id FROM facts ORDER BY id").fetchall()
+        xedges = db.execute(
+            "SELECT src, dst, relation FROM exploration_edges ORDER BY src, dst, relation").fetchall()
+        anchors = db.execute(
+            "SELECT node_type, node_ref, asset FROM anchors ORDER BY node_type, node_ref").fetchall()
+    finally:
+        db.close()
+
+    findings: list[dict] = []
+    fj = eng / "findings.json"
+    if fj.is_file():
+        try:
+            findings = [f for f in json.loads(fj.read_text(encoding="utf-8-sig")).get("findings", [])
+                        if isinstance(f, dict) and f.get("id")]
+        except (OSError, json.JSONDecodeError):
+            findings = []
+
+    nodes: dict[str, dict] = {}
+    edges: set[tuple[str, str, str]] = set()
+
+    def add_edge(src: str, dst: str, rel: str):
+        if src in nodes and dst in nodes and src != dst:
+            edges.add((src, dst, rel))
+
+    # assets (hierarchy preserved through the edges table)
+    aid_to_nid: dict[int, str] = {}
+    for a_id, kind, value, _parent_id in assets:
+        nid = f"asset:{kind}:{value}"
+        aid_to_nid[a_id] = nid
+        nodes[nid] = {"id": nid, "type": "asset", "label": str(value),
+                      "kind": kind, "value": str(value)}
+    for src, dst, rel in asset_edges:
+        if src in aid_to_nid and dst in aid_to_nid:
+            add_edge(aid_to_nid[src], aid_to_nid[dst], rel)
+
+    # scope entries, with an edge to the observed asset when one exists
+    scope_links = []
+    for kind, value, tested, asset_id in scope:
+        nid = f"scope:{kind}:{value}"
+        nodes[nid] = {"id": nid, "type": "scope", "label": f"{kind}:{value}",
+                      "kind": kind, "value": str(value), "tested": bool(tested)}
+        if asset_id in aid_to_nid:
+            scope_links.append((nid, aid_to_nid[asset_id]))
+    for nid, aid_nid in scope_links:
+        add_edge(nid, aid_nid, "observed")
+
+    # normalized anchor targets (host:... / ip:... / cidr:...)
+    target_keys = {asset for _nt, _nr, asset in anchors if asset}
+    for src, dst, _rel in xedges:
+        for key in (src, dst):
+            if key.startswith("asset:"):
+                target_keys.add(key[len("asset:"):])
+    for key in sorted(target_keys):
+        nid = f"target:{key}"
+        nodes[nid] = {"id": nid, "type": "target", "label": key, "asset": key}
+
+    for iid, ts, asset, text, status in intents:
+        nid = f"intent:{iid}"
+        nodes[nid] = {"id": nid, "type": "intent", "label": f"intent {iid}: {text[:60]}",
+                      "ts": ts, "asset": asset, "text": text, "status": status}
+    for fid, ts, asset, text, rung, intent_id in facts:
+        nid = f"fact:{fid}"
+        node = {"id": nid, "type": "fact", "label": f"fact {fid}: {text[:60]}",
+                "ts": ts, "asset": asset, "text": text}
+        if rung:
+            node["rung"] = rung
+        if intent_id is not None:
+            node["intent_id"] = intent_id
+        nodes[nid] = node
+    for f in findings:
+        nid = f"finding:{f['id']}"
+        node = {"id": nid, "type": "finding",
+                "label": f"{f['id']} [{f.get('severity', '?')}] {f.get('title', '')[:60]}",
+                "finding_id": str(f["id"]), "title": str(f.get("title", "")),
+                "severity": str(f.get("severity") or ""),
+                "status": str(f.get("status") or "open")}
+        if f.get("asset"):
+            node["asset"] = str(f["asset"])
+        if f.get("rung"):
+            node["rung"] = str(f["rung"])
+        nodes[nid] = node
+
+    # anchors: bind derived and note nodes to the normalized target they belong to
+    def ref_to_nid(node_type: str, node_ref: str) -> str:
+        if node_type in ("intent", "fact"):
+            return node_ref
+        if node_type == "finding":
+            return f"finding:{node_ref}"
+        if node_type in ("asset", "scope"):
+            return f"{node_type}:{node_ref}"
+        return node_ref
+
+    for node_type, node_ref, asset in anchors:
+        if asset:
+            add_edge(ref_to_nid(node_type, node_ref), f"target:{asset}", "anchored_to")
+
+    # exploration edges (about / resolves) mapped onto the exported node ids
+    def xnode(key: str) -> str:
+        if key.startswith("asset:"):
+            return f"target:{key[len('asset:'):]}"
+        return key
+
+    for src, dst, rel in xedges:
+        add_edge(xnode(src), xnode(dst), rel)
+
+    node_list = sorted(nodes.values(), key=lambda n: n["id"])
+    edge_list = [{"src": s, "dst": d, "rel": r} for s, d, r in sorted(edges)]
+    return {"engagement": eng.name, "generated": now(),
+            "nodes": node_list, "edges": edge_list}
+
+
+def export_graphml(graph: dict) -> str:
+    """Render the export graph as GraphML (XML, namespaced, parseable by NetworkX/yEd)."""
+    import xml.etree.ElementTree as ET
+    ns = "http://graphml.graphdrawing.org/xmlns"
+    ET.register_namespace("", ns)
+
+    def q(tag: str) -> str:
+        return f"{{{ns}}}{tag}"
+
+    root = ET.Element(q("graphml"))
+    node_keys = [("d_label", "label"), ("d_type", "type"), ("d_kratos_id", "kratos_id"),
+                 ("d_kind", "kind"), ("d_value", "value"), ("d_asset", "asset"),
+                 ("d_text", "text"), ("d_status", "status"), ("d_rung", "rung"),
+                 ("d_severity", "severity"), ("d_title", "title"), ("d_tested", "tested"),
+                 ("d_ts", "ts")]
+    for kid, name in node_keys:
+        ET.SubElement(root, q("key"), {"id": kid, "for": "node", "attr.name": name,
+                                        "attr.type": "string"})
+    ET.SubElement(root, q("key"), {"id": "d_relation", "for": "edge",
+                                   "attr.name": "relation", "attr.type": "string"})
+    graph_el = ET.SubElement(root, q("graph"),
+                             {"id": str(graph["engagement"]), "edgedefault": "directed"})
+
+    idmap: dict[str, str] = {}
+    used: set[str] = set()
+    for node in graph["nodes"]:
+        raw = str(node["id"])
+        safe = re.sub(r"[^A-Za-z0-9_.-]", "_", raw)
+        if not safe or safe[0].isdigit():
+            safe = "n_" + safe
+        base, i = safe, 1
+        while safe in used:
+            safe = f"{base}_{i}"
+            i += 1
+        used.add(safe)
+        idmap[raw] = safe
+        el = ET.SubElement(graph_el, q("node"), {"id": safe})
+        props = {
+            "d_label": node.get("label", ""), "d_type": node.get("type", ""),
+            "d_kratos_id": raw, "d_kind": node.get("kind", ""),
+            "d_value": node.get("value", ""), "d_asset": node.get("asset", ""),
+            "d_text": node.get("text", ""), "d_status": node.get("status", ""),
+            "d_rung": node.get("rung", ""), "d_severity": node.get("severity", ""),
+            "d_title": node.get("title", ""), "d_ts": node.get("ts", ""),
+        }
+        if "tested" in node:
+            props["d_tested"] = "true" if node["tested"] else "false"
+        for kid, val in props.items():
+            if val is not None and str(val) != "":
+                d = ET.SubElement(el, q("data"), {"key": kid})
+                d.text = str(val)
+    for edge in graph["edges"]:
+        if edge["src"] not in idmap or edge["dst"] not in idmap:
+            continue
+        el = ET.SubElement(graph_el, q("edge"),
+                           {"source": idmap[edge["src"]], "target": idmap[edge["dst"]]})
+        d = ET.SubElement(el, q("data"), {"key": "d_relation"})
+        d.text = str(edge["rel"])
+    ET.indent(root, space="  ")
+    return ('<?xml version="1.0" encoding="UTF-8"?>\n'
+            + ET.tostring(root, encoding="unicode") + "\n")
+
+
+CYPHER_LABELS = {
+    "scope": "Scope", "asset": "Asset", "target": "Target",
+    "intent": "Intent", "fact": "Fact", "finding": "Finding",
+}
+
+
+def _cypher_str(value) -> str:
+    s = str(value if value is not None else "")
+    s = (s.replace("\\", "\\\\").replace("'", "\\'")
+         .replace("\r", "\\r").replace("\n", "\\n"))
+    return "'" + s + "'"
+
+
+def _cypher_ident(rel: str) -> str:
+    r = re.sub(r"[^A-Za-z0-9_]", "_", str(rel)).upper()
+    return r if r and not r[0].isdigit() else "REL_" + r
+
+
+def export_cypher(graph: dict) -> str:
+    """Render the export graph as runnable Neo4j Cypher (MERGE nodes, MATCH+MERGE edges)."""
+    lines = [
+        f"// Kratos graph export - {graph['engagement']}",
+        f"// generated {graph['generated']}  nodes={len(graph['nodes'])} "
+        f"edges={len(graph['edges'])}",
+        "// Load in Neo4j: cypher-shell -f graph.cypher   (one statement per ';')",
+        "",
+    ]
+    for label in sorted(set(CYPHER_LABELS.values())):
+        lines.append(
+            f"CREATE CONSTRAINT kratos_{label.lower()}_id IF NOT EXISTS "
+            f"FOR (n:{label}) REQUIRE n.kratos_id IS UNIQUE;")
+    lines.append("")
+    id_to_label: dict[str, str] = {}
+    for node in graph["nodes"]:
+        label = CYPHER_LABELS.get(node.get("type"), "Node")
+        id_to_label[node["id"]] = label
+        props = {k: v for k, v in node.items()
+                 if k not in ("id", "type") and v is not None and v != ""}
+        set_clause = ", ".join(f"n.{k} = {_cypher_str(v)}" for k, v in sorted(props.items()))
+        stmt = f"MERGE (n:{label} {{kratos_id: {_cypher_str(node['id'])}}})"
+        if set_clause:
+            stmt += f" SET {set_clause}"
+        lines.append(stmt + ";")
+    lines.append("")
+    for edge in graph["edges"]:
+        a = id_to_label.get(edge["src"])
+        b = id_to_label.get(edge["dst"])
+        if not a or not b:
+            continue
+        rel = _cypher_ident(edge["rel"])
+        lines.append(
+            f"MATCH (a:{a} {{kratos_id: {_cypher_str(edge['src'])}}}), "
+            f"(b:{b} {{kratos_id: {_cypher_str(edge['dst'])}}}) "
+            f"MERGE (a)-[:{rel}]->(b);")
+    return "\n".join(lines) + "\n"
+
+
+def export_graph(root: Path, slug: str | None, fmt: str = "json", out: str | None = None):
+    eng = find_engagement(root, slug)
+    graph = build_export(eng)
+    if graph is None:
+        print("no graph.db yet - run the state build first", file=sys.stderr)
+        return 2
+    fmt = (fmt or "json").lower()
+    if fmt == "json":
+        payload = json.dumps(graph, indent=2) + "\n"
+    elif fmt == "graphml":
+        payload = export_graphml(graph)
+    elif fmt == "cypher":
+        payload = export_cypher(graph)
+    else:
+        print(f"unknown format: {fmt} (use json|graphml|cypher)", file=sys.stderr)
+        return 1
+    if out:
+        dest = Path(out)
+        if not dest.is_absolute():
+            dest = Path.cwd() / dest
+        dest.parent.mkdir(parents=True, exist_ok=True)
+        dest.write_text(payload, encoding="utf-8", newline="\n")
+        print(f"wrote {dest} ({len(graph['nodes'])} nodes, {len(graph['edges'])} edges)",
+              file=sys.stderr)
+    else:
+        sys.stdout.write(payload)
+    return 0
+
+
 def accounting(root: Path, slug: str | None):
     eng = find_engagement(root, slug)
     runs = read_runs(eng)
@@ -1094,7 +1371,7 @@ def resume(root: Path, slug: str | None):
 def main():
     ap = argparse.ArgumentParser(description="Kratos engagement state builder")
     ap.add_argument("command", nargs="?", default="build",
-                    choices=["build", "coverage", "accounting", "resume", "note"])
+                    choices=["build", "coverage", "accounting", "resume", "note", "export"])
     ap.add_argument("note_kind", nargs="?", default=None, choices=["intent", "fact"],
                     help="note subject: intent (question to answer) or fact (what was learned)")
     ap.add_argument("--engagement", default=None)
@@ -1107,12 +1384,17 @@ def main():
     ap.add_argument("--closes", type=int, default=None,
                     help="note fact: intent id to close (default: oldest open intent on the asset)")
     ap.add_argument("--write", action="store_true", help="coverage: also write coverage.md")
+    ap.add_argument("--format", choices=["json", "graphml", "cypher"], default="json",
+                    help="export: output format (default json)")
+    ap.add_argument("--out", default=None, help="export: write to a file instead of stdout")
     args = ap.parse_args()
     root = Path(args.root)
     if args.command == "note":
         return note(root, args)
     if args.command == "coverage":
         return coverage(root, args.engagement, args.write)
+    if args.command == "export":
+        return export_graph(root, args.engagement, args.format, args.out)
     return {
         "build": build,
         "accounting": accounting,

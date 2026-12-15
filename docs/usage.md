@@ -202,6 +202,7 @@ python scripts/kratos-state.py note intent --asset host:x --text "question to an
 python scripts/kratos-state.py note fact --asset host:x --text "what was learned" --rung E1 [--closes N]
 python scripts/kratos-state.py accounting  # command counts, failures, bypass events
 python scripts/kratos-state.py resume      # context to continue without chat history (incl. open intents)
+python scripts/kratos-state.py export --format json|graphml|cypher [--out graph.cypher] [--engagement slug]
 python scripts/coverage-report.py --engagement <slug>   # linkage coverage.md for one engagement
 python scripts/kratos-report.py            # assemble the deliverable
 python scripts/c2-session.py open|close|list   # C2 session records (`kx` enforces teardown)
@@ -230,7 +231,7 @@ A chain has no request of its own — each link keeps its evidence with its memb
 different status than its evidence recorded, writing `broken_at` into `findings.json`. It does not
 change severity: demote by editing the `C-` heading, then rebuild.
 
-The same is reachable through the CLI: `.\kratos.ps1 state | coverage | accounting | resume | report | note`,
+The same is reachable through the CLI: `.\kratos.ps1 state | coverage | accounting | resume | report | note | export`,
 plus `plan | duplicates | intel | oob | auth | pause | unpause | hooks`.
 Each takes an optional engagement slug (`.\kratos.ps1 report e-sim-cloud`); with `KRATOS_ENGAGEMENT`
 exported — which `kx` does on every call — the slug can be omitted, and it is only required when more
@@ -251,6 +252,21 @@ plus the linked intents, facts and findings via anchors — linkage, not a binar
 directory. `kratos plan` ranks assets by exploration state: open intents first, then assets
 with no recorded facts/findings, then the least-explored, before falling back to the
 port/technology/CVE correlations.
+
+`kratos export` (or `kratos-state.py export`) serializes the whole graph: nodes for assets,
+scope entries, anchor targets, intents, facts and findings, and edges for hierarchy
+(`belongs_to`), observation (`observed`), anchors (`anchored_to`) and exploration
+(`about`/`resolves`). Formats: `json` (parseable dump), `graphml` (namespaced XML,
+NetworkX/yEd), and `cypher` (Neo4j `CREATE CONSTRAINT` + `MERGE` nodes + `MATCH`/`MERGE`
+edges, e.g. `cypher-shell -f graph.cypher`). `--out <file>` writes instead of stdout.
+
+The MCP server also exposes these over stdio resources and prompts: resources
+`kratos://graph` (`?engagement=<slug>&format=json|graphml|cypher`), `kratos://findings`
+(`?engagement=<slug>&format=md`), and `kratos://playbook/<name>` (plus matching
+resource templates); prompts one per domain directory (`_meta`, `recon`, `web`, `network`,
+`ad`, `cloud`, `creds`, `c2-evasion`, `phishing`, `post-exploit`, `report`), each taking an
+optional `engagement` argument and listing that domain's playbooks with the conventions
+reminder.
 
 Structured tool output is parsed rather than regex-scanned (`scripts/kratos_parsers.py`): nmap XML
 and text (open ports, product/version), nuclei JSONL (template, severity, matched-at), httpx JSONL

@@ -18,6 +18,7 @@ import sqlite3
 import subprocess
 import sys
 import tempfile
+import xml.etree.ElementTree as ET
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -693,6 +694,211 @@ def impl_exploration_graph(ctx):
         cleanup(slug)
 
 
+def _seed_export_engagement(ctx, slug):
+    """Build a fixture with assets, a scope entry, a finding, an intent and a fact."""
+    eng, _guard = fixture(ctx, slug, body="host:app.example.com\nhost:api.example.com\n",
+                          approve=True)
+    (eng / "logs").mkdir(exist_ok=True)
+    (eng / "logs" / "probe.txt").write_text("http://app.example.com/ 200 OK\n", encoding="utf-8")
+    (eng / "evidence").mkdir(exist_ok=True)
+    (eng / "findings.md").write_text(
+        "## F-01 Example finding -- High\n"
+        "Class: Broken Access Control\n"
+        "Target: https://app.example.com/api/users\n"
+        "Evidence: evidence/F-01/response.txt\n", encoding="utf-8")
+    state = str(ROOT / "scripts" / "kratos-state.py")
+    run([ctx.py, state, "build", "--engagement", slug])
+    run([ctx.py, state, "note", "intent", "--asset", "host:app.example.com",
+         "--text", "check /api/users", "--engagement", slug])
+    run([ctx.py, state, "note", "fact", "--asset", "app.example.com",
+         "--text", "all users returned", "--rung", "E1", "--engagement", slug])
+    return eng
+
+
+def impl_graph_export(ctx):
+    """4.3: export json|graphml|cypher validates and carries nodes/edges consistently."""
+    slug = "_verify-export"
+    eng = _seed_export_engagement(ctx, slug)
+    state = str(ROOT / "scripts" / "kratos-state.py")
+    try:
+        rc, js = run([ctx.py, state, "export", "--format", "json", "--engagement", slug])
+        if rc != 0:
+            return "FAIL", f"json export rc={rc}: {js[-160:]}"
+        try:
+            graph = json.loads(js)
+        except json.JSONDecodeError as exc:
+            return "FAIL", f"json export not parseable: {exc}"
+        types = {n.get("type") for n in graph.get("nodes", [])}
+        need_types = {"asset", "scope", "target", "intent", "fact", "finding"}
+        if not need_types <= types:
+            return "FAIL", f"missing node types: {sorted(need_types - types)}"
+        rels = {e.get("rel") for e in graph.get("edges", [])}
+        need_rels = {"observed", "anchored_to", "about", "resolves"}
+        if not need_rels <= rels:
+            return "FAIL", f"missing edge relations: {sorted(need_rels - rels)}"
+
+        rc, xml_text = run([ctx.py, state, "export", "--format", "graphml",
+                            "--engagement", slug])
+        if rc != 0:
+            return "FAIL", f"graphml export rc={rc}"
+        try:
+            root = ET.fromstring(xml_text)
+        except ET.ParseError as exc:
+            return "FAIL", f"graphml not parseable: {exc}"
+        ns = {"g": "http://graphml.graphdrawing.org/xmlns"}
+        xml_nodes = root.findall(".//g:node", ns)
+        xml_edges = root.findall(".//g:edge", ns)
+        if len(xml_nodes) != len(graph["nodes"]) or len(xml_edges) != len(graph["edges"]):
+            return "FAIL", (f"graphml counts mismatch: nodes {len(xml_nodes)}/"
+                            f"{len(graph['nodes'])} edges {len(xml_edges)}/{len(graph['edges'])}")
+
+        rc, cypher = run([ctx.py, state, "export", "--format", "cypher",
+                          "--engagement", slug])
+        if rc != 0:
+            return "FAIL", f"cypher export rc={rc}"
+        stmts = [ln.strip() for ln in cypher.splitlines()
+                 if ln.strip() and not ln.strip().startswith("//")]
+        if not stmts or any(not s.endswith(";") for s in stmts):
+            return "FAIL", "cypher has non-terminated statement(s)"
+        merges = [s for s in stmts if s.startswith("MERGE (n:")]
+        matches = [s for s in stmts if s.startswith("MATCH (a:")]
+        if len(merges) != len(graph["nodes"]):
+            return "FAIL", f"cypher node MERGE count {len(merges)} != {len(graph['nodes'])}"
+        if len(matches) != len(graph["edges"]):
+            return "FAIL", f"cypher edge MATCH count {len(matches)} != {len(graph['edges'])}"
+        if "MERGE (a)-[:RESOLVES]->(b);" not in cypher:
+            return "FAIL", "cypher missing RESOLVES edge"
+        # balanced single quotes per statement (escaping handled)
+        for s in stmts:
+            if s.count("'") % 2 != 0:
+                return "FAIL", f"cypher unbalanced quote: {s[:80]}"
+
+        with tempfile.TemporaryDirectory(prefix="kratos-export-") as td:
+            out = Path(td) / "graph.cypher"
+            rc_o, _ = run([ctx.py, state, "export", "--format", "cypher", "--out", str(out),
+                           "--engagement", slug])
+            def _strip_ts(text):
+                return [ln for ln in text.splitlines() if not ln.startswith("// generated ")]
+
+            ok_out = (rc_o == 0 and out.is_file()
+                      and _strip_ts(out.read_text(encoding="utf-8")) == _strip_ts(cypher))
+        rc_bad, _ = run([ctx.py, state, "export", "--format", "bogus", "--engagement", slug])
+        if not ok_out or rc_bad == 0:
+            return "FAIL", f"out={ok_out} bad_format_rc={rc_bad}"
+        return "PASS", ""
+    finally:
+        cleanup(slug)
+
+
+def impl_mcp_resources(ctx):
+    """4.3/4.4: MCP resources (graph/findings/playbook) and per-domain prompts list and read."""
+    slug = "_verify-mcp"
+    _seed_export_engagement(ctx, slug)
+    server = str(ROOT / "adapters" / "mcp" / "kratos_mcp.py")
+    try:
+        calls = [
+            {"jsonrpc": "2.0", "id": 1, "method": "initialize",
+             "params": {"protocolVersion": "2024-11-05", "capabilities": {}}},
+            {"jsonrpc": "2.0", "id": 2, "method": "resources/list"},
+            {"jsonrpc": "2.0", "id": 3, "method": "resources/templates/list"},
+            {"jsonrpc": "2.0", "id": 4, "method": "tools/call",
+             "params": {"name": "kratos_state", "arguments": {
+                 "command": "note", "subject": "intent", "asset": "host:api.example.com",
+                 "text": "mcp note intent"}}},
+            {"jsonrpc": "2.0", "id": 5, "method": "resources/read",
+             "params": {"uri": "kratos://graph"}},
+            {"jsonrpc": "2.0", "id": 6, "method": "resources/read",
+             "params": {"uri": "kratos://findings"}},
+            {"jsonrpc": "2.0", "id": 7, "method": "resources/read",
+             "params": {"uri": "kratos://playbook/vuln-sqli"}},
+            {"jsonrpc": "2.0", "id": 8, "method": "resources/read",
+             "params": {"uri": "kratos://graph?format=cypher"}},
+            {"jsonrpc": "2.0", "id": 9, "method": "prompts/list"},
+            {"jsonrpc": "2.0", "id": 10, "method": "prompts/get",
+             "params": {"name": "recon", "arguments": {"engagement": slug}}},
+            {"jsonrpc": "2.0", "id": 11, "method": "resources/read",
+             "params": {"uri": "kratos://nope"}},
+        ]
+        env = os.environ.copy()
+        env["KRATOS_ENGAGEMENT"] = slug
+        try:
+            proc = subprocess.run(
+                [ctx.py, server],
+                input="\n".join(json.dumps(m) for m in calls) + "\n",
+                cwd=str(ROOT), env=env, capture_output=True, text=True,
+                timeout=90, errors="replace")
+        except subprocess.TimeoutExpired:
+            return "FAIL", "MCP server timed out"
+        replies = {}
+        for line in proc.stdout.splitlines():
+            line = line.strip()
+            if not line:
+                continue
+            try:
+                obj = json.loads(line)
+            except json.JSONDecodeError:
+                continue
+            if obj.get("id") is not None:
+                replies[obj["id"]] = obj
+        if proc.returncode != 0 or len(replies) != len(calls):
+            return "FAIL", (f"rc={proc.returncode} replies={len(replies)}/{len(calls)} "
+                            f"stderr={proc.stderr[:120]}")
+        caps = (replies[1].get("result") or {}).get("capabilities") or {}
+        if not {"tools", "resources", "prompts"} <= set(caps):
+            return "FAIL", f"missing capabilities: {sorted(caps)}"
+        resources = (replies[2].get("result") or {}).get("resources") or []
+        uris = {r.get("uri") for r in resources}
+        for need in ("kratos://graph", "kratos://findings", "kratos://playbook/vuln-sqli"):
+            if need not in uris:
+                return "FAIL", f"resource missing: {need}"
+        if len(uris) < 50:
+            return "FAIL", f"too few playbook resources: {len(uris)}"
+        templates = (replies[3].get("result") or {}).get("resourceTemplates") or []
+        if len(templates) < 3:
+            return "FAIL", f"templates={len(templates)}"
+        note_res = replies[4].get("result") or {}
+        if note_res.get("isError"):
+            return "FAIL", f"mcp note failed: {str(note_res)[:160]}"
+        graph_res = (replies[5].get("result") or {}).get("contents") or []
+        try:
+            graph = json.loads(graph_res[0]["text"]) if graph_res else {}
+        except (json.JSONDecodeError, KeyError, IndexError):
+            return "FAIL", "kratos://graph did not return parseable JSON"
+        graph_intents = [n for n in graph.get("nodes", [])
+                         if n.get("type") == "intent" and "mcp note intent" in n.get("text", "")]
+        if not graph_intents:
+            return "FAIL", "kratos://graph missing the intent recorded through MCP note"
+        findings_res = (replies[6].get("result") or {}).get("contents") or []
+        try:
+            findings = json.loads(findings_res[0]["text"]) if findings_res else {}
+        except (json.JSONDecodeError, KeyError, IndexError):
+            return "FAIL", "kratos://findings did not return parseable JSON"
+        if findings.get("engagement") != slug or not findings.get("findings"):
+            return "FAIL", f"kratos://findings content unexpected: {str(findings)[:120]}"
+        pb_res = (replies[7].get("result") or {}).get("contents") or []
+        if not pb_res or "name: vuln-sqli" not in pb_res[0].get("text", ""):
+            return "FAIL", "kratos://playbook/vuln-sqli content missing"
+        cypher_res = (replies[8].get("result") or {}).get("contents") or []
+        if not cypher_res or "MERGE (n:Intent" not in cypher_res[0].get("text", ""):
+            return "FAIL", "kratos://graph?format=cypher unexpected"
+        prompts = (replies[9].get("result") or {}).get("prompts") or []
+        names = {p.get("name") for p in prompts}
+        domains = {p.name for p in (ROOT / "playbooks").iterdir()
+                   if p.is_dir() and any(p.glob("*/SKILL.md"))}
+        if domains and not domains <= names:
+            return "FAIL", f"prompts missing domains: {sorted(domains - names)}"
+        prompt_res = replies[10].get("result") or {}
+        msgs = prompt_res.get("messages") or []
+        ptext = msgs[0]["content"]["text"] if msgs else ""
+        if slug not in ptext or "recon" not in ptext.lower():
+            return "FAIL", "recon prompt text missing engagement/domain"
+        if "error" not in replies[11]:
+            return "FAIL", "unknown resource did not error"
+        return "PASS", ""
+    finally:
+        cleanup(slug)
+
+
 def impl_kx_scope_matrix(ctx):
     slug = "_verify-matrix"
     fixture(ctx, slug, "host:example.com\ncidr:203.0.113.0/24\nip:198.51.100.7\n")
@@ -881,6 +1087,8 @@ IMPLS = {
     "replay_safety": impl_replay_safety,
     "report_verification": impl_report_verification,
     "exploration_graph": impl_exploration_graph,
+    "graph_export": impl_graph_export,
+    "mcp_resources": impl_mcp_resources,
     "w3_noise_cache": impl_w3_noise_cache,
     "criticality_gate": impl_criticality_gate,
     "gateway_scope_pair": impl_gateway_scope_pair,

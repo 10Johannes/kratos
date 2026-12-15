@@ -157,6 +157,18 @@
       "needs": ["python"]
     },
     {
+      "id": "graph-export",
+      "title": "graph export (json/graphml/cypher validate and agree on nodes/edges)",
+      "impl": "graph_export",
+      "needs": ["python"]
+    },
+    {
+      "id": "mcp-resources-prompts",
+      "title": "MCP resources (graph/findings/playbook) + one prompt per domain list and read",
+      "impl": "mcp_resources",
+      "needs": ["python"]
+    },
+    {
       "id": "w3-noise-cache",
       "title": "identical-GET cache hit + duplicates_avoided in accounting",
       "impl": "w3_noise_cache",
