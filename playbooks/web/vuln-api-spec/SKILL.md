@@ -101,6 +101,44 @@ docker exec kratos-tools bash -lc 'arjun -u "https://TARGET/api/v1/users" -m GET
 Compare against the spec's parameter list. Anything extra is a candidate for mass assignment or
 filter injection — hand it to `vuln-mass-assignment` rather than testing blindly here.
 
+### Phase 4b — Parameter reverse engineering (field inventory)
+
+When the spec is absent, thin, or disagrees with behaviour, build a per-operation field inventory
+that says required vs optional, hidden vs declared, conditional, and how sure you are. Method
+details and shell commands live in `recon-web` Phase 6; apply them per operation:
+
+1. **Anchor-window expansion** — take a known field name or route fragment from the JS/bundle corpus
+   and read the surrounding object keys (candidate names).
+2. **UI binding chain** — follow form `name`/`v-model` → state → request payload key to separate real
+   fields from dead code.
+3. **Multi-sample diff** — send minimal `{}` plus one-field-at-a-time marker requests
+   (`pwned-<engagement_id>`, own disposable objects only); omission returning `400/422` naming the
+   field = required, omission accepted = optional. Cap requests per operation (stealth 3 / balanced
+   8 / aggressive 15) and stop on 429/5xx.
+4. **Error-driven inference** — read `400/422` bodies for `required`/`missing`/`unexpected`/type
+   errors and add only the named fields until accepted.
+5. **Confidence per field** — `high`: server error or reproducible omitted-vs-present diff;
+   `medium`: bundle payload key + UI binding; `low`: anchor-window keyword only.
+
+Write `/workspace/logs/vuln-api-spec/fields.json` (same schema as `recon-web` Phase 6):
+
+```json
+{"endpoint": "POST /api/v1/users",
+ "declared_in_spec": ["email", "name"],
+ "fields": [
+   {"name": "email", "location": "body", "type": "string", "required": true,
+    "confidence": "high", "source": ["ui-binding", "400-minimal"]},
+   {"name": "role", "location": "body", "type": "string", "required": false, "hidden": true,
+    "conditional": "only accepted with admin token", "confidence": "medium",
+    "source": ["bundle-anchor"]}
+ ]}
+```
+
+**Hidden** fields are in the bundle/UI/error output but not in the spec; **conditional** fields
+only take effect with another flag, role or field. Compare `fields.json` against the spec's declared
+parameters and route discrepancies to `vuln-mass-assignment` / `vuln-bfla` / `vuln-idor` rather
+than testing blindly here.
+
 ### Phase 5 — Schema-level input validation
 
 Send structurally wrong values one at a time and watch for `500`s, stack traces, and type coercion.
@@ -122,6 +160,8 @@ outside the test account.
 - Operation inventory: count, methods, declared auth per operation
 - Authorization matrix showing every operation the spec's claim does not match
 - Undocumented parameters, with the operation they belong to
+- `fields.json` — per-operation field inventory with required/optional, hidden/conditional and a
+  confidence level per field
 - Input-validation failures evidenced by `500`s, not by intuition
 
 ## Evidence
@@ -129,7 +169,7 @@ outside the test account.
 Save under `.pentest/engagement/<target>/evidence/vuln-api-spec/`:
 
 - `openapi.json` (or the equivalent) — exactly what was tested against
-- `operations.txt`, `auth-anon.txt`, `auth-user.txt`, `validation.txt`, `arjun-*.txt`
+- `operations.txt`, `auth-anon.txt`, `auth-user.txt`, `validation.txt`, `arjun-*.txt`, `fields.json`
 - `README.md` — the inventory table, the credential roles used, and the interpretation
 
 Append findings with class `vuln-api-spec`. Authorization gaps belong to `vuln-bfla` if they are
@@ -154,7 +194,8 @@ Marker values (`pwned-<engagement_id>`) go in string fields on disposable object
 | Function-level authorization gaps | `vuln-bfla` | in scope; blast radius noted |
 | Object-level authorization gaps | `vuln-idor` | in scope; two controlled accounts |
 | Older or shadow versions of the same API | `vuln-api-inventory` | in scope |
-| Specification missing entirely | `recon-web` then hand-built inventory | in scope |
+| Specification missing entirely | `recon-web` (Phase 6) or `recon-api-surface` then hand-built inventory | in scope |
+| Hidden/conditional fields found | `recon-web` Phase 6 `fields.json` → `vuln-mass-assignment` / `vuln-bfla` | own disposable objects |
 
 ## Next phase
 

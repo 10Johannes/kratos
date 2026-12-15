@@ -106,6 +106,67 @@ Intensity: depth 1 (`stealth`) / 2 (`balanced`) / 3 + `-kf all` (`aggressive`).
 The inventory file is the input contract for `recon-secrets-osint` — do not
 skip this phase on SPA-heavy targets.
 
+### Phase 6 — Parameter reverse engineering
+
+Discovered endpoints need a field inventory before `vuln-mass-assignment`, `vuln-bfla` and
+`vuln-idor` can test them. Work from anchors in the client, then confirm with safe requests.
+
+**6a. Anchor-window expansion.** Pick a known parameter/route fragment from the JS corpus and print
+the ±160-char window around every occurrence; neighbouring object keys are your candidates.
+
+```bash
+docker exec kratos-tools bash -lc 'mkdir -p /workspace/logs/recon-web/params; ANCHOR="userId"; grep -Eo ".{0,160}${ANCHOR}.{0,160}" /workspace/logs/recon-secrets-osint/js-corpus.txt 2>/dev/null | sort -u | head -120 > /workspace/logs/recon-web/params/anchors.txt'
+docker exec kratos-tools bash -lc 'grep -Eo "[A-Za-z_][A-Za-z0-9_]{1,30}[\"'\'']?[[:space:]]*:" /workspace/logs/recon-web/params/anchors.txt | tr -d "\"'\'' :" | sort -u > /workspace/logs/recon-web/params/candidates.txt'
+```
+
+**6b. UI binding chain.** Trace each form/input to the payload key: input `name`/`v-model` →
+component state → request body. A key with a UI binding is a real field; an anchor-only key may be
+dead code.
+
+```bash
+docker exec kratos-tools bash -lc 'grep -Eo "(name|v-model|formControlName|id)[\"'\'']?[[:space:]]*[:=][[:space:]]*[\"'\''][^\"'\'']{1,40}[\"'\'']" /workspace/logs/recon-secrets-osint/js-corpus.txt 2>/dev/null | sort -u | head -120 > /workspace/logs/recon-web/params/ui-bindings.txt'
+```
+
+**6c. Multi-sample diff (required vs optional).** Send 3–5 marker-valued requests per endpoint:
+minimal `{}`, one field at a time, then the full accepted body. Compare status and response keys;
+omission that returns `400`/`422` naming the field means **required**, omission that still succeeds
+means **optional**. Use only your own disposable objects and marker values (`pwned-<engagement_id>`);
+state-changing requests record `KRATOS_BLAST_RADIUS` and rollback where reversible.
+
+```bash
+docker exec kratos-tools bash -lc '. /workspace/.secrets.env || exit 1; mkdir -p /workspace/logs/recon-web/params/samples; i=0; for body in "{}" "{\"email\":\"pwned-ENGID@invalid\"}" "{\"email\":\"pwned-ENGID@invalid\",\"name\":\"pwned-ENGID\"}"; do i=$((i+1)); code=$(curl -s -o "/workspace/logs/recon-web/params/samples/r$i.json" -w "%{http_code}" -X POST -H "Content-Type: application/json" -H "Authorization: Bearer $TOKEN" -d "$body" "https://TARGET/api/v1/users"); echo "$code $body"; done | tee /workspace/logs/recon-web/params/samples/multi.txt'
+```
+
+**6d. Error-driven inference.** Read the 400/422 bodies for `required`, `missing`, `unexpected`,
+`invalid type` and field names, then add only those fields until accepted. Cap requests per
+endpoint (stealth 3 / balanced 8 / aggressive 15), stop on 429/5xx, and back off that host with
+`kratos-pace.py backoff --host <host> --retry-after <sec>`.
+
+**6e. Confidence per field.** Record how each field was learned; never label a guess "required":
+
+| Confidence | Evidence |
+|---|---|
+| `high` | server 400/422 names the field, or omitted-vs-present multi-sample diff reproduces |
+| `medium` | bundle payload key + UI binding chain, no server confirmation yet |
+| `low` | anchor-window keyword only (possible dead code or unrelated object key) |
+
+Write the inventory to `/workspace/logs/recon-web/fields.json`:
+
+```json
+{"endpoint": "POST /api/v1/users",
+ "fields": [
+   {"name": "email", "location": "body", "type": "string", "required": true,
+    "confidence": "high", "source": ["ui-binding", "400-minimal"]},
+   {"name": "role", "location": "body", "type": "string", "required": false,
+    "conditional": "only accepted with admin token", "confidence": "medium",
+    "source": ["bundle-anchor"]}
+ ]}
+```
+
+**Hidden** parameters are keys in the bundle/UI/error messages that the API spec does not declare;
+**conditional** parameters only take effect with another flag, role or field (role/tenant/feature
+flags). Hand `fields.json` to `vuln-mass-assignment`, `vuln-bfla`, `vuln-idor` and `vuln-api-spec`.
+
 ### Intensity parameterization
 
 | Setting | stealth | balanced | aggressive |
@@ -113,6 +174,7 @@ skip this phase on SPA-heavy targets.
 | feroxbuster threads | `-t 2 --rate-limit 1` | `-t 4 --rate-limit 5` | `-t 10 --rate-limit 20` |
 | katana depth | `-d 1` | `-d 2` | `-d 3 -kf all` |
 | content list | `common.txt` | `common.txt` + tech-specific | + `raft-medium`-class list |
+| param probes / endpoint | 3 samples | 8 samples | 15 samples, stop on 429 |
 
 ## Expected output
 
@@ -121,6 +183,7 @@ skip this phase on SPA-heavy targets.
 - `wafw00f.json` + `cdncheck.txt` — WAF/CDN/origin classification
 - `content-baseline.txt` — discovered paths (admin panels, APIs, backups)
 - `js-inventory.txt` — JS asset URLs for `recon-secrets-osint`
+- `params/fields.json` — field inventory with required/optional, hidden/conditional and confidence per field
 - Common failure modes: every host 403 (WAF default-deny — record vendor, test through `waf-bypass` routes later); empty content discovery (SPA — rely on JS inventory); CDN in front of everything (origin discovery is a dedicated task in `waf-bypass`)
 
 ## Evidence
@@ -133,6 +196,8 @@ get `evidence/recon-web-<slug>/` with the confirming request/response and a
 ## Next phase
 
 - → `recon-secrets-osint` — consumes `js-inventory.txt`
+- → `recon-api-surface` — credential-free SPA shell map (`api_merged.txt`, `route_map.json`) for SPAs
+- → `vuln-api-spec` — consumes `fields.json` and the discovered endpoint inventory
 - → web vulnerability playbooks (`vuln-sqli`, `vuln-xss`, `vuln-ssrf`, …) against the mapped surface
 - → `waf-bypass` (M5) when WAF filtering blocks later payloads
 

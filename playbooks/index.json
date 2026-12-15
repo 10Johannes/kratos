@@ -876,6 +876,32 @@
       ]
     },
     {
+      "name": "recon-api-surface",
+      "domain": "recon",
+      "description": "Credential-free API surface discovery for single-page apps: bootstrap the client shell with mocked auth/permission/menu responses (client-side only), record outbound API calls without sending them, harvest static bundles, enumerate runtime routes and restore the permission tree. Produces api_merged.txt and route_map.json without using any real credential or OTP. Triggers: 'api surface', 'spa recon', 'spa routes', 'route map', 'api enumeration', 'client-side routes', 'permission tree', 'recon-api-surface'.",
+      "triggers": [
+        "api surface",
+        "spa recon",
+        "spa routes",
+        "route map",
+        "api enumeration",
+        "client-side routes",
+        "permission tree",
+        "recon-api-surface"
+      ],
+      "attack": [
+        "T1595",
+        "T1592"
+      ],
+      "wstg": [],
+      "risk": "low",
+      "intensity": [
+        "stealth",
+        "balanced",
+        "aggressive"
+      ]
+    },
+    {
       "name": "recon-domain",
       "domain": "recon",
       "description": "Passive external domain enumeration for an in-scope apex domain: subdomains via subfinder, amass passive, and Certificate Transparency (crt.sh); per-host DNS records with dig; WHOIS/registrar/ASN ownership of the resolved IP space; and a consolidated resolved-subdomain list for later phases. No packets touch in-scope infrastructure \u2014 third-party OSINT sources and public resolvers only. Triggers: 'domain recon', 'subdomain enumeration', 'passive dns', 'certificate transparency', 'crt.sh', 'dns records', 'whois', 'asn ownership', 'subdomain takeover candidate', 'recon-domain'.",

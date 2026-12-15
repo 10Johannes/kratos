@@ -127,7 +127,7 @@ executing. `KRATOS_EGRESS_OFFLINE=1` is a lab-only override.
 
 `_meta` (start/conventions) · `recon` · `web` (28) · `network` (5) · `ad` (8) ·
 `cloud` (4) · `creds` · `c2-evasion` · `phishing` · `post-exploit` ·
-`report` — 70 playbooks.
+`report` - 71 playbooks.
 
 Every playbook lists preconditions, phases, expected output, evidence rules,
 proof policy, continuation conditions, and references.

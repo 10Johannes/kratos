@@ -88,7 +88,7 @@ top of them.
 
 ## Current capability
 
-- `playbooks/` holds **70 SKILL.md playbooks** across 11 domains — the knowledge layer. Read the
+- `playbooks/` holds **71 SKILL.md playbooks** across 11 domains - the knowledge layer. Read the
   relevant playbook before acting on any phase. `playbooks/_meta/exploit-chains/` is the chain layer:
   46 discovery templates, the E0–E3 ladder with a per-family artifact gate, and the probe order that
   starts with the credential-free rows.

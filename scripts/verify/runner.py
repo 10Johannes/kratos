@@ -13,6 +13,7 @@ Exit: 0 all passed, 1 a failure, 2 --strict and something skipped.
 import argparse
 import json
 import os
+import re
 import shutil
 import sqlite3
 import subprocess
@@ -899,6 +900,39 @@ def impl_mcp_resources(ctx):
         cleanup(slug)
 
 
+def impl_w5_api_playbooks(ctx):
+    """5.2/5.9 contract: recon-api-surface artifacts/rules and param RE in recon-web + vuln-api-spec."""
+    import ast
+    surface = ROOT / "playbooks" / "recon" / "recon-api-surface" / "SKILL.md"
+    recweb = ROOT / "playbooks" / "recon" / "recon-web" / "SKILL.md"
+    apispec = ROOT / "playbooks" / "web" / "vuln-api-spec" / "SKILL.md"
+    if not all(p.is_file() for p in (surface, recweb, apispec)):
+        return "FAIL", "playbook file missing"
+    stext = surface.read_text(encoding="utf-8")
+    slow = stext.lower()
+    missing_surface = [t for t in ("api_merged.txt", "route_map.json", "permission_tree.json",
+                                   "credential-free", "otp", "mock-pwned-", "route.fulfill")
+                       if t not in slow]
+    if missing_surface:
+        return "FAIL", f"recon-api-surface missing: {missing_surface}"
+    fence = chr(96) * 3
+    py_blocks = re.findall(fence + r"python\n(.*?)\n" + fence, stext, re.S)
+    if not py_blocks:
+        return "FAIL", "recon-api-surface has no python shell script block"
+    try:
+        for block in py_blocks:
+            ast.parse(block)
+    except SyntaxError as exc:
+        return "FAIL", f"recon-api-surface python block syntax error: {exc}"
+    for label, path in (("recon-web", recweb), ("vuln-api-spec", apispec)):
+        low = path.read_text(encoding="utf-8").lower()
+        need = ("fields.json", "confidence", "conditional", "required", "optional", "hidden")
+        missing = [t for t in need if t not in low]
+        if missing:
+            return "FAIL", f"{label} missing parameter-RE terms: {missing}"
+    return "PASS", ""
+
+
 def impl_kx_scope_matrix(ctx):
     slug = "_verify-matrix"
     fixture(ctx, slug, "host:example.com\ncidr:203.0.113.0/24\nip:198.51.100.7\n")
@@ -1089,6 +1123,7 @@ IMPLS = {
     "exploration_graph": impl_exploration_graph,
     "graph_export": impl_graph_export,
     "mcp_resources": impl_mcp_resources,
+    "w5_api_playbooks": impl_w5_api_playbooks,
     "w3_noise_cache": impl_w3_noise_cache,
     "criticality_gate": impl_criticality_gate,
     "gateway_scope_pair": impl_gateway_scope_pair,

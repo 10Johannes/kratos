@@ -169,6 +169,12 @@
       "needs": ["python"]
     },
     {
+      "id": "w5-api-surface-param-re",
+      "title": "recon-api-surface contract (api_merged/route_map, credential-free rule, script parses) + param RE fields.json",
+      "impl": "w5_api_playbooks",
+      "needs": ["python"]
+    },
+    {
       "id": "w3-noise-cache",
       "title": "identical-GET cache hit + duplicates_avoided in accounting",
       "impl": "w3_noise_cache",
