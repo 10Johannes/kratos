@@ -129,10 +129,15 @@ top of them.
   `.pentest/guard/<slug>/impact.json` (not writable by the agent), time-boxed, clamped to a hard
   maximum compiled into `kx`, and every exec records the profile and authority in the ledger. No
   grant lifts the Refusals — unbounded DoS on production, real users and third parties stay refused.
-- **Findings export and lint:** `scripts/findings.py` (`kratos findings lint|export|render|add|migrate`)
+- **Findings export and lint:** `scripts/findings.py` (`kratos findings lint|export|render|add|migrate|manifest`)
   validates `findings.json` against `schemas/findings.schema.json` rules — CVSS vector against stated
-  score, evidence paths exist, tags declared by the finding's playbook, no unbacked Critical — and
-  exports SARIF 2.1.0, JSON or CSV to `report/findings.<ext>`. `--fail-on <severity>` exits 2 for CI.
+  score, evidence paths exist, tags declared by the finding's playbook, no unbacked Critical, no
+  evidence drift — and exports SARIF 2.1.0, JSON or CSV to `report/findings.<ext>`. `--fail-on
+  <severity>` exits 2 for CI. `kratos findings manifest` hashes `evidence/` into
+  `evidence/MANIFEST.json`; `kratos-state.py build` sets `verified` per finding from the manifest
+  hash and the `- Quote:` line matching the (decompressed) response. `kratos-retest.py replay|record
+  --patched-build <label>` tests the fixed version and records the build without touching the
+  original evidence.
 - **Command classification and engagement policy:** `scripts/cmdclass.py` classifies a command
   `exploit` / `destructive` / `irreversible` by parsing it into simple commands and looking inside
   `env`/`sudo`/`xargs`/`sh -c`/`find -exec` and command substitutions (`/bin/rm`, `rm${IFS}-rf`,

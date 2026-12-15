@@ -133,6 +133,18 @@
       "needs": ["python"]
     },
     {
+      "id": "evidence-verify",
+      "title": "evidence manifest + quote (tamper 0, gzip quote 1, absent quote 0)",
+      "impl": "evidence_verify",
+      "needs": ["python"]
+    },
+    {
+      "id": "retest-patched",
+      "title": "patched-build retest (status fixed, build recorded, evidence untouched)",
+      "impl": "retest_patched",
+      "needs": ["python"]
+    },
+    {
       "id": "gateway-scope-pair",
       "title": "gateway scope enforcement",
       "impl": "gateway_scope_pair",

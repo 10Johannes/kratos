@@ -38,6 +38,8 @@ fail-closed WireGuard gateway.
 | `.\kratos.ps1 guard list` / `guard remove --id r1` | show or drop policy rules |
 | `.\kratos.ps1 findings lint` | validate findings.json (CVSS vs vector, evidence paths, playbook tags, artifact gate) |
 | `.\kratos.ps1 findings export --format sarif\|json\|csv [--fail-on high]` | write `report/findings.<ext>`; `--fail-on` exits 2 when a finding meets the threshold |
+| `.\kratos.ps1 findings manifest` | hash `evidence/` into `evidence/MANIFEST.json`; state build sets `verified` |
+| `python scripts/kratos-retest.py record --finding F-01 --verdict fixed --patched-build v1.2.3` | patched-build retest verdict (original evidence untouched) |
 | `.\kratos.ps1 shell` | shell inside `kratos-tools` |
 | `.\kratos.ps1 logs [gateway|tools]` | container logs |
 

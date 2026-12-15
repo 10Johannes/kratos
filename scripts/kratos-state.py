@@ -30,6 +30,7 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import kratos_criticality as crit  # noqa: E402  (path is set up first)
+import kratos_evidence as kev  # noqa: E402
 
 URL_RE = re.compile(r"https?://[^\s\"'<>)]+", re.I)
 IP_RE = re.compile(r"\b(\d{1,3}(?:\.\d{1,3}){3})\b")
@@ -414,6 +415,9 @@ EVIDENCE_RE = re.compile(r"Evidence:\s*(evidence/[^\s]+)")
 CHAIN_RE = re.compile(r"^[-\t ]*Chain:[ \t]*(.+?)[ \t]*$", re.M)
 ID_TOKEN_RE = re.compile(r"[FC]-\d+")
 RUNG_RE = re.compile(r"^[-\t ]*Rung:[ \t]*(\S+)", re.M)
+# Optional verbatim evidence quote. A finding that records one is `verified` only when that text
+# still appears in its response-evidence (after decompression) - see kratos_evidence.py.
+QUOTE_RE = re.compile(r"^[-\t ]*Quote:[ \t]*(.+?)[ \t]*$", re.M)
 # `E0-negative` is a rung: a probe that established absence is recorded, not deleted.
 RUNG_VOCAB = ("E0", "E1", "E2", "E3", "E0-negative")
 
@@ -424,10 +428,13 @@ def parse_finding_block(block: str) -> dict:
     Missing fields stay None/[] - nothing is inferred from a neighbouring finding.
     """
     out = {"class": None, "cvss": None, "tags": [], "target": None, "evidence": None,
-           "members": [], "rung": None}
+           "members": [], "rung": None, "quote": None}
     m = CLASS_RE.search(block)
     if m:
         out["class"] = m.group(1).strip()
+    m = QUOTE_RE.search(block)
+    if m:
+        out["quote"] = m.group(1).strip()
     m = CVSS_RE.search(block)
     if m:
         out["cvss"] = m.group(1).strip()
@@ -531,14 +538,19 @@ def write_findings(eng: Path, slug: str):
                     "status": "open",
                     "recorded": now(),
                 }
+                if parsed["quote"]:
+                    entry["quote"] = parsed["quote"]
                 data.setdefault("findings", []).append(entry)
                 existing[fid] = entry
             else:
                 # fill blanks only; an operator edit always wins
                 for key, value in (("class", parsed["class"]), ("asset", asset),
-                                   ("cvss", parsed["cvss"]), ("evidence", parsed["evidence"])):
+                                   ("cvss", parsed["cvss"]), ("evidence", parsed["evidence"]),
+                                   ("quote", parsed["quote"])):
                     if not entry.get(key) and value:
                         entry[key] = value
+                if parsed["quote"]:
+                    entry["quote"] = parsed["quote"]
                 if not entry.get("tags") and parsed["tags"]:
                     entry["tags"] = parsed["tags"]
                 entry.setdefault("title", title)
@@ -582,8 +594,12 @@ def write_findings(eng: Path, slug: str):
 
     # The criticality gate: a severity claim carries the artifact that earns it, or says it does not.
     # Additive fields, so a reader that predates them simply ignores them.
+    manifest = kev.load_manifest(eng)
     for entry in data.get("findings", []):
         crit.annotate(entry, eng)
+        # Verified means: evidence hashes match MANIFEST.json, and a recorded Quote still appears
+        # in the response evidence (after decompression).
+        kev.annotate(entry, eng, manifest)
 
     data["engagement"] = slug
     data["generated"] = now()

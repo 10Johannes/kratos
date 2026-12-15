@@ -241,13 +241,15 @@ def impl_findings_lint(ctx):
         except (json.JSONDecodeError, TypeError):
             return "FAIL", f"lint did not emit JSON (rc={rc})"
         msgs = " ".join(i["message"] for i in data.get("issues", []))
+        f04_errors = [i for i in data.get("issues", [])
+                      if i.get("level") == "ERROR" and "F-04" in i.get("message", "")]
         checks = [
             rc == 1,
             data.get("errors") == 3,
             "stated 9.9" in msgs or "9.1" in msgs,
             "evidence path missing" in msgs,
             "not declared by playbook" in msgs,
-            "F-04" not in msgs,
+            not f04_errors,
         ]
         if all(checks):
             return "PASS", ""
@@ -290,6 +292,86 @@ def impl_findings_export(ctx):
         if ok and gate_hi == 2 and gate_crit == 0:
             return "PASS", ""
         return "FAIL", f"sarif_ok={ok} fail_on_high={gate_hi} (want 2) fail_on_critical={gate_crit} (want 0)"
+    finally:
+        cleanup(slug)
+
+
+def impl_evidence_verify(ctx):
+    import gzip as _gzip
+    slug = "_verify-evid"
+    eng, _ = fixture(ctx, slug, approve=False)
+    (eng / "evidence/ok").mkdir(parents=True, exist_ok=True)
+    (eng / "findings.md").write_text(
+        "## F-01 Quoted finding -- Medium\n\n"
+        "- Class: vuln-sqli | CVSS: n/a | Tags: T1190\n"
+        "- Target: https://example.com   Evidence: evidence/ok/\n- Summary: s\n- PoC: p\n"
+        "- Quote: pwned-ENG-1234\n", encoding="utf-8")
+    resp = eng / "evidence/ok/response.txt"
+    resp.write_text("HTTP/1.1 200 OK\r\n\r\nbody pwned-ENG-1234 here", encoding="utf-8")
+
+    def verified():
+        run([ctx.py, str(ROOT / "scripts" / "kratos-state.py"), "build", "--engagement", slug])
+        try:
+            d = json.loads((eng / "findings.json").read_text(encoding="utf-8-sig"))
+            f = d["findings"][0]
+            return f.get("verified"), f.get("verification_note") or ""
+        except Exception:
+            return None, "unreadable"
+
+    try:
+        v0, n0 = verified()
+        run([ctx.py, str(ROOT / "scripts" / "findings.py"), "manifest", "--engagement", slug])
+        v1, n1 = verified()
+        resp.write_text("HTTP/1.1 200 OK\r\n\r\nbody pwned-ENG-1234 here tampered", encoding="utf-8")
+        v2, n2 = verified()
+        # gzip response carrying the quote is still proof after decompression
+        resp.write_bytes(_gzip.compress(b"HTTP/1.1 200 OK\r\n\r\ncompressed pwned-ENG-1234"))
+        run([ctx.py, str(ROOT / "scripts" / "findings.py"), "manifest", "--engagement", slug])
+        v3, n3 = verified()
+        # change the quote to one absent from the response
+        md = (eng / "findings.md").read_text(encoding="utf-8")
+        (eng / "findings.md").write_text(md.replace("Quote: pwned-ENG-1234", "Quote: NOT-IN-RESP-9"),
+                                         encoding="utf-8")
+        v4, n4 = verified()
+        checks = [v0 is False, v1 is True, v2 is False and "hash drift" in n2,
+                  v3 is True, v4 is False and "quote absent" in n4]
+        if all(checks):
+            return "PASS", ""
+        return "FAIL", f"v0={v0} v1={v1} v2={v2}/{n2} v3={v3} v4={v4}/{n4}"
+    finally:
+        cleanup(slug)
+
+
+def impl_retest_patched(ctx):
+    slug = "_verify-rb"
+    eng, _ = fixture(ctx, slug, approve=False)
+    (eng / "evidence/ok").mkdir(parents=True, exist_ok=True)
+    (eng / "evidence/ok/request.txt").write_text(
+        "GET /x HTTP/1.1\r\nHost: example.com\r\n", encoding="utf-8")
+    resp = eng / "evidence/ok/response.txt"
+    resp.write_text("HTTP/1.1 200 OK\r\n\r\nproof pwned-ENG-1234", encoding="utf-8")
+    before_hash = __import__("hashlib").sha256(resp.read_bytes()).hexdigest()
+    (eng / "findings.md").write_text(
+        "## F-01 Patched retest -- Medium\n\n"
+        "- Class: vuln-sqli | CVSS: n/a | Tags: T1190\n"
+        "- Target: https://example.com   Evidence: evidence/ok/\n- Summary: s\n- PoC: p\n",
+        encoding="utf-8")
+    try:
+        run([ctx.py, str(ROOT / "scripts" / "kratos-state.py"), "build", "--engagement", slug])
+        rc, out = run([ctx.py, str(ROOT / "scripts" / "kratos-retest.py"), "record", "--finding",
+                       "F-01", "--verdict", "fixed", "--patched-build", "v1.2.3",
+                       "--engagement", slug])
+        if rc != 0:
+            return "FAIL", f"record failed: {out[-120:]}"
+        d = json.loads((eng / "findings.json").read_text(encoding="utf-8-sig"))
+        f = d["findings"][0]
+        last = (f.get("retests") or [{}])[-1]
+        after_hash = __import__("hashlib").sha256(resp.read_bytes()).hexdigest()
+        ok = (f.get("status") == "fixed" and last.get("patched_build") == "v1.2.3"
+              and after_hash == before_hash)
+        if ok:
+            return "PASS", ""
+        return "FAIL", f"status={f.get('status')} patched_build={last.get('patched_build')} evidence_same={after_hash == before_hash}"
     finally:
         cleanup(slug)
 
@@ -464,6 +546,8 @@ IMPLS = {
     "policy_engine": impl_policy_engine,
     "findings_lint": impl_findings_lint,
     "findings_export": impl_findings_export,
+    "evidence_verify": impl_evidence_verify,
+    "retest_patched": impl_retest_patched,
     "bash_syntax": impl_bash_syntax,
     "compose_interpolation": impl_compose_interpolation,
     "docker_daemon": impl_docker_daemon,

@@ -7,9 +7,9 @@ scope and egress enforcement still apply, and records the verdict against the fi
 
 Usage:
   python scripts/kratos-retest.py list   [--engagement <slug>]
-  python scripts/kratos-retest.py replay --finding F-01 [--engagement <slug>] [--scheme https] [--dry-run]
+  python scripts/kratos-retest.py replay --finding F-01 [--engagement <slug>] [--scheme https] [--dry-run] [--patched-build <label>]
   python scripts/kratos-retest.py record --finding F-01 --verdict reproduced|fixed|inconclusive
-                                         [--evidence <path>] [--note "..."] [--engagement <slug>]
+                                         [--evidence <path>] [--note "..."] [--patched-build <label>] [--engagement <slug>]
 
 Verdicts: `reproduced` keeps the finding open, `fixed` closes it, `inconclusive` leaves the status
 alone. Nothing here decides whether a finding is real -- the operator does.
@@ -217,7 +217,8 @@ def replay_chain(eng, path, data, entry, args):
             break
 
         out = (proc.stdout or "") + (proc.stderr or "")
-        dest = req_path.parent / f"retest-{stamp()}-{i}.txt"
+        prefix = "retest-patched-" if args.patched_build else "retest-"
+        dest = req_path.parent / f"{prefix}{stamp()}-{i}.txt"
         dest.write_text(out, encoding="utf-8", newline="\n")
         before = recorded_status(eng, evidence)
         after = status_in(out)
@@ -274,11 +275,14 @@ def cmd_replay(eng, args):
         return proc.returncode
 
     out = (proc.stdout or "") + (proc.stderr or "")
-    dest = req_path.parent / f"retest-{stamp()}.txt"
+    label = ("retest-patched-" if args.patched_build else "retest-") + stamp() + ".txt"
+    dest = req_path.parent / label
     dest.write_text(out, encoding="utf-8", newline="\n")
-    print(f"response saved: {dest.relative_to(eng)}")
-    print("record a verdict with: record --finding %s --verdict reproduced|fixed|inconclusive"
-          % entry.get("id"))
+    print(f"response saved: {dest.relative_to(eng)}"
+          + (f" (patched build: {args.patched_build})" if args.patched_build else ""))
+    suffix = " --patched-build <label>" if args.patched_build else ""
+    print(f"record a verdict with: record --finding {entry.get('id')} "
+          f"--verdict reproduced|fixed|inconclusive{suffix}")
     return 0
 
 
@@ -312,9 +316,10 @@ def cmd_record(eng, args):
         # every link reproduced again: the chain is whole, and a stale break would contradict that
         entry.pop("broken_at", None)
 
-    entry["retests"].append({
-        "ts": now(), "verdict": verdict, "evidence": evidence, "note": args.note or "",
-    })
+    item = {"ts": now(), "verdict": verdict, "evidence": evidence, "note": args.note or ""}
+    if args.patched_build:
+        item["patched_build"] = args.patched_build
+    entry["retests"].append(item)
     new_status = VERDICTS[verdict]
     if new_status:
         entry["status"] = new_status
@@ -323,6 +328,7 @@ def cmd_record(eng, args):
     log = eng / "retests.md"
     line = (f"- {now()} `{entry.get('id')}` **{verdict}** -> status `{entry.get('status')}`"
             f"{' — broken at ' + args.broken_at if args.broken_at else ''}"
+            f"{' — patched build ' + args.patched_build if args.patched_build else ''}"
             f"{' — ' + args.note if args.note else ''}"
             f"{' (' + evidence + ')' if evidence else ''}\n")
     if not log.is_file():
@@ -345,6 +351,9 @@ def main():
                     help="chain retest: the member id that no longer reproduces")
     ap.add_argument("--scheme", default="https")
     ap.add_argument("--dry-run", action="store_true")
+    ap.add_argument("--patched-build", default=None,
+                    help="patched-build retest: label the fixed version; replay writes retest-patched-*.txt "
+                         "and record stores the label (original evidence is never overwritten)")
     args = ap.parse_args()
 
     eng = ENGAGEMENTS / engagement_slug(args.engagement)

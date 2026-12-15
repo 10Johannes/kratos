@@ -34,6 +34,7 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import kratos_cvss as cvss  # noqa: E402
+import kratos_evidence as kev  # noqa: E402
 
 SEVERITIES = ("critical", "high", "medium", "low", "info", "informational")
 RANK = {"informational": 0, "info": 0, "low": 1, "medium": 2, "high": 3, "critical": 4}
@@ -138,6 +139,13 @@ def validate_entry(entry, eng, pb_index):
 
     if entry.get("artifact_missing"):
         issues.append(("ERROR", f"{eid}: {entry['artifact_missing']}"))
+    note = str(entry.get("verification_note") or "")
+    if note:
+        if any(k in note for k in ("hash drift", "not in manifest", "quote absent",
+                                   "evidence directory missing", "no evidence path")):
+            issues.append(("ERROR", f"{eid}: evidence {note}"))
+        elif "no evidence manifest" in note:
+            issues.append(("WARN", f"{eid}: {note}"))
     if entry.get("self_only"):
         issues.append(("WARN", f"{eid}: self-only impact - cap at informational"))
     return issues
@@ -341,6 +349,13 @@ def cmd_add(args):
     return 0
 
 
+def cmd_manifest(args):
+    slug, eng = resolve(args.root, args.engagement)
+    n = kev.build_manifest(eng)
+    print(f"wrote {eng / 'evidence' / 'MANIFEST.json'} ({n} file(s) hashed)")
+    return 0
+
+
 def cmd_migrate(args):
     slug, eng = resolve(args.root, args.engagement)
     rc = build_state(args.root, slug)
@@ -354,7 +369,7 @@ def cmd_migrate(args):
 def main():
     ap = argparse.ArgumentParser(description="Lint and export Kratos findings.")
     sub = ap.add_subparsers(dest="command", required=True)
-    for name in ("lint", "export", "render", "add", "migrate"):
+    for name in ("lint", "export", "render", "add", "migrate", "manifest"):
         p = sub.add_parser(name)
         p.add_argument("--engagement", "-e")
         p.add_argument("--root", type=Path, default=ROOT)
@@ -377,7 +392,7 @@ def main():
             p.add_argument("--poc")
     args = ap.parse_args()
     return {"lint": cmd_lint, "export": cmd_export, "render": cmd_render,
-            "add": cmd_add, "migrate": cmd_migrate}[args.command](args)
+            "add": cmd_add, "migrate": cmd_migrate, "manifest": cmd_manifest}[args.command](args)
 
 
 if __name__ == "__main__":
