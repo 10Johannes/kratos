@@ -37,6 +37,12 @@ account walks the app's object pages. Reference shapes to log: numeric IDs
 (`/api/orders/1042`), UUIDs, filenames (`/files/invoice_2026-q1.pdf`),
 usernames in paths, composite keys, tokens in URLs.
 
+**Harvest, do not enumerate.** A random UUIDv4 is not brute-forceable but is routinely handed out in
+responses: list endpoints (`/api/users`, `/api/orders`), sitemaps, exported files, embedded JS and
+earlier traffic logs. Collect every identifier shape any response ever returned, then test those
+values across accounts. "UUIDv4 = effectively not enumerable" is only true when no response leaks
+one — check first and record where they came from.
+
 ```bash
 # host level: ONE PowerShell-safe line; outer quotes always single
 docker exec kratos-tools bash -lc 'mkdir -p /workspace/logs/vuln-idor'
@@ -61,6 +67,19 @@ docker exec kratos-tools bash -lc 'curl -s -D /workspace/logs/vuln-idor/a-reads-
 ```
 
 A returning 200 with B's object content = broken object-level authorization.
+
+**A 200 is not proof on its own.** Establish identity, ownership and expected permissions separately
+before calling it BOLA:
+
+- A `200` whose body says permission denied / login required is a false positive — read the body.
+- An endpoint that answers `200` **without** credentials proves nothing about authorization; the
+  artifact is a `401 → 200` transition on the same URL with the credential present.
+- Matching bodies alone are not enough when both accounts see their own empty list — confirm B's
+  *specific* object (an identifier you harvested in Phase 1) came back to A.
+
+Where the recording proxy or saved traffic is available, replay the **same request under identity A
+and identity B** and diff the two recorded exchanges (status, size, identity-bound fields) instead
+of hand-picking JSON files.
 
 With one account only: test own-object session binding — fetch your own
 object unauthenticated and from a logged-out second session; unauthenticated
@@ -90,8 +109,17 @@ docker exec kratos-tools bash -lc 'curl -s -o /dev/null -w "%{http_code}" -b "SE
 ```
 
 Record the status matrix per admin endpoint (200 = finding; 403 = enforced;
-404 = masked — note which). If a 200 lands, capture one response as evidence
-and continue — reading further admin data is in scope.
+404 = masked - note which). If a 200 lands, capture one response as evidence
+and continue - reading further admin data is in scope.
+
+Function-level checks beyond a plain GET status matrix:
+
+| Vector | Probe |
+|---|---|
+| method swap | same path with `PUT` / `PATCH` / `DELETE` / `POST` as the low-priv account (writes: blast radius noted) |
+| version downgrade | `/v2/admin/x` -> `/v1/admin/x` (older version may carry weaker authz) |
+| batch / bulk injection | append an admin object id to a bulk body (`ids[]`, array payload) on an allowed endpoint |
+| alternate paths | trailing slash, case, `%2f`, `/api/admin` alias |
 
 ### Phase 5 — Enumeration feasibility note
 

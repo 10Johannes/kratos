@@ -92,6 +92,12 @@ docker exec kratos-tools bash -lc '. /workspace/.secrets.env || exit 1; for p in
 Trailing slash, duplicate slash, case, and version swaps are the four that pay. A `200` on a variant
 whose clean form returned `403` is the finding.
 
+**Batch / bulk injection** is a fifth vector: an allowed bulk operation that accepts arbitrary ids
+or action names can run an admin action without ever touching the admin path. Try
+`POST /api/batch` with `{"action":"users:delete","ids":["<second controlled account id>"]}`, or
+append an admin object id to `ids[]` on a user-level bulk endpoint. Use a second controlled account
+as the target and note the blast radius for writes.
+
 ### Phase 6 — Confirm the capability without abusing it
 
 Prove the low-privilege credential can reach the operation, then stop. Where a state change is needed

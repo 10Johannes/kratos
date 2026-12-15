@@ -54,8 +54,8 @@ docker exec kratos-tools bash -lc 'curl -s -o /dev/null -w "%{http_code}" "https
 | Numeric encoding | hex, octal, scientific notation for SQLi |
 
 For SQLi specifically, `sqlmap --tamper=space2comment,between,randomcase` is the
-practical workhorse. For XSS, dalfox's mutation mode. For RCE, separator and
-encoding variants from `vuln-rce`.
+practical workhorse. For XSS, dalfox's mutation mode. For RCE, the separator and
+encoding ladder in `vuln-rce` (Phase 2b).
 
 ```bash
 # host level: same payload, mutated; look for the marker instead of the block page
