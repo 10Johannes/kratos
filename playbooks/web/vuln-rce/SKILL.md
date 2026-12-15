@@ -181,6 +181,15 @@ use `net-reverse-shells` when a callback listener is needed.
 - → `report-generation` when testing wraps
 - → routes above continue when the target set is in scope; record blast radius before writes or mass enumeration
 
+## Definition of done
+
+- [ ] Marker execution (echo/id/touch sha256) evidenced for the chosen filter/runtime; shell stabilisation/continuation condition recorded.
+- [ ] Scope-cited evidence under `evidence/` and an entry in `findings.md` (or a recorded negative probe); coverage state updated.
+
+## Limitations
+
+- Benign marker payloads by default; shell stabilisation/post-exploit needs blast radius/rollback; blind/time-based detection can false positive.
+
 ## References
 
 - PortSwigger — OS command injection: https://portswigger.net/web-security/os-command-injection

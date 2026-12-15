@@ -88,7 +88,9 @@ top of them.
 
 ## Current capability
 
-- `playbooks/` holds **71 SKILL.md playbooks** across 11 domains - the knowledge layer. Read the
+- `playbooks/` holds **71 SKILL.md playbooks** across 11 domains - the knowledge layer. Every
+  playbook carries lint-enforced `## Definition of done` and `## Limitations` sections; the
+  report lists the used playbooks' limitations under **What was NOT tested**. Read the
   relevant playbook before acting on any phase. `playbooks/_meta/exploit-chains/` is the chain layer:
   46 discovery templates, the E0–E3 ladder with a per-family artifact gate, and the probe order that
   starts with the credential-free rows.
@@ -103,7 +105,8 @@ top of them.
   **3** egress unavailable, **4** destructive command without a blast-radius note, **5** C2 action while a session is open, **6** command budget exhausted,
   **7** irreversible action without a client disposition authorization reference,
   **8** paused by the operator or outside the engagement's agreed testing window,
-  **9** refused by an engagement policy rule (`guard.json`).
+  **9** refused by an engagement policy rule (`guard.json`), **10** operator handoff pending
+  (`handoff.json`; CAPTCHA/2FA/operator step).
 - **Scope is approved, not just written.** `scope.txt` is the declaration; the file `kx` and the
   gateway enforce is `.pentest/guard/<slug>/scope.approved.txt`, which is mounted read-only into the
   gateway and **not mounted into `kratos-tools` at all**. The sandbox can write the engagement tree,
@@ -164,6 +167,13 @@ top of them.
   every command (exit 8) until `unpause`. An engagement's `metadata.json` `window.start` /
   `window.end` is enforced the same way, and an unparseable window fails closed (exit 1). Mechanical
   because "stop now and sort it out later" is exactly the failure these rules exist to prevent.
+- **Operator handoff (`ask_operator`):** on a CAPTCHA, MFA prompt or consent screen the agent does
+  not automate around it: `kratos operator ask --reason captcha|mfa --target <url> [--ttl 600]`
+  records a time-boxed handoff in `.pentest/guard/<slug>/handoff.json` (default 600 s, max 1 h).
+  While pending, `kx` refuses target traffic (exit **10**). The operator completes the challenge in
+  their own browser/session with `kratos operator complete <id> --note ...` (or `cancel`), and the
+  agent resumes after completion or expiry. The handoff never stores/accepts an OTP or solves a
+  CAPTCHA; `status` shows pending/recent handoffs.
 - **OOB callbacks:** `python scripts/kratos-oob.py init --domain <engid>.<oast-host>` records the
   domain, appends it to `scope.txt` as a `service:` entry (reachable, never a target) and writes the
   marker; `ingest` folds `interactsh-client` JSONL into `evidence/oob/oob.jsonl`, de-duplicated and
@@ -179,7 +189,7 @@ top of them.
 - **Secret guard:** `.\kratos.ps1 hooks` installs a pre-commit hook running
   `scripts/check-secrets.py --staged`: WireGuard keys, PEM blocks and common API tokens are refused
   before they reach a commit, and the matched value is never printed.
-- **Report:** `.\kratos.ps1 report` (or the MCP `kratos_report` tool) assembles the deliverable from findings, evidence, coverage gaps and C2 sessions; a missing section is stated as missing, never invented. Every finding's CVSS vector is recomputed and a stated score that contradicts it is printed under **CVSS consistency**. Exploit chains (`C-xx`) render in their own **Attack chains** section above the findings, and their members are constituents rather than separate entries in the severity totals; `E0` / `E0-negative` entries render under **Untested and negative probes** and never as findings.
+- **Report:** `.\kratos.ps1 report` (or the MCP `kratos_report` tool) assembles the deliverable from findings, evidence, coverage gaps and C2 sessions; a missing section is stated as missing, never invented. Every finding's CVSS vector is recomputed and a stated score that contradicts it is printed under **CVSS consistency**. Exploit chains (`C-xx`) render in their own **Attack chains** section above the findings, and their members are constituents rather than separate entries in the severity totals; `E0` / `E0-negative` entries render under **Untested and negative probes** and never as findings. **What was NOT tested** prints the `## Limitations` of playbooks evidenced by logs/finding classes/evidence slugs.
 - **State:** `.\kratos.ps1 state` rebuilds `findings.json` + `graph.db` from the ledger, scope file
   and tool logs; `coverage` renders per scope entry the observation flag plus linked intents,
   facts and findings from the anchor table (`--write` saves `coverage.md`); `note intent|fact

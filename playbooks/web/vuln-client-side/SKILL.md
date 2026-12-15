@@ -126,6 +126,11 @@ A rendered admin view with data behind it is an API authorization finding (`vuln
 view with no data is a cosmetic issue. Distinguish them before reporting — this is where client-side
 findings most often get overstated.
 
+If a CAPTCHA, consent screen or login gate blocks the browser, do not automate around it: request
+an expiring operator handoff with `python scripts/kratos-operator.py ask --reason captcha --target
+https://TARGET/...` (`kratos operator ask`), pause while `kx` refuses (exit 10), and resume after
+the operator runs `kratos operator complete <id>`. Never automate an OTP/MFA step.
+
 ### Phase 7 — Secrets in client storage and bundles
 
 Tokens in `localStorage` are readable by any XSS, and keys in bundles are readable by anyone.
@@ -181,6 +186,15 @@ A reflected marker in the HTML is XSS (`vuln-xss`), not a client-side finding.
 - → `vuln-xss` when the sink also reflects server-side
 - → `vuln-bfla` when a client route reveals a server authorization gap
 - → `report-generation` when the sink inventory is complete
+
+## Definition of done
+
+- [ ] Sources/sinks, DOM/prototype/postMessage/route/storage checks evidenced with browser/payload marker; CAPTCHA handoff recorded if hit.
+- [ ] Scope-cited evidence under `evidence/` and an entry in `findings.md` (or a recorded negative probe); coverage state updated.
+
+## Limitations
+
+- Browser automation does not cover every framework/CSP; a client view without data is cosmetic; server authz routes to vuln-bfla/vuln-idor.
 
 ## References
 

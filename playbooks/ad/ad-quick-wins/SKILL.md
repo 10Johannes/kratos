@@ -93,6 +93,15 @@ Marker first: prove it, record it, continue as the finding and scope require.
 - → `report-generation` (these are report-only findings)
 - → `ad-netexec` only for credential use, with the gate
 
+## Definition of done
+
+- [ ] Each quick-win check (Zerologon, MS17-010, PrintNightmare, GPP, LAPS) has detection output or a negative record.
+- [ ] Scope-cited evidence under `evidence/` and an entry in `findings.md` (or a recorded negative probe); coverage state updated.
+
+## Limitations
+
+- Check-then-stop detection is not exploitation; unpatched/unknown versions need manual confirmation and checks can be FP/FN.
+
 ## References
 
 - NetExec modules: https://www.netexec.wiki/

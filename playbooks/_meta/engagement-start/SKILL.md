@@ -140,6 +140,15 @@ target against `scope.txt`.
 - → `recon-domain` / `recon-web` / `recon-network` (first recon phase)
 - → `engagement-conventions` (read before executing any phase playbook)
 
+## Definition of done
+
+- [ ] metadata.json created, scope approved in the guard store, findings.md scaffolded, egress record checked.
+- [ ] Scope-cited evidence under `evidence/` and an entry in `findings.md` (or a recorded negative probe); coverage state updated.
+
+## Limitations
+
+- Scope entries are declarations until approved; contract terms beyond scope.txt (RoE clauses) are operator-checked.
+
 ## References
 
 - Internal: `playbooks/_meta/engagement-conventions/SKILL.md` — artifact layout, proof-first policy, intensity profiles

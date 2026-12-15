@@ -108,6 +108,15 @@ Never use the bypass to reach a capability the owning playbook gates.
 - → the owning `vuln-*` playbook with the working payload
 - → `report-generation` (document the filtering as an obstacle, not a finding)
 
+## Definition of done
+
+- [ ] WAF/CDN fingerprinted; blocked-vs-bypassed marker pair proven for one payload family; origin paths tested only in scope.
+- [ ] Scope-cited evidence under `evidence/` and an entry in `findings.md` (or a recorded negative probe); coverage state updated.
+
+## Limitations
+
+- Vendor infrastructure is out of scope; bypass is proven only for the tested payload/edge; rules change; no cache poisoning for real users.
+
 ## References
 
 - wafw00f: https://github.com/EnableSecurity/wafw00f

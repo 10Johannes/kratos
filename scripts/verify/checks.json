@@ -175,6 +175,18 @@
       "needs": ["python"]
     },
     {
+      "id": "operator-handoff",
+      "title": "ask_operator handoff (kx exit 10 pending, 2nd ask refused, complete/expiry resumes, docs)",
+      "impl": "operator_handoff",
+      "needs": ["python"]
+    },
+    {
+      "id": "dod-limitations",
+      "title": "uniform DoD + Limitations in every playbook; report renders What was NOT tested",
+      "impl": "dod_limitations",
+      "needs": ["python"]
+    },
+    {
       "id": "w3-noise-cache",
       "title": "identical-GET cache hit + duplicates_avoided in accounting",
       "impl": "w3_noise_cache",

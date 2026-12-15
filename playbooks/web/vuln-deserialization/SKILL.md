@@ -100,6 +100,15 @@ Marker first: prove it, record it, continue as the finding and scope require.
 - → `waf-bypass` when payloads are filtered
 - → `report-generation`
 
+## Definition of done
+
+- [ ] Serialized format/parser behaviour fingerprinted and harmless parser-probe evidence saved; gadget execution only under its condition.
+- [ ] Scope-cited evidence under `evidence/` and an entry in `findings.md` (or a recorded negative probe); coverage state updated.
+
+## Limitations
+
+- Proof avoids gadget-chain execution; safe probes may not surface the parser in every container; codecs differ by stack.
+
 ## References
 
 - PortSwigger — Insecure deserialization: https://portswigger.net/web-security/deserialization

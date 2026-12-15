@@ -115,6 +115,15 @@ Record the egress check output under
 - → `recon-domain` / `recon-web` (first active phases)
 - → `waf-bypass` (M5) when filtering blocks payloads
 
+## Definition of done
+
+- [ ] Profile selected, tunnel/DNS/IP checks recorded, allowlist verified, egress evidence saved in metadata.
+- [ ] Scope-cited evidence under `evidence/` and an entry in `findings.md` (or a recorded negative probe); coverage state updated.
+
+## Limitations
+
+- VPN/proxy cannot hide authorized traffic from client logging; egress health depends on the external tunnel; third-party hosts excluded.
+
 ## References
 
 - WireGuard: https://www.wireguard.com/

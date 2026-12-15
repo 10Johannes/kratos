@@ -90,6 +90,15 @@ Marker first: prove it, record it, continue as the finding and scope require.
 - → `siem-evasion`
 - → `report-generation`
 
+## Definition of done
+
+- [ ] Auditd/journald/history/process state inventoried with lab evidence; no client log tampering.
+- [ ] Scope-cited evidence under `evidence/` and an entry in `findings.md` (or a recorded negative probe); coverage state updated.
+
+## Limitations
+
+- Inventory and lab execution only; client log tampering refused; results vary by distro and audit configuration.
+
 ## References
 
 - auditd: https://man7.org/linux/man-pages/man8/auditd.8.html

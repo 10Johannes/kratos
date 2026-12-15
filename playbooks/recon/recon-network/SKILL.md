@@ -159,6 +159,15 @@ here; the vuln playbooks own anything higher).
 - → web / network vuln playbooks (M5+) once a surface is chosen
 - → `report-generation` at engagement end
 
+## Definition of done
+
+- [ ] Live hosts and open ports/services (nmap -sCV) saved; staged scan complete per intensity with profile rate flags.
+- [ ] Scope-cited evidence under `evidence/` and an entry in `findings.md` (or a recorded negative probe); coverage state updated.
+
+## Limitations
+
+- Firewalls may hide/filter ports and versions; UDP/ICMP often blocked; scans trigger IDS; full-range only where pacing allows.
+
 ## References
 
 - nmap man page: https://nmap.org/man/

@@ -103,6 +103,15 @@ to `evidence/` with the confirming output.
 - → `net-protocol-attacks` / web playbooks by service
 - → `report-generation`
 
+## Definition of done
+
+- [ ] Full-range/tuned sweeps, AXFR/vhost/permutation/cloud hunt results saved with in-scope filtering.
+- [ ] Scope-cited evidence under `evidence/` and an entry in `findings.md` (or a recorded negative probe); coverage state updated.
+
+## Limitations
+
+- Aggressive intensity only and bounded by the aggression guard; permutations may touch third-party resolvers; no DoS.
+
 ## References
 
 - masscan: https://github.com/robertdavidgraham/masscan

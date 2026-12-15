@@ -17,6 +17,7 @@ Exit codes:
   4 state-changing without blast radius   5 C2 action while a session is open
   6 command budget exhausted   7 irreversible without a disposition authority
   8 paused by the operator, or outside the engagement's agreed testing window
+  9 policy deny   10 operator handoff pending (CAPTCHA/2FA/operator step)
 
 Env:
   KRATOS_ENGAGEMENT  engagement slug override (when several exist)
@@ -463,6 +464,35 @@ if (Test-Path $metaFile) {
             Write-Host "  window: $windowStart .. $windowEnd (UTC), now $($utcNow.ToString('u'))"
             Write-Host "  kx refuses traffic outside it - metadata.json changes only when the client agrees"
             exit 8
+        }
+    }
+}
+
+# 5.7 operator handoff: while a CAPTCHA/2FA/operator step is with the operator, acting tools stay
+# out of the way (exit 10) until the operator completes the handoff or it expires.
+$handoffFile = Join-Path $guardDir "handoff.json"
+if (Test-Path $handoffFile) {
+    $hData = $null
+    try { $hData = Get-Content $handoffFile -Raw | ConvertFrom-Json } catch { $hData = $null }
+    if ($hData -and $hData.handoffs) {
+        $hNow = [datetimeoffset]::UtcNow
+        foreach ($h in $hData.handoffs) {
+            if ([string]$h.status -ne 'pending') { continue }
+            $hExp = $null
+            try { $hExp = [datetimeoffset]::Parse([string]$h.expires_at).ToUniversalTime() } catch { $hExp = $null }
+            if ($hExp -and $hExp -gt $hNow) {
+                Write-Host "OPERATOR HANDOFF PENDING: $($h.id) ($($h.reason)) for $($h.target) until $($h.expires_at) UTC"
+                Write-Host "  complete: .\kratos.ps1 operator complete $($h.id) --note `"done`""
+                Write-Host "  target traffic stays refused (kx exit 10) until completion or expiry"
+                exit 10
+            }
+        }
+    } elseif ($null -eq $hData) {
+        $rawH = ""
+        try { $rawH = Get-Content $handoffFile -Raw } catch { $rawH = "" }
+        if ($rawH -match '"status"\s*:\s*"pending"') {
+            Write-Host "REFUSED: handoff.json is unreadable while a handoff may be pending (fail-closed)."
+            exit 10
         }
     }
 }

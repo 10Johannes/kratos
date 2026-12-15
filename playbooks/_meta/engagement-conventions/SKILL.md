@@ -118,6 +118,11 @@ And one entry appended to `findings.md`:
 - **Authentication.** `python scripts/kratos-auth.py set <profile> --cookie '<value>'` stores headers
   once per engagement; `KRATOS_AUTH=<profile>` surfaces them in the sandbox as `$KRATOS_H_<HEADER>`
   (`-H "$KRATOS_H_COOKIE"`). They stay out of evidence, the ledger and chat.
+- **Operator handoff (`ask_operator`).** On a CAPTCHA/MFA prompt acting tools refuse an automated
+  bypass: `kratos operator ask --reason captcha|mfa --target <url> [--ttl 600]` (expiring, max 1 h);
+  while pending `kx` refuses traffic (exit 10). The operator completes it in their own
+  browser/session (`kratos operator complete <id> --note ...`), then the agent resumes. Never
+  request/enter an OTP or solve a CAPTCHA automatically; the handoff stores no second factor.
 
 ### Phase rules — retest
 
@@ -214,32 +219,23 @@ Chain entries go after the `F-` entries and before the observations section:
 - Remediation: fix the sink first; the later links are defence in depth
 ```
 
-Rules the tooling depends on:
+Tooling rules:
 
-- **`Chain:` needs at least two ids in execution order.** A one-link chain is a finding; the build
-  rejects it with a message rather than filing it.
-- **`Rung:` is one of `E0`, `E1`, `E2`, `E3`, `E0-negative`.** A chain with no `Rung:` line is
-  reported as *promotion unstated* — visible, not silently assumed.
-- **Severity vocabulary is exactly** `Critical`, `High`, `Medium`, `Low`, `Informational`. A synonym
-  lands in an unranked bucket and breaks the executive ordering.
-- **Heading severity is the write path for a chain.** Editing `## C-01 … — High` to `— Critical` and
-  rebuilding is enough; `F-` entries keep operator edits in `findings.json` instead
-  (`kratos-state.py` refreshes `severity`/`title` for chains only).
-- **One chain per final impact.** Two entry points into the same ATO are one entry with an
-  `Alt entry:` line, not two findings.
-- **A withdrawn member breaks the chain loudly.** The build prints
-  `chain C-01 references missing F-07`, keeps the entry with `broken: true`, and the report says so.
+- **`Chain:`** needs ≥2 ids in execution order; a one-link chain is rejected as a finding.
+- **`Rung:`** is `E0`, `E1`, `E2`, `E3` or `E0-negative`; missing `Rung:` is reported unstated.
+- **Severity vocabulary is exactly** `Critical`, `High`, `Medium`, `Low`, `Informational`.
+- **Heading severity is the write path for a chain** (`## C-01 … — High` → `— Critical`); `F-`
+  entries keep operator edits in `findings.json` (`kratos-state.py` refreshes chains only).
+- **One chain per final impact**; alternate entry points use an `Alt entry:` line.
+- **A withdrawn member breaks the chain loudly** (`broken: true`, printed by build and report).
 
 #### Evidence for a chain
 
-Each link's evidence stays with its member finding (`evidence/<member-slug>/`) — one copy, or the
-two drift. `evidence/chain-<id>/` holds only the chain's own material: the ordered narrative, the
-request/response transcript in link order, and the impact artifact that justifies E3. No copies of
-member evidence.
-
-`kratos-retest.py replay --finding C-01` replays each member's own saved request in order and stops
-at the first link that no longer behaves as recorded, writing `broken_at` into `findings.json`. It
-does not change severity: re-scoring is an operator edit to the heading.
+Each link's evidence stays with its member finding (`evidence/<member-slug>/`) — one copy, or they
+drift. `evidence/chain-<id>/` holds only the chain's narrative, transcript in link order and E3
+impact artifact; never copies of member evidence. `kratos-retest.py replay --finding C-01` replays
+members in order, stops at the first link that no longer behaves as recorded (`broken_at`), and
+does not re-score: severity is edited on the heading.
 
 #### Report presentation
 
@@ -249,16 +245,13 @@ four findings. A chain entry that would double-count is a report defect.
 
 ### Phase rules — execution host
 
-1. **All target-touching tools run inside the container.** Host level is only
-   for `docker exec`/`kx` one-liners, PowerShell- AND bash-safe:
-   `docker exec kratos-tools bash -lc '<commands>'`
-2. **Outer quotes are always single** (PowerShell passes them verbatim).
-   Payloads that themselves contain single quotes are delivered base64:
+1. **All target-touching tools run inside the container**:
+   `docker exec kratos-tools bash -lc '<commands>'` (host level is only `docker exec`/`kx`).
+2. **Outer quotes are always single**; payloads containing single quotes are base64:
    `docker exec kratos-tools bash -lc 'echo "<b64>" | base64 -d | bash'`
 3. **No heredocs** — quoting differs across host shells.
-4. **Windows-target techniques** (Rubeus, SharpHound, PowerView, AMSI tricks)
-   execute ON the target via wmiexec/WinRM/PowerShell cradles, never from the
-   Linux container. Each such playbook states its execution host explicitly.
+4. **Windows-target techniques** (Rubeus, SharpHound, PowerView, AMSI) run ON the target via
+   wmiexec/WinRM/PowerShell cradles, never from the Linux container; each playbook says so.
 
 ### Phase rules — continuation conditions
 
@@ -286,14 +279,11 @@ inside a wrapper bypasses it.
 
 ### Phase rules — decision points
 
-Reversible, in-scope work inside an approved phase runs without asking. At a phase boundary, a
-severity-changing result, a target-set change, a blocked plan or a session handoff, the agent stops
-and applies the next-step contract in `AGENTS.md`: where we are, the next step, one to three
-alternatives with cost, and the question.
-
-A phase neither ends silently nor with "what next?" - both fail the same rule. The refusal categories
-in `AGENTS.md` apply at the same moment: a refused option is not offered, and if it is the only path
-left, say what the engagement cannot reach without a contract that covers it.
+Reversible in-scope work inside an approved phase runs without asking. At a phase boundary,
+severity change, target-set change, blocked plan or session handoff, apply the next-step contract
+in `AGENTS.md` (where we are, next step, alternatives with cost, question). A phase never ends
+silently or with "what next?"; a refused option is not offered, and if it is the only path left,
+say what the engagement cannot reach without a contract that covers it.
 
 ### Phase rules — session continuity
 
@@ -304,15 +294,14 @@ and `kratos plan` ranks least-explored assets next.
 
 ### Phase rules — egress
 
-All tool traffic leaves exclusively through the WireGuard tunnel (fail-closed); the egress IP is
-stamped in `metadata.json` at start. Out-of-scope destinations are unreachable at the network layer:
+All tool traffic leaves through the WireGuard tunnel (fail-closed); egress IP is stamped in
+`metadata.json`. Out-of-scope destinations are unreachable at the network layer:
 the gateway holds the allowlist and denies by default. `kx` adds a pre-check (exit 3 unhealthy tunnel, exit 2 out of scope), but the network policy is the
 boundary, not the wrapper.
 
 ## Expected output
 
-Nothing executable — this playbook is the rulebook. Success = every subsequent
-phase conforming to it.
+Nothing executable — the rulebook; success = every subsequent phase conforming to it.
 
 ## Evidence
 
@@ -323,6 +312,16 @@ package produced by later phases.
 
 - → whichever phase playbook the engagement is on
 - → `report-generation` at engagement end (M5)
+
+## Definition of done
+
+- [ ] Every phase artifact matches the layout; scope approval has not drifted; evidence follows marker/proof rules.
+- [ ] Evidence saved and finding (or negative probe) recorded; coverage state updated.
+
+## Limitations
+
+- This rulebook cannot verify that a playbook ran; gaps and missing artifacts stay explicit.
+- Token spend and agent-internal reasoning are not tracked by this layer.
 
 ## References
 

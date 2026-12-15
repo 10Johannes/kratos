@@ -25,6 +25,74 @@ import kratos_cvss as cvss  # noqa: E402  (path is set up first)
 import kratos_criticality as crit  # noqa: E402
 
 
+PLAYBOOKS = Path(__file__).resolve().parent.parent / "playbooks"
+
+
+def playbook_metadata():
+    """name -> {domain, dod, limitations} parsed from every playbook's SKILL.md."""
+    out = {}
+    if not PLAYBOOKS.is_dir():
+        return out
+    for skill in sorted(PLAYBOOKS.glob("*/*/SKILL.md")):
+        name = skill.parent.name
+        try:
+            text = skill.read_text(encoding="utf-8-sig", errors="replace")
+        except OSError:
+            continue
+
+        def bullets(heading):
+            m = re.search(rf"(?ims)^##\s+{heading}\s*\n(.*?)(?=^##\s|\Z)", text)
+            if not m:
+                return []
+            items = []
+            for raw in m.group(1).splitlines():
+                line = raw.strip()
+                if line.startswith("- [ ]"):
+                    items.append(line[5:].strip())
+                elif line.startswith("- "):
+                    items.append(line[2:].strip())
+            return items
+
+        out[name] = {
+            "domain": skill.parent.parent.name,
+            "dod": bullets("Definition of done"),
+            "limitations": bullets("Limitations"),
+        }
+    return out
+
+
+def used_playbooks(eng, findings_md, state, evidence, names):
+    """Playbooks evidenced by log dirs, finding classes or evidence slug prefixes."""
+    used = set()
+    logs = eng / "logs"
+    if logs.is_dir():
+        for d in logs.iterdir():
+            if d.is_dir() and d.name in names:
+                used.add(d.name)
+    for m in re.finditer(r"(?im)^[-\t ]*Class:\s*(.+)$", findings_md):
+        for tok in re.findall(r"[a-z0-9][a-z0-9-]+", m.group(1).lower()):
+            if tok in names:
+                used.add(tok)
+    for f in state.get("findings", []):
+        if not isinstance(f, dict):
+            continue
+        for key in ("class", "playbook"):
+            for tok in re.findall(r"[a-z0-9][a-z0-9-]+", str(f.get(key) or "").lower()):
+                if tok in names:
+                    used.add(tok)
+    by_len = sorted(names, key=len, reverse=True)
+    for e in evidence:
+        low = e.lower()
+        if low in names:
+            used.add(low)
+            continue
+        for name in by_len:
+            if low.startswith(name + "-") or (name + "-") in low:
+                used.add(name)
+                break
+    return sorted(used)
+
+
 def now():
     return datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
 
@@ -444,6 +512,27 @@ def build(slug, title=None):
     else:
         coverage_text = ("_Coverage not recorded: no `graph.db` was available for this scope. Absence "
                          "here is not evidence of full observation._")
+    pb_meta = playbook_metadata()
+    used = used_playbooks(eng, findings_md, state, evidence, set(pb_meta))
+    not_tested = [
+        "## What was NOT tested",
+        "",
+    ]
+    if used:
+        not_tested.append("Limitations recorded by the playbooks this engagement used (from each "
+                          "playbook's `## Limitations`):")
+        not_tested.append("")
+        for name in used:
+            for limitation in pb_meta[name]["limitations"]:
+                not_tested.append(f"- `{name}`: {limitation}")
+    else:
+        not_tested.append("_No playbook logs, finding classes or evidence slugs matched a known "
+                          "playbook; per-playbook limitations were not collected. Absence of a "
+                          "finding is not a negative result._")
+    not_tested.append("")
+    not_tested.append("Scope-entry observation gaps are listed under **Coverage gaps** above.")
+    not_tested.append("")
+
     lines += [
         "## Evidence index",
         "",
@@ -453,7 +542,7 @@ def build(slug, title=None):
         "",
         coverage_text,
         "",
-    ]
+    ] + not_tested
 
     if sessions:
         lines += ["## C2 sessions", ""]

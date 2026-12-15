@@ -143,6 +143,15 @@ Append findings with class `vuln-api-inventory`. Keep version and host in the ti
 - → `vuln-bfla` for the operations only the old version exposes
 - → `report-generation` when the inventory table is complete
 
+## Definition of done
+
+- [ ] Deprecated/shadow/staging hosts and actuator/swagger/docs exposure compared across versions with evidence.
+- [ ] Scope-cited evidence under `evidence/` and an entry in `findings.md` (or a recorded negative probe); coverage state updated.
+
+## Limitations
+
+- Version comparison depends on reachable docs/hosts; staging may be out of scope; authorization gaps still need vuln-bfla/vuln-idor.
+
 ## References
 
 - OWASP API Security Top 10 — API9: https://owasp.org/API-Security/editions/2023/en/0x11-t10/

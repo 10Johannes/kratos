@@ -97,6 +97,15 @@ Marker first: prove it, record it, continue as the finding and scope require.
 - → `report-generation` (takeover findings are report-only unless claiming is approved)
 - → `phishing-infrastructure` (M6) only with explicit scope
 
+## Definition of done
+
+- [ ] Dangling DNS/provider fingerprint verified with claim-free proof and scoped remediation evidence.
+- [ ] Scope-cited evidence under `evidence/` and an entry in `findings.md` (or a recorded negative probe); coverage state updated.
+
+## Limitations
+
+- Never claims the resource without an explicit agent decision and scope; provider fingerprints change; DNS TTL delays verification.
+
 ## References
 
 - OWASP — Subdomain Takeover: https://owasp.org/www-community/attacks/Subdomain_takeover

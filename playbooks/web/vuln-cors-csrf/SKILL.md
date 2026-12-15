@@ -137,6 +137,15 @@ Marker first: prove it, record it, continue as the finding and scope require.
 - → `vuln-auth-session` when session/JWT weaknesses compound the finding
 - → `report-generation` when testing wraps
 
+## Definition of done
+
+- [ ] CORS origin reflection read on own resource, CSRF marker state change on own account, SameSite/token validation recorded.
+- [ ] Scope-cited evidence under `evidence/` and an entry in `findings.md` (or a recorded negative probe); coverage state updated.
+
+## Limitations
+
+- Credentialed CORS needs browser/preflight conditions; CSRF PoC limited to own disposable objects; cross-site timing can differ.
+
 ## References
 
 - PortSwigger — CORS: https://portswigger.net/web-security/cors

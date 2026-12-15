@@ -112,6 +112,15 @@ Marker first: prove it, record it, continue as the finding and scope require.
 - → `cred-bruteforce` when authentication testing is approved
 - → `report-generation` when protocol testing wraps
 
+## Definition of done
+
+- [ ] Banner/anon/signing/policy checks per protocol (SMB/LDAP/RDP/SSH/DNS/SMTP) recorded with negative evidence.
+- [ ] Scope-cited evidence under `evidence/` and an entry in `findings.md` (or a recorded negative probe); coverage state updated.
+
+## Limitations
+
+- Safe enumeration only, no exploitation; protocol behaviour varies by server version and some checks need credentials.
+
 ## References
 
 - NetExec documentation: https://www.netexec.wiki/

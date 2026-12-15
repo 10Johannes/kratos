@@ -177,6 +177,15 @@ until the web domain verifies it higher).
 - → `recon-secrets-osint` — after `recon-web` has crawled (consumes its JS inventory)
 - → `report-generation` at engagement end
 
+## Definition of done
+
+- [ ] Subdomains from subfinder/amass/CT resolved and saved; per-host DNS records and WHOIS/ASN ownership recorded.
+- [ ] Scope-cited evidence under `evidence/` and an entry in `findings.md` (or a recorded negative probe); coverage state updated.
+
+## Limitations
+
+- Passive OSINT is point-in-time and incomplete; CT/aggregators never list everything; no packets reach in-scope infrastructure here.
+
 ## References
 
 - subfinder: https://github.com/projectdiscovery/subfinder

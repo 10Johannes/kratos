@@ -5,7 +5,8 @@
 #
 # Exit: 1 usage/engagement, 2 out of scope, 3 egress down, 4 state-changing without blast radius,
 #       5 C2 session open, 6 command budget exhausted, 7 irreversible without disposition authority,
-#       8 paused by the operator or outside the engagement's agreed testing window
+#       8 paused by the operator or outside the engagement's agreed testing window,
+#       9 policy deny, 10 operator handoff pending (CAPTCHA/2FA/operator step)
 #       Exclusions in scope.txt (!host: / !ip: / !cidr:) override includes: deny wins.
 #
 # Usage: ./scripts/kx.sh 'nmap -Pn -sV in-scope-host'
@@ -130,6 +131,22 @@ if [[ -n "${W_START:-}${W_END:-}" ]]; then
     echo "  window: ${W_START:-(open)} .. ${W_END:-(open)} (UTC)" >&2
     echo "  kx refuses traffic outside it --- metadata.json changes only when the client agrees" >&2
     exit 8
+  fi
+fi
+
+# ------ operator handoff (W5.7) ---------------------------------------------------------------------
+# When a CAPTCHA/2FA/operator step is with the operator, acting tools stay out of the way: exit 10
+# until the operator completes the handoff or it expires. Never an automated CAPTCHA/OTP attempt.
+HANDOFF_FILE="$GUARD_DIR/handoff.json"
+if [[ -f "$HANDOFF_FILE" ]]; then
+  HANDOFF_PY="$(require_python 2>/dev/null || true)"
+  if [[ -n "$HANDOFF_PY" && -f "$ROOT/scripts/kratos-operator.py" ]]; then
+    if ! (cd "$ROOT" && MSYS2_ARG_CONV_EXCL='*' MSYS2_NO_PATHCONV=1 "$HANDOFF_PY" scripts/kratos-operator.py check --engagement "$SLUG"); then
+      exit 10
+    fi
+  elif grep -q '"status"[[:space:]]*:[[:space:]]*"pending"' "$HANDOFF_FILE" 2>/dev/null; then
+    echo "REFUSED: operator handoff is pending (python missing for expiry check; fail-closed)." >&2
+    exit 10
   fi
 fi
 

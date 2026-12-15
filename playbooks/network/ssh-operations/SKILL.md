@@ -90,6 +90,15 @@ the attack path.
 - → `net-pivoting-tunnels` when forwarding is needed
 - → `report-generation` when SSH work is complete
 
+## Definition of done
+
+- [ ] Key handling, jump host, multiplexing and known_hosts/history hygiene recorded; tunnels torn down.
+- [ ] Scope-cited evidence under `evidence/` and an entry in `findings.md` (or a recorded negative probe); coverage state updated.
+
+## Limitations
+
+- Requires an approved SSH key/host and in-scope jump host; no credential theft; session state is operator infrastructure.
+
 ## References
 
 - OpenSSH manual: https://man.openbsd.org/ssh

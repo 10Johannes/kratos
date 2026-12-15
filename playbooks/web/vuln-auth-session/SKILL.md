@@ -141,6 +141,32 @@ docker exec kratos-tools bash -lc 'curl -s -o /dev/null -w "%{http_code}" -X POS
 A few wrong submissions (see intensity), then stop — no code brute force, no
 bypass execution even if one looks obvious (in scope).
 
+### Operator handoff — CAPTCHA / 2FA (`ask_operator`)
+
+When a CAPTCHA, MFA prompt or consent screen blocks the test (including your own
+test account's second factor when the contract did not provide a test number), the
+agent does **not** solve or bypass it. Acting tools refuse; the agent asks the operator:
+
+```bash
+python scripts/kratos-operator.py ask --engagement SLUG --reason captcha --target https://TARGET/login --note "login gate" --ttl 600
+python scripts/kratos-operator.py status --engagement SLUG
+```
+
+The handoff is time-boxed (default 600 s, max 1 h) and lives in
+`.pentest/guard/<slug>/handoff.json`; while it is pending `kx` refuses target traffic
+(exit 10). The operator opens the target in their own browser, completes the challenge
+(or their own enrolled second factor / client-approved test number), and records it:
+
+```bash
+python scripts/kratos-operator.py complete H-01 --note "solved in operator browser"
+```
+
+The agent resumes after completion or expiry. The handoff never stores or accepts an
+OTP/MFA code, never solves a CAPTCHA automatically, and never touches a customer's
+second factor; if a session is needed afterwards the operator stores it with
+`kratos auth set <profile> ...` (not in the handoff record). The same path is
+`kratos operator ask|status|complete|cancel` on both CLIs.
+
 Intensity:
 
 | Setting | stealth | balanced | aggressive |
@@ -199,6 +225,15 @@ conditions, against operator-provided accounts. A customer's second factor is re
 - → `vuln-idor` when session/claim issues suggest object authz gaps
 - → `report-generation` when testing wraps
 - → routes above continue when the target set is in scope; record blast radius before writes or mass enumeration
+
+## Definition of done
+
+- [ ] Session scheme mapped; cookies/logout/timeout/fixation, JWT and OAuth checks evidenced; operator handoffs recorded and expired.
+- [ ] Scope-cited evidence under `evidence/` and an entry in `findings.md` (or a recorded negative probe); coverage state updated.
+
+## Limitations
+
+- Check-only/marker PoCs; 2FA bypass only on approved test numbers/own accounts, never customer factors; offline cracking CPU-bounded.
 
 ## References
 

@@ -162,6 +162,15 @@ blast radius before extraction.
 - → `report-generation` when testing wraps
 - → routes above continue when the target set is in scope; record blast radius before writes or mass enumeration
 
+## Definition of done
+
+- [ ] DBMS banner and database NAMES proof saved (error/boolean/time-based); tables/files/OS only under continuation.
+- [ ] Scope-cited evidence under `evidence/` and an entry in `findings.md` (or a recorded negative probe); coverage state updated.
+
+## Limitations
+
+- Time-based probes are noisy/availability-sensitive; WAF alters payloads; default proof stops at banner/names, content/OS needs continuation.
+
 ## References
 
 - PortSwigger — SQL injection: https://portswigger.net/web-security/sql-injection

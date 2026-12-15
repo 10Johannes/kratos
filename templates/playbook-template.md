@@ -78,6 +78,17 @@ Required for exploitation playbooks.
 - → `<playbook>` (when condition X)
 - → `report-generation` (when testing is complete)
 
+## Definition of done
+
+- [ ] `<specific deliverable or artifact that proves this playbook finished>`
+- [ ] Scope-cited evidence under `evidence/` and an entry in `findings.md` (or a recorded negative
+  probe); coverage state updated.
+
+## Limitations
+
+- `<what this playbook does NOT prove or cover; route the rest to its owning playbook>`
+- `<method or environment limit the client should know>`
+
 ## References
 
 Further reading — links only, never copied content:

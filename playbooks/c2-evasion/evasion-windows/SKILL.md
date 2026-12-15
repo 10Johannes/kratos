@@ -94,6 +94,15 @@ Marker first: prove it, record it, continue as the finding and scope require.
 - → `siem-evasion` for the detection-gap matrix
 - → `report-generation`
 
+## Definition of done
+
+- [ ] AV/EDR/AMSI/ETW/LOLBin state inventoried with lab execution evidence; no client tampering.
+- [ ] Scope-cited evidence under `evidence/` and an entry in `findings.md` (or a recorded negative probe); coverage state updated.
+
+## Limitations
+
+- Inventory and lab execution only; client tampering refused; payloads are lab-only and do not generalize to every EDR.
+
 ## References
 
 - LOLBAS: https://lolbas-project.github.io/

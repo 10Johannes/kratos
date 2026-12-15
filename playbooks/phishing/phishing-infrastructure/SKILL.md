@@ -97,6 +97,15 @@ Marker first: prove it, record it, continue as the finding and scope require.
 - → `phishing-detection-aid` for the blue-team view
 - → `report-generation`
 
+## Definition of done
+
+- [ ] Operator-owned domain DNS/SPF/DKIM/DMARC/TLS verified, test-inbox delivery proof saved, full teardown recorded.
+- [ ] Scope-cited evidence under `evidence/` and an entry in `findings.md` (or a recorded negative probe); coverage state updated.
+
+## Limitations
+
+- Authorized domains/VPS only; third-party mail provider infrastructure excluded; complete teardown is mandatory.
+
 ## References
 
 - gophish: https://getgophish.com/

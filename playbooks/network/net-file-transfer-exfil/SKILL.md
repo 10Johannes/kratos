@@ -92,6 +92,15 @@ Marker first: prove it, record it, continue as the finding and scope require.
 - → `net-reverse-shells` when a delivery channel is needed for a shell
 - → `report-generation` when evidence collection is complete
 
+## Definition of done
+
+- [ ] Transfer integrity verified (sha256), marker evidence saved, cleanup recorded; no real client data exfiltrated.
+- [ ] Scope-cited evidence under `evidence/` and an entry in `findings.md` (or a recorded negative probe); coverage state updated.
+
+## Limitations
+
+- Real client-data exfiltration is never permitted; approved channels/in-scope hosts only; transfer size bounded by intensity.
+
 ## References
 
 - curl: https://curl.se/docs/

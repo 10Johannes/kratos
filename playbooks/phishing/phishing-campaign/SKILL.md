@@ -87,6 +87,15 @@ Marker first: prove it, record it, continue as the finding and scope require.
 - → `phishing-detection-aid` for the blue-team view
 - → `report-generation`
 
+## Definition of done
+
+- [ ] Named recipient list validated, benign pretext batched, opens/clicks tracked, stop on complaint; metrics saved.
+- [ ] Scope-cited evidence under `evidence/` and an entry in `findings.md` (or a recorded negative probe); coverage state updated.
+
+## Limitations
+
+- Real credential capture and malware are refused; named agreed recipients only; provider limits/consent constrain timing.
+
 ## References
 
 - gophish: https://getgophish.com/

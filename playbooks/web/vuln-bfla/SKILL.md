@@ -159,6 +159,15 @@ remediation is unambiguous.
 - → `vuln-mass-assignment` when the body carries privileged fields
 - → `report-generation` when the operation matrix is complete
 
+## Definition of done
+
+- [ ] Admin-scoped operation status matrix plus method/version/batch/alternate-path probes as low-priv with evidence; confirmed 200 filed.
+- [ ] Scope-cited evidence under `evidence/` and an entry in `findings.md` (or a recorded negative probe); coverage state updated.
+
+## Limitations
+
+- Writes need blast radius; responses may reflect caching/LB behaviour; distinguish function-level from object-level; roles are client-defined.
+
 ## References
 
 - OWASP API Security Top 10 — API5: https://owasp.org/API-Security/editions/2023/en/0x11-t10/

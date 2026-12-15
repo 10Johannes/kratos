@@ -131,6 +131,15 @@ Marker first: rendering the marker proves execution. OS access continues in scop
 - → `vuln-rce` when the operator approves the RCE chain (gate above)
 - → `report-generation` when testing wraps
 
+## Definition of done
+
+- [ ] Template syntax arithmetic probes, engine fingerprint and marker-render PoC evidence saved.
+- [ ] Scope-cited evidence under `evidence/` and an entry in `findings.md` (or a recorded negative probe); coverage state updated.
+
+## Limitations
+
+- Sandboxed templates may block builtin access; fingerprint heuristics can misidentify; OS command payloads execute only in scope.
+
 ## References
 
 - PortSwigger — Server-side template injection: https://portswigger.net/web-security/server-side-template-injection

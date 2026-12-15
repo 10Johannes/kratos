@@ -151,6 +151,15 @@ No mutations on other users' objects. No subscription data from real users.
 - → `vuln-idor` / `vuln-mass-assignment` for the resolver-level flaws
 - → `report-generation`
 
+## Definition of done
+
+- [ ] Schema mapped via introspection or recovery; field authz on queries/mutations checked with bounded cost and evidence saved.
+- [ ] Scope-cited evidence under `evidence/` and an entry in `findings.md` (or a recorded negative probe); coverage state updated.
+
+## Limitations
+
+- Read-only proof by default; introspection-disabled recovery is heuristic; cost/depth probes stay bounded and never DoS.
+
 ## References
 
 - PortSwigger — GraphQL: https://portswigger.net/web-security/graphql

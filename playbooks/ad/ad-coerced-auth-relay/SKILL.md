@@ -99,6 +99,15 @@ Marker first: prove it, record it, continue as the finding and scope require.
 - → `ad-privesc-lateral` for RBCD/delegation paths
 - → `report-generation`
 
+## Definition of done
+
+- [ ] Capture/relay proof saved (request/response, hash or relay output) for in-scope hosts; no persistence left.
+- [ ] Scope-cited evidence under `evidence/` and an entry in `findings.md` (or a recorded negative probe); coverage state updated.
+
+## Limitations
+
+- Relay depends on signing/EPA settings on the target; poisoning affects shared networks and stops before third-party traffic.
+
 ## References
 
 - Responder: https://github.com/lgandx/Responder

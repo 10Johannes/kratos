@@ -101,6 +101,15 @@ to `evidence/` only when a vuln playbook confirms them.
 - → `waf-bypass` when responses show filtering
 - → `report-generation`
 
+## Definition of done
+
+- [ ] Recursive content/parameter/vhost/API discovery run with bounded tools; in-scope filtered results saved.
+- [ ] Scope-cited evidence under `evidence/` and an entry in `findings.md` (or a recorded negative probe); coverage state updated.
+
+## Limitations
+
+- Aggressive intensity only, bounded by the aggression guard; wordlists create noise/SPA catch-alls; third-party WAF/CDN infra out of scope.
+
 ## References
 
 - feroxbuster: https://github.com/epi052/feroxbuster

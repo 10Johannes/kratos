@@ -99,6 +99,15 @@ Marker first: prove it, record it, continue as the finding and scope require.
 - → `ad-kerberos` for ticket attacks
 - → `report-generation`
 
+## Definition of done
+
+- [ ] Auth validated per account, share/session map recorded, approved dump/execution evidenced with a marker.
+- [ ] Scope-cited evidence under `evidence/` and an entry in `findings.md` (or a recorded negative probe); coverage state updated.
+
+## Limitations
+
+- SAM/LSA/NTDS dumps and remote execution are state-changing; in-scope hosts only with blast radius and rollback; no bulk credential reuse.
+
 ## References
 
 - NetExec: https://www.netexec.wiki/

@@ -184,6 +184,15 @@ victim is a controlled account or the operator; a real user is refused.
 - → `report-generation` when testing wraps
 - → routes above continue when the target set is in scope; record blast radius before writes or mass enumeration
 
+## Definition of done
+
+- [ ] Parameter reflection context mapped; context-appropriate marker executes; stored/DOM checks evidenced.
+- [ ] Scope-cited evidence under `evidence/` and an entry in `findings.md` (or a recorded negative probe); coverage state updated.
+
+## Limitations
+
+- Marker PoCs only by default; session/credential theft needs continuation; CSP/sanitizer context may need mature payloads; headless differs.
+
 ## References
 
 - PortSwigger — Cross-site scripting: https://portswigger.net/web-security/cross-site-scripting

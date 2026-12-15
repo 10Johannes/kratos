@@ -93,6 +93,15 @@ Marker first: prove it, record it, continue as the finding and scope require.
 - → `cloud-cicd` when deployment pipelines are in scope
 - → `report-generation`
 
+## Definition of done
+
+- [ ] API/kubelet/etcd/dashboard/RBAC exposure recorded read-only; anonymous-auth checks evidenced; no pod exec unless the condition holds.
+- [ ] Scope-cited evidence under `evidence/` and an entry in `findings.md` (or a recorded negative probe); coverage state updated.
+
+## Limitations
+
+- Requires an approved API endpoint/token; pod creation/exec needs continuation; managed control planes and shared clusters excluded.
+
 ## References
 
 - Kubernetes API reference: https://kubernetes.io/docs/reference/kubernetes-api/

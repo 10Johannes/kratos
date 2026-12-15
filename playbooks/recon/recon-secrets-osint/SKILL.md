@@ -127,6 +127,15 @@ command lines and interpretation. Attach the JS asset URL as the source.
 - → web vulnerability playbooks using `endpoints.txt` as the target surface
 - → `report-generation` at engagement end
 
+## Definition of done
+
+- [ ] Endpoints/params/secret candidates and gitleaks results saved, false positives filtered, confirmed exposures filed with corpus excerpt.
+- [ ] Scope-cited evidence under `evidence/` and an entry in `findings.md` (or a recorded negative probe); coverage state updated.
+
+## Limitations
+
+- JS/OSINT may be minified or scrubbed; discovered secrets are reported but not used without continuation; dorking is operator-reviewed.
+
 ## References
 
 - gitleaks: https://github.com/gitleaks/gitleaks

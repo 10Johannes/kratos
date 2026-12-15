@@ -96,6 +96,15 @@ Marker first: prove it, record it, continue as the finding and scope require.
 - → `vuln-cache-poisoning` when the desync feeds a cache
 - → `report-generation`
 
+## Definition of done
+
+- [ ] Front/back parsing discrepancy timing probe and CL.TE/TE.CL signature evidenced without poisoning real users.
+- [ ] Scope-cited evidence under `evidence/` and an entry in `findings.md` (or a recorded negative probe); coverage state updated.
+
+## Limitations
+
+- Proof only on own requests; cache poisoning/desync affecting real users is refused; proxy normalization varies and timing needs repeats.
+
 ## References
 
 - PortSwigger — HTTP request smuggling: https://portswigger.net/web-security/request-smuggling

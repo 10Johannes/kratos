@@ -104,6 +104,15 @@ Marker first: prove it, record it, continue as the finding and scope require.
 - → `ad-privesc-lateral` with ticket paths
 - → `report-generation`
 
+## Definition of done
+
+- [ ] Username enumeration and roast captures recorded with hash/AS-REP evidence; cracking outcome recorded or marked unchanged.
+- [ ] Scope-cited evidence under `evidence/` and an entry in `findings.md` (or a recorded negative probe); coverage state updated.
+
+## Limitations
+
+- Roasting depends on SPN/no-preauth misconfigurations; cracking is offline and time-bound; cracked creds need the continuation condition.
+
 ## References
 
 - Impacket: https://github.com/fortra/impacket

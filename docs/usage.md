@@ -34,6 +34,7 @@ fail-closed WireGuard gateway.
 | `.\kratos.ps1 scope show` | approved entries, who/when, and whether `scope.txt` has drifted |
 | `.\kratos.ps1 impact grant --profile elevated --ref "RoE s4.2" --until <ISO>` | record a client's authorisation for heavier impact (time-boxed, revocable) |
 | `.\kratos.ps1 impact show` / `impact revoke` | current impact envelope, or end it now |
+| `.\kratos.ps1 operator ask --reason captcha\|mfa --target <url>` | expiring CAPTCHA/2FA handoff; while pending `kx` exits 10 until `operator complete <id>` or expiry |
 | `.\kratos.ps1 guard add --decision deny --type argv_prefix --value "sqlmap --dump" --reason "RoE"` | engagement policy rule (allow / ask / deny) |
 | `.\kratos.ps1 guard list` / `guard remove --id r1` | show or drop policy rules |
 | `.\kratos.ps1 guard turbo on` / `off` | auto-accept destructive-but-reversible commands (never irreversible) |
@@ -144,7 +145,10 @@ proof policy, continuation conditions, and references.
 
 `pentest_report` (OpenCode) or the `report-generation` playbook assembles
 Markdown: executive summary, findings with CVSS + PoC evidence, evidence index,
-coverage gaps. Reports stay inside `.pentest/` (gitignored).
+coverage gaps, and **What was NOT tested** (the `## Limitations` bullets of every playbook
+evidenced by logs, finding classes or evidence slugs). Every playbook carries a
+lint-enforced `## Definition of done` checklist and `## Limitations` section. Reports stay
+inside `.pentest/` (gitignored).
 
 **Exploit chains.** A chain is filed as `C-<nn>` in `findings.md` and scored once, at its final
 impact. The report places **Attack chains** above the finding list: the chain entry, then a
@@ -203,6 +207,8 @@ python scripts/kratos-state.py note fact --asset host:x --text "what was learned
 python scripts/kratos-state.py accounting  # command counts, failures, bypass events
 python scripts/kratos-state.py resume      # context to continue without chat history (incl. open intents)
 python scripts/kratos-state.py export --format json|graphml|cypher [--out graph.cypher] [--engagement slug]
+python scripts/kratos-operator.py ask --reason captcha|mfa --target https://TARGET/ [--ttl 600]
+python scripts/kratos-operator.py status | complete <id> --note done | cancel <id> | check
 python scripts/coverage-report.py --engagement <slug>   # linkage coverage.md for one engagement
 python scripts/kratos-report.py            # assemble the deliverable
 python scripts/c2-session.py open|close|list   # C2 session records (`kx` enforces teardown)
@@ -231,7 +237,7 @@ A chain has no request of its own — each link keeps its evidence with its memb
 different status than its evidence recorded, writing `broken_at` into `findings.json`. It does not
 change severity: demote by editing the `C-` heading, then rebuild.
 
-The same is reachable through the CLI: `.\kratos.ps1 state | coverage | accounting | resume | report | note | export`,
+The same is reachable through the CLI: `.\kratos.ps1 state | coverage | accounting | resume | report | note | export | operator`,
 plus `plan | duplicates | intel | oob | auth | pause | unpause | hooks`.
 Each takes an optional engagement slug (`.\kratos.ps1 report e-sim-cloud`); with `KRATOS_ENGAGEMENT`
 exported — which `kx` does on every call — the slug can be omitted, and it is only required when more

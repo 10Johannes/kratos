@@ -161,6 +161,15 @@ marker content already proves the gap.
 - → `vuln-rce` when the operator approves the webshell-to-execution chain (gate above)
 - → `report-generation` when testing wraps
 
+## Definition of done
+
+- [ ] Upload surfaces inventoried; benign marker .txt uploaded and retrieval URL proven; executable path only under its condition.
+- [ ] Scope-cited evidence under `evidence/` and an entry in `findings.md` (or a recorded negative probe); coverage state updated.
+
+## Limitations
+
+- Executable uploads are state-changing and need scope/blast radius; AV/sandbox may drop files; clean up marker files where reversible.
+
 ## References
 
 - PortSwigger — File upload attacks: https://portswigger.net/web-security/file-upload

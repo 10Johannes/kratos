@@ -103,6 +103,15 @@ Marker first: prove it, record it, continue as the finding and scope require.
 - → `waf-bypass` when payloads are filtered
 - → `report-generation`
 
+## Definition of done
+
+- [ ] XML parser/DTD behaviour probed in-band or OOB callback with a harmless file/entity marker evidenced.
+- [ ] Scope-cited evidence under `evidence/` and an entry in `findings.md` (or a recorded negative probe); coverage state updated.
+
+## Limitations
+
+- XML bombs/billion-laughs refused (availability); OOB callbacks need egress/interactsh; modern parsers often disable DTDs.
+
 ## References
 
 - PortSwigger — XXE: https://portswigger.net/web-security/xxe

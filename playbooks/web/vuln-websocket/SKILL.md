@@ -162,6 +162,15 @@ No frame flooding, no sustained connections, no real users' channels.
 - → `vuln-cors-csrf` when the origin gap enables a cross-site action
 - → `report-generation`
 
+## Definition of done
+
+- [ ] Upgrade handshake/token placement/origin validation/per-message auth and channel authorization evidenced.
+- [ ] Scope-cited evidence under `evidence/` and an entry in `findings.md` (or a recorded negative probe); coverage state updated.
+
+## Limitations
+
+- Handshake/read-only frame proof; no frame flooding; client origin checks may differ from server enforcement; environment parameters vary.
+
 ## References
 
 - OWASP WSTG — Test WebSockets: https://owasp.org/www-project-web-security-testing-guide/

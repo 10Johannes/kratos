@@ -97,6 +97,15 @@ Marker first: prove it, record it, continue as the finding and scope require.
 - → `ad-privesc-lateral` for certificate-based privilege paths
 - → `report-generation`
 
+## Definition of done
+
+- [ ] CA/template inventory enumerated and ESC findings identified with template evidence; no cert issued unless the condition holds.
+- [ ] Scope-cited evidence under `evidence/` and an entry in `findings.md` (or a recorded negative probe); coverage state updated.
+
+## Limitations
+
+- Read-only template analysis does not prove issuance rights or CA compromise; PKINIT/request attempts need explicit scope.
+
 ## References
 
 - Certipy: https://github.com/ly4k/Certipy

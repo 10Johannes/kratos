@@ -131,6 +131,15 @@ ledger.
 - → `vuln-idor` when the flow exposes object references
 - → `report-generation` when testing wraps
 
+## Definition of done
+
+- [ ] Assumption table, marker-valued mutation probes on own disposable objects and workflow/price/step evidence saved.
+- [ ] Scope-cited evidence under `evidence/` and an entry in `findings.md` (or a recorded negative probe); coverage state updated.
+
+## Limitations
+
+- Logic assumptions are product-specific; testing uses disposable objects; race bursts are bounded; cannot exhaust every business rule.
+
 ## References
 
 - PortSwigger — Business logic vulnerabilities: https://portswigger.net/web-security/logic-flaws

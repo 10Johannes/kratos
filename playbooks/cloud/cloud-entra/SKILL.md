@@ -88,6 +88,15 @@ Marker first: prove it, record it, continue as the finding and scope require.
 - → `cloud-aws` / `cloud-kubernetes` when present
 - → `report-generation`
 
+## Definition of done
+
+- [ ] Tenant identity/roles/conditional-access observations saved via Graph read-only; token provenance recorded.
+- [ ] Scope-cited evidence under `evidence/` and an entry in `findings.md` (or a recorded negative probe); coverage state updated.
+
+## Limitations
+
+- Requires an approved token/app registration; token escalation and data access need continuation; guest/other tenants excluded.
+
 ## References
 
 - Microsoft Graph REST API: https://learn.microsoft.com/graph/api/overview

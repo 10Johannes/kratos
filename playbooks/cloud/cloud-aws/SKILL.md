@@ -100,6 +100,15 @@ Marker first: prove it, record it, continue as the finding and scope require.
 - → `cloud-entra` / `cloud-kubernetes` when those surfaces exist
 - → `report-generation`
 
+## Definition of done
+
+- [ ] Identity/IAM posture, S3/EC2/secret inventory gathered read-only with account/role evidence; no data exfiltration.
+- [ ] Scope-cited evidence under `evidence/` and an entry in `findings.md` (or a recorded negative probe); coverage state updated.
+
+## Limitations
+
+- Requires approved AWS credentials/role; secret retrieval and escalation need continuation; CloudTrail/rate limits may alert or mask.
+
 ## References
 
 - AWS CLI reference: https://awscli.amazonaws.com/v2/documentation/api/latest/index.html

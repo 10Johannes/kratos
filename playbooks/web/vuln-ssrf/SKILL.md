@@ -172,6 +172,15 @@ conditions. Record the blast radius before an internal sweep.
 - → `report-generation` when testing wraps
 - → routes above continue when the target set is in scope; record blast radius before writes or mass enumeration
 
+## Definition of done
+
+- [ ] URL-accepting parameter inventory, internal canary callback/metadata instance-id marker evidence saved; reachability mapped.
+- [ ] Scope-cited evidence under `evidence/` and an entry in `findings.md` (or a recorded negative probe); coverage state updated.
+
+## Limitations
+
+- Canary reachability does not prove every internal host; metadata credentials/dangerous schemes need continuation; blind callbacks depend on egress.
+
 ## References
 
 - PortSwigger — Server-side request forgery: https://portswigger.net/web-security/ssrf

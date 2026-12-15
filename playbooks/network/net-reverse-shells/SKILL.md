@@ -124,6 +124,15 @@ Marker first: prove it, record it, continue as the finding and scope require.
 - → `net-pivoting-tunnels` when an internal network is the objective
 - → `report-generation` after the objective is complete
 
+## Definition of done
+
+- [ ] Listener on operator host, marker callback (id/whoami) saved, shell upgraded/stabilised, teardown recorded.
+- [ ] Scope-cited evidence under `evidence/` and an entry in `findings.md` (or a recorded negative probe); coverage state updated.
+
+## Limitations
+
+- No persistence or data access; the listener is operator-owned; interactive shell depends on outbound path/allowlist.
+
 ## References
 
 - PayloadsAllTheThings - Reverse Shell Cheat Sheet: https://github.com/swisskyrepo/PayloadsAllTheThings

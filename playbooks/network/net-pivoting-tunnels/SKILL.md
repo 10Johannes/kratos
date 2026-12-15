@@ -121,6 +121,15 @@ Marker first: prove it, record it, continue as the finding and scope require.
 - → web playbooks against confirmed internal services
 - → `report-generation` when pivoting is documented and complete
 
+## Definition of done
+
+- [ ] Foothold reachability mapped, tunnel established through an approved host, connectivity marker saved, teardown recorded.
+- [ ] Scope-cited evidence under `evidence/` and an entry in `findings.md` (or a recorded negative probe); coverage state updated.
+
+## Limitations
+
+- Requires agent decision and in-scope internal targets; scans are limited to approved ranges; tunnels must be torn down.
+
 ## References
 
 - OpenSSH port forwarding: https://man.openbsd.org/ssh#SSH-BASED_VIRTUAL_PRIVATE_NETWORKS

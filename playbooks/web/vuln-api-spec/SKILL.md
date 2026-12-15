@@ -204,6 +204,15 @@ Marker values (`pwned-<engagement_id>`) go in string fields on disposable object
 - → `vuln-api-inventory` when version and host sprawl appear
 - → `report-generation` when the matrix is complete
 
+## Definition of done
+
+- [ ] Spec acquired or fallback stated; operation inventory, auth matrix, undocumented params, fields.json and schema validation evidence saved.
+- [ ] Scope-cited evidence under `evidence/` and an entry in `findings.md` (or a recorded negative probe); coverage state updated.
+
+## Limitations
+
+- Specs can be stale/incomplete and the matrix covers declared operations only; writes stay on own objects; no Postman/newman support.
+
 ## References
 
 - OWASP API Security Top 10: https://owasp.org/API-Security/editions/2023/en/0x00-header/

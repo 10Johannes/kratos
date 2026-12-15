@@ -98,6 +98,15 @@ Marker first: prove it, record it, continue as the finding and scope require.
 - → `ad-kerberos` / `ad-certificate-services` / `ad-privesc-lateral`
 - → `report-generation`
 
+## Definition of done
+
+- [ ] Users/groups/computers/trusts/policy enumerated via LDAP/NetExec/kerbrute and saved.
+- [ ] Scope-cited evidence under `evidence/` and an entry in `findings.md` (or a recorded negative probe); coverage state updated.
+
+## Limitations
+
+- Enumeration is limited to the approved domain/hosts; LDAP/NetExec may alert or lock out accounts; output is a snapshot.
+
 ## References
 
 - NetExec: https://www.netexec.wiki/

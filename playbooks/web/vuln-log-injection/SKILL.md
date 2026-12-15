@@ -173,6 +173,15 @@ No entry is removed. The evidence package and the report both enumerate what rem
 - → `vuln-xss` when the viewer renders attacker HTML
 - → `report-generation` when the inventory is complete
 
+## Definition of done
+
+- [ ] Marker injected in an attacker-controlled field; CRLF/viewer/JNDI probes and log-poison chain conditions recorded.
+- [ ] Scope-cited evidence under `evidence/` and an entry in `findings.md` (or a recorded negative probe); coverage state updated.
+
+## Limitations
+
+- Injected lines remain for client purge and are reported; log storage/rotation varies; JNDI/gadget execution routes to vuln-deserialization.
+
 ## References
 
 - OWASP WSTG — Testing for Reflected XSS (log-viewer rendering): https://owasp.org/www-project-web-security-testing-guide/

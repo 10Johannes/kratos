@@ -151,6 +151,15 @@ Never store a token belonging to anyone but the engagement's test accounts.
 - → `vuln-cors-csrf` (token exposed to a cross-origin read)
 - → `report-generation` when testing is complete
 
+## Definition of done
+
+- [ ] Token architecture mapped; JWT signature/header attacks proven for own-account marker; OAuth redirect/PKCE/state recorded.
+- [ ] Scope-cited evidence under `evidence/` and an entry in `findings.md` (or a recorded negative probe); coverage state updated.
+
+## Limitations
+
+- Forged tokens only for own account/marker, never another user's session; redirect/PKCE results depend on AS configuration.
+
 ## References
 
 - PortSwigger — JWT attacks: https://portswigger.net/web-security/jwt

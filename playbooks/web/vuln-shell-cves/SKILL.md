@@ -162,6 +162,15 @@ as availability impact, not treated as a reason to withhold the finding.
 - → `report-generation` when exposure is recorded
 - → `vuln-rce` only in a lab
 
+## Definition of done
+
+- [ ] Runtime version/exposure preconditions fingerprinted against dated intel; crash-detection proof only on a lab replica.
+- [ ] Scope-cited evidence under `evidence/` and an entry in `findings.md` (or a recorded negative probe); coverage state updated.
+
+## Limitations
+
+- No live exploitation on client production (crash-only proof); lab replica required; banners may be wrong or backported.
+
 ## References
 
 - nginx security advisories: https://nginx.org/en/security_advisories.html

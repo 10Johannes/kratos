@@ -153,9 +153,22 @@ def check_playbook(domain, dirname, path):
     low = [h.lower() for h in headings]
     if not re.search(r"^#\s+", body, re.MULTILINE):
         issues.append((ERROR, f"{domain}/{name}: missing '# <Title>' H1"))
-    for required in ("preconditions", "evidence", "references", "expected output"):
+    required_titles = {
+        "preconditions": "Preconditions",
+        "evidence": "Evidence",
+        "references": "References",
+        "expected output": "Expected output",
+        "definition of done": "Definition of done",
+        "limitations": "Limitations",
+    }
+    for required, title in required_titles.items():
         if required not in low:
-            issues.append((ERROR, f"{domain}/{name}: missing '## {required.title() if required != 'expected output' else 'Expected output'}' section"))
+            issues.append((ERROR, f"{domain}/{name}: missing '## {title}' section"))
+    for heading, needle in (("definition of done", "- [ ]"), ("limitations", "- ")):
+        m = re.search(rf"(?ims)^##\s+{re.escape(heading)}\s*\n(.*?)(?=^##\s|\Z)", body)
+        if not m or needle not in m.group(1):
+            issues.append((ERROR, f"{domain}/{name}: '## {heading.title()}' section is empty "
+                                  f"(expected '{needle}' bullet(s))"))
     if not any(h.startswith("phase") for h in low):
         issues.append((ERROR, f"{domain}/{name}: missing '## Phases' or '## Phase N' sections"))
     if exploitation:

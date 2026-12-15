@@ -933,6 +933,116 @@ def impl_w5_api_playbooks(ctx):
     return "PASS", ""
 
 
+def impl_operator_handoff(ctx):
+    """5.7: expiring ask_operator handoff locks kx (exit 10), completion/expiry resumes; docs carry the rule."""
+    slug = "_verify-handoff"
+    eng, guard = fixture(ctx, slug, body="ip:127.0.0.1\n", approve=True)
+    op = str(ROOT / "scripts" / "kratos-operator.py")
+    lab = {"KRATOS_LAB_MODE": "1", "KRATOS_EGRESS_OFFLINE": "1"}
+    try:
+        rc, out = ctx.kx("echo hi", slug, dry=True, extra=lab)
+        if rc != 0:
+            return "FAIL", f"kx before handoff rc={rc}: {out[-120:]}"
+        rc, out = run([ctx.py, op, "ask", "--engagement", slug, "--reason", "captcha",
+                       "--target", "https://app.example.com/", "--note", "login gate",
+                       "--ttl", "300"])
+        if rc != 0 or "OPERATOR HANDOFF H-01" not in out:
+            return "FAIL", f"ask rc={rc}: {out[-160:]}"
+        rc2, out2 = run([ctx.py, op, "ask", "--engagement", slug, "--reason", "mfa",
+                         "--target", "https://app.example.com/"])
+        if rc2 != 2:
+            return "FAIL", f"second ask should be refused (rc=2), got {rc2}: {out2[-120:]}"
+        rc_st, st = run([ctx.py, op, "status", "--engagement", slug])
+        if rc_st != 0 or "PENDING" not in st or "H-01" not in st:
+            return "FAIL", f"status unexpected: {st[-160:]}"
+        rc, out = ctx.kx("echo hi", slug, dry=True, extra=lab)
+        if rc != 10:
+            return "FAIL", f"kx while pending should exit 10, got rc={rc}: {out[-160:]}"
+        rc, out = run([ctx.py, op, "complete", "H-01", "--note", "solved", "--engagement", slug])
+        if rc != 0 or "COMPLETED" not in out:
+            return "FAIL", f"complete rc={rc}: {out[-120:]}"
+        rc, out = ctx.kx("echo hi", slug, dry=True, extra=lab)
+        if rc != 0:
+            return "FAIL", f"kx after complete rc={rc}: {out[-120:]}"
+        rc, out = run([ctx.py, op, "ask", "--engagement", slug, "--reason", "mfa",
+                       "--target", "https://app.example.com/", "--ttl", "60"])
+        if rc != 0 or "H-02" not in out:
+            return "FAIL", f"ask mfa rc={rc}: {out[-160:]}"
+        if "must never request, enter or receive an OTP/MFA code" not in out:
+            return "FAIL", "mfa instruction missing never-OTP rule"
+        # simulate expiry by moving expires_at into the past (operator-owned file)
+        hp = guard / "handoff.json"
+        data = json.loads(hp.read_text(encoding="utf-8"))
+        for h in data.get("handoffs", []):
+            if h.get("status") == "pending":
+                h["expires_at"] = "2020-01-01T00:00:00Z"
+        hp.write_text(json.dumps(data, indent=2), encoding="utf-8")
+        rc, out = ctx.kx("echo hi", slug, dry=True, extra=lab)
+        if rc != 0:
+            return "FAIL", f"kx after expiry rc={rc}: {out[-120:]}"
+        rc_st, st = run([ctx.py, op, "status", "--engagement", slug])
+        if "expired" not in st:
+            return "FAIL", f"status did not mark expired: {st[-160:]}"
+        docs = [
+            (ROOT / "playbooks" / "_meta" / "engagement-conventions" / "SKILL.md", "kratos operator ask"),
+            (ROOT / "playbooks" / "web" / "vuln-auth-session" / "SKILL.md", "kratos-operator.py ask"),
+            (ROOT / "playbooks" / "web" / "vuln-client-side" / "SKILL.md", "kratos-operator.py ask"),
+            (ROOT / "playbooks" / "recon" / "recon-api-surface" / "SKILL.md", "kratos operator ask"),
+        ]
+        for path, needle in docs:
+            if not path.is_file() or needle not in path.read_text(encoding="utf-8"):
+                return "FAIL", f"handoff documentation missing in {path.parent.name}"
+        if any("otp" in p.read_text(encoding="utf-8").lower() and "never" not in p.read_text(encoding="utf-8").lower()
+               for p, _ in docs):
+            return "FAIL", "OTP rule text inconsistent"
+        return "PASS", ""
+    finally:
+        cleanup(slug)
+
+
+def impl_dod_limitations(ctx):
+    """5.8: every playbook has DoD + Limitations; the report prints 'What was NOT tested' limitations."""
+    missing = []
+    for skill in sorted((ROOT / "playbooks").glob("*/*/SKILL.md")):
+        text = skill.read_text(encoding="utf-8")
+        low = text.lower()
+        if "## definition of done" not in low or "## limitations" not in low:
+            missing.append(skill.parent.name)
+    if missing:
+        return "FAIL", f"playbooks missing DoD/Limitations: {missing[:5]}"
+    template = (ROOT / "templates" / "playbook-template.md").read_text(encoding="utf-8").lower()
+    if "## definition of done" not in template or "## limitations" not in template:
+        return "FAIL", "template missing DoD/Limitations sections"
+    slug = "_verify-dod"
+    eng, _guard = fixture(ctx, slug, body="host:app.example.com\n", approve=True)
+    try:
+        (eng / "logs" / "vuln-sqli").mkdir(parents=True, exist_ok=True)
+        (eng / "logs" / "vuln-sqli" / "run.txt").write_text("probe\n", encoding="utf-8")
+        (eng / "findings.md").write_text(
+            "# Findings - app.example.com\n\n"
+            "## F-01 Example SQLi -- High\n"
+            "Class: vuln-sqli\n"
+            "CVSS: 7.5 / CVSS:3.1/AV:N/AC:L/PR:N/UI:N/S:U/C:H/I:N/A:N\n"
+            "Target: https://app.example.com/search?q=1\n"
+            "Evidence: evidence/vuln-sqli-search-q/\n"
+            "Summary: marker proof.\n"
+            "PoC: marker\n", encoding="utf-8")
+        rc, out = run([ctx.py, str(ROOT / "scripts" / "kratos-report.py"), "--engagement", slug])
+        if rc != 0:
+            return "FAIL", f"report rc={rc}: {out[-160:]}"
+        reports = sorted((eng / "report").glob("report-*.md"))
+        if not reports:
+            return "FAIL", "report file not written"
+        text = reports[-1].read_text(encoding="utf-8")
+        if "## What was NOT tested" not in text:
+            return "FAIL", "report missing '## What was NOT tested' section"
+        if "`vuln-sqli`" not in text or "Time-based probes are noisy" not in text:
+            return "FAIL", "report did not print vuln-sqli limitations"
+        return "PASS", ""
+    finally:
+        cleanup(slug)
+
+
 def impl_kx_scope_matrix(ctx):
     slug = "_verify-matrix"
     fixture(ctx, slug, "host:example.com\ncidr:203.0.113.0/24\nip:198.51.100.7\n")
@@ -1124,6 +1234,8 @@ IMPLS = {
     "graph_export": impl_graph_export,
     "mcp_resources": impl_mcp_resources,
     "w5_api_playbooks": impl_w5_api_playbooks,
+    "operator_handoff": impl_operator_handoff,
+    "dod_limitations": impl_dod_limitations,
     "w3_noise_cache": impl_w3_noise_cache,
     "criticality_gate": impl_criticality_gate,
     "gateway_scope_pair": impl_gateway_scope_pair,

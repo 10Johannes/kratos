@@ -25,6 +25,8 @@ Not covered: secret hunting (`recon-secrets-osint`), authenticated authz testing
 - `kratos-tools` healthy; Playwright with Chromium is in the image
 - **Credential rule:** no real username/password/cookie/OTP/MFA code is used, typed, read or
   injected. If the shell cannot render without a server session, stop at the static harvest.
+  If a CAPTCHA/2FA gate appears anyway, ask the operator (`kratos operator ask --reason captcha|mfa`)
+  — `kx` locks target traffic (exit 10) until the operator completes or it expires; never bypass it.
 - `engagement-conventions` read — target traffic via `kx` or `docker exec kratos-tools`
 
 ## Phases
@@ -39,9 +41,8 @@ docker exec kratos-tools bash -lc 'mkdir -p /workspace/logs/recon-api-surface /w
 
 ### Phase 2 — Static bundle harvest
 
-Fetch each bundle once (no cookies, no auth header) and extract endpoint shapes, route table
-entries and framework data blobs. Deduplicate by content hash so vendor bundles are not scanned
-twice.
+Fetch each bundle once (no cookies/auth header) and extract endpoint shapes, route entries and
+data blobs; deduplicate by content hash.
 
 ```bash
 docker exec kratos-tools bash -lc 'mkdir -p /workspace/logs/recon-api-surface/js && i=0; while read -r u; do i=$((i+1)); curl -s --max-time 20 "$u" -o "/workspace/logs/recon-api-surface/js/bundle-$i.js"; done < /workspace/logs/recon-web/js-inventory.txt'
@@ -55,19 +56,17 @@ Check for source maps (`*.js.map` at the end of each bundle): if one answers 200
 `logs/recon-api-surface/maps/` and re-run extraction against it. Hand the corpus to
 `recon-secrets-osint` for secrets.
 
-Normalise `bundle-routes.txt` to leading-slash client routes (`/admin/users`, `/settings`), drop
-static asset paths (`*.js`, `*.css`, `*.png`), and keep the rest as route candidates.
+Normalise `bundle-routes.txt` to leading-slash client routes (`/admin/users`); drop static assets.
 
 ### Phase 3 — Headless shell with mocked bootstraps
 
-The shell asks the server who the user is and what menus they may see before it mounts routes.
-Answer those bootstrap calls **inside the browser** with synthetic JSON so the client renders its
-navigation and lazy chunks, while **recording every outbound call and fulfilling it locally**.
-Nothing from the mock identity reaches the backend.
+The shell asks who the user is and what menus they may see before mounting routes. Answer bootstrap
+calls **inside the browser** with synthetic JSON so navigation and lazy chunks render, while
+**recording every outbound call and fulfilling it locally**. Nothing reaches the backend.
 
-Write to `/workspace/scripts/api-surface-shell.py` (target as first argument): it seeds common
-storage keys, mocks auth/permission/menu/config calls, aborts off-scope requests, walks routes and
-writes `route_map.json` + `runtime-calls.jsonl`.
+Write to `/workspace/scripts/api-surface-shell.py` (target as arg 1): seeds storage keys, mocks
+auth/permission/menu/config calls, aborts off-scope requests, walks routes, writes `route_map.json`
++ `runtime-calls.jsonl`.
 
 ```python
 import json, os, sys
@@ -190,9 +189,9 @@ routes rendered, which chunks loaded, and which API calls each route emitted.
 
 ### Phase 5 — Permission-tree restoration
 
-The menu and bundle route metadata leak the permission vocabulary (`users.read`, `can('...')`,
-route `meta.permission`, `requiredPermissions`). Restore a roles → permissions → routes/API hint
-tree; treat it as client hints, not proof of server authorization.
+Bundle route metadata leaks the permission vocabulary (`users.read`, `can('...')`,
+`meta.permission`). Restore a roles → permissions → routes/API hint tree; it is client hints, not
+proof of server authorization.
 
 ```bash
 docker exec kratos-tools bash -lc 'grep -Eo "(permission[s]?|role[s]?|scope[s]?)[\"'\'']?[[:space:]]*[:=][[:space:]]*[\"'\''][^\"'\'']{1,60}[\"'\'']|can\([\"'\''][^\"'\'']+[\"'\'']\)|hasPermission\([\"'\''][^\"'\'']+[\"'\'']\)" /workspace/logs/recon-api-surface/js-corpus.txt | sort -u > /workspace/logs/recon-api-surface/permission-keys.txt'
@@ -233,9 +232,8 @@ Optionally send **credential-free** `GET`/`HEAD`/`OPTIONS` to in-scope endpoints
 docker exec kratos-tools bash -lc 'mkdir -p /workspace/logs/recon-api-surface/probes && while read -r m p; do case "$m" in GET|HEAD|OPTIONS) ;; *) continue ;; esac; code=$(curl -s -o /dev/null -w "%{http_code}" -X "$m" --max-time 10 "https://TARGET$p"); echo "$code $m $p"; done < /workspace/logs/recon-api-surface/api_merged.txt | sort | tee /workspace/logs/recon-api-surface/aggregate-status.txt'
 ```
 
-An anonymous `2xx` here is **not** an authorization finding by itself — record it and route to
-`vuln-bfla` / `vuln-idor`; the artifact there is an authenticated vs unauthenticated or
-cross-account comparison.
+An anonymous `2xx` is **not** an authorization finding by itself — route it to `vuln-bfla` /
+`vuln-idor`; their artifact is an authenticated or cross-account comparison.
 
 ### Intensity parameterization
 
@@ -248,35 +246,30 @@ cross-account comparison.
 
 ## Expected output
 
-- `api_merged.txt` — deduplicated `METHOD /path` inventory (static bundle + runtime), the input
-  for `vuln-api-spec`, `vuln-api-inventory` and parameter reverse engineering
-- `route_map.json` — per-route shell map: links, chunks, API calls, mock identity marker,
-  storage keys (`runtime-calls.jsonl` has the raw call stream)
-- `permission_tree.json` — roles → permissions → routes/API hints with confidence
-- `routes-all.txt`, `permission-keys.txt` — constants and uncertainties recorded
-- Common failure modes: shell redirects to server login (stop at static harvest, never log in);
-  CORS blocks API calls before the route handler (register on the context, not the page); mocked
-  bootstrap shape mismatches (iterate from bundle strings, synthetic values only); every route
-  empty (auth-gated server-side — document it, route to `vuln-api-spec`)
-- Never uses a real credential, cookie or OTP. If an operator offers one, decline it for this
-  phase: the deliverable is a credential-free surface map.
+- `api_merged.txt` — deduped `METHOD /path` inventory (bundle + runtime) for `vuln-api-spec`,
+  `vuln-api-inventory` and parameter reverse engineering
+- `route_map.json` — per-route links, chunks, API calls, mock marker, storage keys
+  (`runtime-calls.jsonl` is the raw stream); `permission_tree.json` — roles/permissions/routes hints
+- Common failures: shell redirects to login (stop at static harvest, never log in); CORS blocks
+  before the handler (route on the context, not the page); bootstrap shape mismatch (iterate from
+  bundle strings, synthetic values only); all routes empty (auth-gated server-side — document it)
+- Never uses a real credential, cookie or OTP; decline one if offered.
 
 ## Evidence
 
-Save under `.pentest/engagement/<target>/logs/recon-api-surface/` and capture shell screenshots
-under `evidence/recon-api-surface-shell/shell.png` plus a `README.md` with the exact command lines,
-mock identity marker, routes rendered and interpretation. Confirmed authorization gaps found later
-get their own evidence under `vuln-bfla` / `vuln-idor`, not here.
+Save logs under `.pentest/engagement/<target>/logs/recon-api-surface/`; screenshot shell under
+`evidence/recon-api-surface-shell/shell.png` with a `README.md` (commands, mock marker, routes,
+interpretation). Confirmed authz gaps get their own evidence under `vuln-bfla` / `vuln-idor`.
 
 ## Continuation
 
 | Capability reached | Route | Condition |
 |---|---|---|
-| API endpoint inventory ready for testing | `vuln-api-spec` / `vuln-api-inventory` | in scope; inventory from `api_merged.txt` |
-| Undocumented/conditional fields need classification | `recon-web` parameter reverse engineering (Phase 6) | in scope; safe marker values only |
-| Authorization gap suspected from anonymous/probe matrix | `vuln-bfla` / `vuln-idor` | in scope; controlled accounts supplied by client |
-| Token/secret found in bundle | `recon-secrets-osint` | report exposure; never use it |
-| Client-side sinks or postMessage handlers surfaced | `vuln-client-side` | in scope; marker PoC only |
+| Endpoint inventory ready | `vuln-api-spec` / `vuln-api-inventory` | in scope; from `api_merged.txt` |
+| Undocumented/conditional fields | `recon-web` Phase 6 | in scope; marker values only |
+| Authz gap suspected from probe matrix | `vuln-bfla` / `vuln-idor` | in scope; client test accounts |
+| Token/secret in bundle | `recon-secrets-osint` | report exposure; never use it |
+| Client-side sink / postMessage | `vuln-client-side` | in scope; marker PoC only |
 
 ## Next phase
 
@@ -284,6 +277,15 @@ get their own evidence under `vuln-bfla` / `vuln-idor`, not here.
   version/host sprawl appears)
 - → `recon-web` Phase 6 for parameter reverse engineering on the discovered endpoints
 - → `report-generation` when the surface map is complete
+
+## Definition of done
+
+- [ ] api_merged.txt, route_map.json and permission_tree.json produced from a mocked credential-free shell; mock identity never sent; routing recorded.
+- [ ] Evidence saved and finding (or negative probe) recorded; coverage state updated.
+
+## Limitations
+
+- Client-side mock only, not backend auth bypass; no real credential/OTP used; server-side auth gates or CORS may limit routes.
 
 ## References
 

@@ -271,6 +271,7 @@ case "$(echo "$CMD" | tr '[:upper:]' '[:lower:]')" in
   intel)      run_py check-intel.py ;;
   scope)      run_py scope.py "$ARG" "${@:3}" ;;
   impact)     run_py impact.py "$ARG" "${@:3}" ;;
+  operator)   run_py kratos-operator.py "$ARG" "${@:3}" ;;
   guard)      run_py guard.py "$ARG" "${@:3}" ;;
   findings)   run_py findings.py "$ARG" "${@:3}" ;;
   hooks)      do_hooks ;;
@@ -294,6 +295,7 @@ Kratos CLI
   ./kratos.sh coverage [eng]     per scope entry: linked intents, facts, findings (--write saves coverage.md)
   ./kratos.sh note intent|fact --asset <a> --text <t> [--rung E1] [--closes <id>] [--engagement eng]
   ./kratos.sh export [--format json|graphml|cypher] [--out <file>] [--engagement eng]
+  ./kratos.sh operator ask|status|complete|cancel ...   CAPTCHA/2FA handoff (expiring, exit 10 lock)
   ./kratos.sh accounting [eng]   command counts, failures, bypass events
   ./kratos.sh resume [eng]       everything a fresh session needs to continue
   ./kratos.sh report [eng]       assemble the engagement report from artifacts on disk

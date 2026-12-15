@@ -91,6 +91,15 @@ Marker first: prove it, record it, continue as the finding and scope require.
 - → `ad-kerberos` for roastable accounts
 - → `report-generation`
 
+## Definition of done
+
+- [ ] Collection completes without credential overreach; analysis queries and shortest-path evidence are saved (read-only).
+- [ ] Scope-cited evidence under `evidence/` and an entry in `findings.md` (or a recorded negative probe); coverage state updated.
+
+## Limitations
+
+- Collection needs valid domain credentials/network access; graph snapshots age and do not prove exploitability without validation.
+
 ## References
 
 - BloodHound: https://bloodhound.readthedocs.io/

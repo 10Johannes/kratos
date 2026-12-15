@@ -167,6 +167,15 @@ change unless the engagement explicitly covers it; the binding itself is the fin
 - → `vuln-idor` when the bindable field is an object reference
 - → `report-generation` when the field set is mapped
 
+## Definition of done
+
+- [ ] Property-level injection on create/update with own disposable objects; privileged field binding and response diff evidenced.
+- [ ] Scope-cited evidence under `evidence/` and an entry in `findings.md` (or a recorded negative probe); coverage state updated.
+
+## Limitations
+
+- Writes need own objects/blast radius; servers may silently ignore/normalize fields; role/tenant injection needs approval; schema confidence applies.
+
 ## References
 
 - OWASP API Security Top 10 — API3: https://owasp.org/API-Security/editions/2023/en/0x11-t10/

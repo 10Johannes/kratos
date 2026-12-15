@@ -92,6 +92,15 @@ Marker first: prove it, record it, continue as the finding and scope require.
 - → `vuln-request-smuggling` when the cache sits behind a desync
 - → `report-generation`
 
+## Definition of done
+
+- [ ] Cache detected, unkeyed input found, marker propagation proven on own requests only; deception stops at the real-user boundary.
+- [ ] Scope-cited evidence under `evidence/` and an entry in `findings.md` (or a recorded negative probe); coverage state updated.
+
+## Limitations
+
+- Never poisons shared caches for real users; proof stops once a step would affect a real user; CDN cache rules vary.
+
 ## References
 
 - PortSwigger — Web cache poisoning: https://portswigger.net/web-security/web-cache-poisoning

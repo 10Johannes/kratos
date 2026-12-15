@@ -129,6 +129,15 @@ Save under `.pentest/engagement/<target>/evidence/vuln-llm-app-<object>/`:
 - → `vuln-ssrf`, `vuln-xss`, `vuln-idor` per the tool surface found
 - → `report-generation` when testing is complete
 
+## Definition of done
+
+- [ ] Prompt-injection/system-prompt/tool/RAG boundary probes evidenced with a marker string saved.
+- [ ] Scope-cited evidence under `evidence/` and an entry in `findings.md` (or a recorded negative probe); coverage state updated.
+
+## Limitations
+
+- LLM non-determinism makes negative results weak; real client data retrieval excluded; model/version changes can alter behaviour.
+
 ## References
 
 - OWASP Top 10 for LLM Applications: https://genai.owasp.org/llm-top-10/

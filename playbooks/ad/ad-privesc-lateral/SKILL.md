@@ -93,6 +93,15 @@ Marker first: prove it, record it, continue as the finding and scope require.
 - → `ad-kerberos` / `ad-certificate-services` for credential/ticket steps
 - → `report-generation`
 
+## Definition of done
+
+- [ ] ACL/delegation/GPO paths listed with object-level evidence; validation read-only, exploitation only under its condition.
+- [ ] Scope-cited evidence under `evidence/` and an entry in `findings.md` (or a recorded negative probe); coverage state updated.
+
+## Limitations
+
+- ACL/GPO analysis cannot reveal every effective permission without live validation; RBCD/delegation edits need rollback.
+
 ## References
 
 - BloodHound: https://bloodhound.readthedocs.io/

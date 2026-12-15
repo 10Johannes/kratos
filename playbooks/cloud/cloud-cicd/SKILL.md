@@ -93,6 +93,15 @@ README. No secret values, no workflow modifications.
 - → `report-generation`
 - → `cloud-aws` / `cloud-kubernetes` when the pipeline deploys there
 
+## Definition of done
+
+- [ ] Org/repo/workflow/runner/secret metadata inventory saved with risky-pattern evidence; static analysis only.
+- [ ] Scope-cited evidence under `evidence/` and an entry in `findings.md` (or a recorded negative probe); coverage state updated.
+
+## Limitations
+
+- Static analysis does not prove exploitability; secret values are never printed; third-party GitHub/GitLab infrastructure is out of scope.
+
 ## References
 
 - GitHub Actions security hardening: https://docs.github.com/actions/security-guides

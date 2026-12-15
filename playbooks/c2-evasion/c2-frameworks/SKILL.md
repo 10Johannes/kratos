@@ -114,6 +114,15 @@ Marker first: prove it, record it, continue as the finding and scope require.
 - → `siem-evasion` for detection validation
 - → `report-generation`
 
+## Definition of done
+
+- [ ] Listener/implant designed in scope, marker check-in recorded, session closed with killed/removed/verified teardown flags.
+- [ ] Scope-cited evidence under `evidence/` and an entry in `findings.md` (or a recorded negative probe); coverage state updated.
+
+## Limitations
+
+- C2 infrastructure is operator-owned; no persistence or production use; an open session blocks new C2 commands in kx until teardown.
+
 ## References
 
 - Sliver: https://github.com/BishopFox/sliver

@@ -118,6 +118,15 @@ Marker first: prove it, record it, continue as the finding and scope require.
 - → `ad-recon-enum` when domain access is obtained and approved
 - → `report-generation` when credential testing completes
 
+## Definition of done
+
+- [ ] Lockout policy discovered first; controlled spray/bruteforce proves at most one successful auth and stops; crack results recorded.
+- [ ] Scope-cited evidence under `evidence/` and an entry in `findings.md` (or a recorded negative probe); coverage state updated.
+
+## Limitations
+
+- Account lockouts are real availability impact - cadence is bounded; cracking is CPU-bounded; no real customer credentials.
+
 ## References
 
 - NetExec: https://www.netexec.wiki/

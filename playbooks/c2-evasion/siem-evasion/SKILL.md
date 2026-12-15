@@ -95,6 +95,15 @@ Marker first: prove it, record it, continue as the finding and scope require.
 - → `report-generation` (detection gaps are client-actionable findings)
 - → `adversary-emulation` for the next chain
 
+## Definition of done
+
+- [ ] Technique mapped to a telemetry source, run in lab, alert/no-alert recorded in the detection-gap matrix.
+- [ ] Scope-cited evidence under `evidence/` and an entry in `findings.md` (or a recorded negative probe); coverage state updated.
+
+## Limitations
+
+- Client log tampering refused; lab-only validation does not guarantee SIEM coverage; event IDs vary by platform/Sysmon version.
+
 ## References
 
 - MITRE ATT&CK data sources: https://attack.mitre.org/datasources/

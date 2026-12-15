@@ -104,6 +104,15 @@ Marker first: prove it, record it, continue as the finding and scope require.
 - → `vuln-business-logic` for the logic gap behind the race
 - → `report-generation`
 
+## Definition of done
+
+- [ ] Controlled parallel bursts test single-use token/limit/double-spend on own objects with timing evidence and stop conditions.
+- [ ] Scope-cited evidence under `evidence/` and an entry in `findings.md` (or a recorded negative probe); coverage state updated.
+
+## Limitations
+
+- Availability-aware pacing is mandatory; unbounded bursts can affect production; non-deterministic races need repeated sampling.
+
 ## References
 
 - PortSwigger — Race conditions: https://portswigger.net/web-security/race-conditions

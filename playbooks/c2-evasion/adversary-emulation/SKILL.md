@@ -93,6 +93,15 @@ Prove first, then continue as the chain and scope require.
 - → `siem-evasion` for per-technique detection validation
 - → `report-generation`
 
+## Definition of done
+
+- [ ] Chain mapped to playbooks, lab steps executed with telemetry expectations, detection-gap table saved.
+- [ ] Scope-cited evidence under `evidence/` and an entry in `findings.md` (or a recorded negative probe); coverage state updated.
+
+## Limitations
+
+- Lab-scoped only; production execution and log tampering are refused; templates do not imply client detection coverage.
+
 ## References
 
 - MITRE ATT&CK: https://attack.mitre.org/

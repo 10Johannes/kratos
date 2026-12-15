@@ -456,6 +456,7 @@ switch ($Command.ToLower()) {
     "intel"      { exit (Invoke-Py "check-intel.py" @()) }
     "scope"      { exit (Invoke-Py "scope.py" (Get-CommandArgs)) }
     "impact"     { exit (Invoke-Py "impact.py" (Get-CommandArgs)) }
+    "operator"   { exit (Invoke-Py "kratos-operator.py" (Get-CommandArgs)) }
     "guard"      { exit (Invoke-Py "guard.py" (Get-CommandArgs)) }
     "findings"   { exit (Invoke-Py "findings.py" (Get-CommandArgs)) }
     "hooks"      { exit (Invoke-Hooks) }
@@ -482,6 +483,7 @@ Kratos CLI
   .\kratos.ps1 coverage [eng]      per scope entry: linked intents, facts, findings (--write saves coverage.md)
   .\kratos.ps1 note intent|fact --asset <a> --text <t> [--rung E1] [--closes <id>] [--engagement eng]
   .\kratos.ps1 export [--format json|graphml|cypher] [--out <file>] [--engagement eng]
+  .\kratos.ps1 operator ask|status|complete|cancel ...   CAPTCHA/2FA handoff (expiring, exit 10 lock)
   .\kratos.ps1 accounting [eng]    command counts, failures, bypass events
   .\kratos.ps1 resume [eng]        everything a fresh session needs to continue
   .\kratos.ps1 report [eng]        assemble the engagement report from artifacts on disk

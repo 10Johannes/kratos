@@ -166,6 +166,15 @@ content stays on the target.
 - → `vuln-rce` when inclusion executes attacker-controlled content
 - → `report-generation` when the depth of the finding is established
 
+## Definition of done
+
+- [ ] Traversal depth ladder and wrapper/log-poison condition recorded; file-read proof limited to a harmless marker file.
+- [ ] Scope-cited evidence under `evidence/` and an entry in `findings.md` (or a recorded negative probe); coverage state updated.
+
+## Limitations
+
+- File reads limited to harmless proof; wrapper/log-poison chain needs continuation; include paths vary by server configuration.
+
 ## References
 
 - OWASP WSTG — Testing Directory Traversal / File Include: https://owasp.org/www-project-web-security-testing-guide/

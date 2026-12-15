@@ -113,6 +113,15 @@ The report itself plus the evidence tree are the deliverable. Keep
 - → deliver to the client (outside the toolkit)
 - → `engagement-start` for the next engagement
 
+## Definition of done
+
+- [ ] findings.md + evidence tree completeness checked, CVSS recomputed, missing sections stated, report QA passed.
+- [ ] Scope-cited evidence under `evidence/` and an entry in `findings.md` (or a recorded negative probe); coverage state updated.
+
+## Limitations
+
+- Report completeness is bounded by engagement artifacts; missing evidence/verification is stated not invented; observations are not verified proof.
+
 ## References
 
 - CVSS v3.1 specification: https://www.first.org/cvss/v3-1/specification-document

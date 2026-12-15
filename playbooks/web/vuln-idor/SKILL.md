@@ -186,6 +186,15 @@ available under the continuation conditions. Record the blast radius before a wr
 - → `report-generation` when testing wraps
 - → routes above continue when the target set is in scope; record blast radius before writes or mass enumeration
 
+## Definition of done
+
+- [ ] Object reference inventory, two-controlled-account swap, 401->200/200-not-proof rule and enumeration feasibility recorded with evidence.
+- [ ] Scope-cited evidence under `evidence/` and an entry in `findings.md` (or a recorded negative probe); coverage state updated.
+
+## Limitations
+
+- Requires two controlled accounts or approved test objects; only B's specific object proof, no production mass-read; routing is not authorization.
+
 ## References
 
 - OWASP — Broken Access Control (Top 10 A01): https://owasp.org/Top10/A01_2021-Broken_Access_Control/

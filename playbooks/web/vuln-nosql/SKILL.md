@@ -130,6 +130,15 @@ Save under `.pentest/engagement/<target>/evidence/vuln-nosql-<object>/`:
 - → `vuln-api-inventory` (other JSON endpoints taking a filter object)
 - → `report-generation` when testing is complete
 
+## Definition of done
+
+- [ ] Operator injection/boolean/regex/where/aggregation probes evidenced with a marker document saved.
+- [ ] Scope-cited evidence under `evidence/` and an entry in `findings.md` (or a recorded negative probe); coverage state updated.
+
+## Limitations
+
+- Blind extraction is time-based/noisy; document-store version/parser differences affect payloads; no production data reads beyond the marker.
+
 ## References
 
 - OWASP WSTG — Testing for NoSQL injection: https://owasp.org/www-project-web-security-testing-guide/

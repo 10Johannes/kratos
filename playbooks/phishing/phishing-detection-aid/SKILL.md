@@ -94,6 +94,15 @@ docker exec kratos-tools bash -lc 'grep -iE "Authentication-Results|X-Spam|X-MS-
 - → `report-generation` (this feeds the executive summary)
 - → next awareness cycle per the client's schedule
 
+## Definition of done
+
+- [ ] Susceptibility metrics, mail-gateway checks (SPF/DKIM/DMARC/quarantine) and reporting-rate analysis recorded with recommendations.
+- [ ] Scope-cited evidence under `evidence/` and an entry in `findings.md` (or a recorded negative probe); coverage state updated.
+
+## Limitations
+
+- Observational/defensive only; metrics are limited to simulation data; gateway behaviour depends on the provider.
+
 ## References
 
 - DMARC: https://dmarc.org/overview/

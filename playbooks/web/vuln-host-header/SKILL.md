@@ -129,6 +129,15 @@ Save under `.pentest/engagement/<target>/evidence/vuln-host-header-<object>/`:
 - → `waf-bypass`
 - → `report-generation` when testing is complete
 
+## Definition of done
+
+- [ ] Host/override reflection, absolute-URI routing, vhost/default-vhost and reset-mail boundaries tested with own requests.
+- [ ] Scope-cited evidence under `evidence/` and an entry in `findings.md` (or a recorded negative probe); coverage state updated.
+
+## Limitations
+
+- Proof stops before affecting real user links/mail; cache behaviour depends on CDN; vhost confusion may need in-scope origin access.
+
 ## References
 
 - PortSwigger — HTTP Host header attacks: https://portswigger.net/web-security/host-header

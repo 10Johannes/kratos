@@ -201,6 +201,15 @@ get `evidence/recon-web-<slug>/` with the confirming request/response and a
 - → web vulnerability playbooks (`vuln-sqli`, `vuln-xss`, `vuln-ssrf`, …) against the mapped surface
 - → `waf-bypass` (M5) when WAF filtering blocks later payloads
 
+## Definition of done
+
+- [ ] Live hosts, tech/WAF/CDN classification, content baseline, JS inventory and fields.json saved per intensity.
+- [ ] Scope-cited evidence under `evidence/` and an entry in `findings.md` (or a recorded negative probe); coverage state updated.
+
+## Limitations
+
+- SPA catch-alls and WAF blocks distort content discovery; WAF/CDN origin classification is heuristic; fields carry confidence labels.
+
 ## References
 
 - httpx: https://github.com/projectdiscovery/httpx
