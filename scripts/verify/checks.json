@@ -43,6 +43,24 @@
       "needs": ["python"]
     },
     {
+      "id": "cmdclass-unit",
+      "title": "command classifier (27 cases)",
+      "argv": ["{PY}", "scripts/test-cmdclass.py"],
+      "needs": ["python"]
+    },
+    {
+      "id": "classifier-wiring",
+      "title": "classifier wired into the wrapper (/bin/rm 4, quoted rm-text 0)",
+      "impl": "classifier_wiring",
+      "needs": ["python"]
+    },
+    {
+      "id": "policy-engine",
+      "title": "policy engine (deny 9, allow 0, gated 4)",
+      "impl": "policy_engine",
+      "needs": ["python"]
+    },
+    {
       "id": "bash-syntax",
       "title": "bash syntax",
       "impl": "bash_syntax",

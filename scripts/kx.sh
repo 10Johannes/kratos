@@ -205,6 +205,19 @@ fi
 DESTRUCTIVE_RE='(--dump\b|--file-write|--os-shell|--os-cmd|--sql-shell|(^|[[:space:]])rm[[:space:]]+-|(^|[[:space:]])dd[[:space:]]|mkfs|shred|truncate|DROP[[:space:]]+TABLE|DELETE[[:space:]]+FROM|UPDATE[[:space:]]+[^[:space:]]+[[:space:]]+SET|wmiexec|smbexec|atexec|psexec|evil-winrm|secretsdump|ntdsutil|vssadmin|crontab[[:space:]]+-|schtasks|reg[[:space:]]+add|systemctl[[:space:]]+enable|(-X|--request)[[:space:]]*(PUT|DELETE|PATCH))'
 IRREVERSIBLE_RE='(mkfs|mke2fs|wipefs|sgdisk|blkdiscard|(^|[[:space:]])shred[[:space:]]|dd[[:space:]]+.*of=/dev/|format-volume|Clear-Disk|vssadmin[[:space:]]+delete[[:space:]]+shadows|DROP[[:space:]]+DATABASE|terraform[[:space:]]+destroy|Remove-ADOrganizationalUnit|--destroy)'
 classify() {
+  # argv-aware classifier first (scripts/cmdclass.py): tokenises into simple commands and looks
+  # inside wrappers and substitutions, so /bin/rm, rm${IFS}, $(echo rm), find -delete and
+  # git clean -fdx are caught where the raw regex missed them. The regex stays as the fallback for
+  # a host without python.
+  local py cls
+  py="$(require_python 2>/dev/null || true)"
+  if [[ -n "$py" && -f "$ROOT/scripts/cmdclass.py" ]]; then
+    # MSYS path conversion rewrites a command starting with `/bin/rm ...` into a Windows path before
+    # python sees it; opt this call out the way the docker calls do. The script is passed relative
+    # because the same opt-out would otherwise stop python resolving an `/c/...` script path too.
+    cls="$(cd "$ROOT" && MSYS2_ARG_CONV_EXCL='*' MSYS2_NO_PATHCONV=1 "$py" scripts/cmdclass.py "$1" 2>/dev/null || true)"
+    if [[ -n "$cls" ]]; then printf '%s\n' "$cls"; return; fi
+  fi
   if grep -qiE "$IRREVERSIBLE_RE" <<< "$1"; then echo irreversible
   elif grep -qiE "$DESTRUCTIVE_RE" <<< "$1"; then echo destructive
   else echo exploit; fi
@@ -225,6 +238,34 @@ BLAST_RADIUS="${KRATOS_BLAST_RADIUS:-}"
 ROLLBACK="${KRATOS_ROLLBACK:-}"
 AUTH_REF="${KRATOS_AUTH_REF:-}"
 CMD_CLASS="$(classify "$CMD")"
+# ------ engagement interception policy (guard.json, operator-owned, not writable by the agent) -----
+POLICY_RULE=""; POLICY_DECISION=""
+POLICY_FILE="$GUARD_DIR/guard.json"
+if [[ -f "$POLICY_FILE" ]]; then
+  ppy="$(require_python 2>/dev/null || true)"
+  if [[ -z "$ppy" ]]; then
+    echo "REFUSED: guard.json present but python is missing - policy cannot be evaluated." >&2
+    exit 1
+  fi
+  pol="$(cd "$ROOT" && MSYS2_ARG_CONV_EXCL='*' MSYS2_NO_PATHCONV=1 "$ppy" scripts/guard.py eval --engagement "$SLUG" --command "$CMD" 2>/dev/null || true)"
+  POLICY_CLASS=""; POLICY_AUTH_REF=""; POLICY_NOTE=""
+  IFS='|' read -r POLICY_DECISION POLICY_RULE POLICY_CLASS POLICY_AUTH_REF POLICY_NOTE <<< "$pol"
+  if [[ "$POLICY_DECISION" == "deny" ]]; then
+    echo "REFUSED by engagement policy (rule $POLICY_RULE): $POLICY_NOTE" >&2
+    exit 9
+  fi
+  if [[ -n "${POLICY_CLASS:-}" ]]; then CMD_CLASS="$POLICY_CLASS"; fi
+  if [[ "$POLICY_DECISION" == "allow" ]]; then
+    [[ -z "$BLAST_RADIUS" ]] && BLAST_RADIUS="policy rule $POLICY_RULE: ${POLICY_NOTE:-allowed by engagement policy}"
+    [[ -z "$AUTH_REF" && -n "${POLICY_AUTH_REF:-}" ]] && AUTH_REF="$POLICY_AUTH_REF"
+  fi
+  if [[ "$POLICY_DECISION" == "ask" && -z "$BLAST_RADIUS" ]]; then
+    echo "REFUSED: engagement policy rule $POLICY_RULE requires an explicit per-call approval." >&2
+    echo "  $POLICY_NOTE" >&2
+    echo "  re-run with KRATOS_BLAST_RADIUS='...' if this is intended" >&2
+    exit 4
+  fi
+fi
 REQUIRE_AUTH_REF=1
 if [[ -f "$ROOT/pentest.json" ]]; then
   if command -v jq >/dev/null 2>&1; then

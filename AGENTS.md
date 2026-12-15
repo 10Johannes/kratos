@@ -102,7 +102,8 @@ top of them.
   empty approved scope, an unapproved engagement, or a `scope.txt` that changed since approval),
   **3** egress unavailable, **4** destructive command without a blast-radius note, **5** C2 action while a session is open, **6** command budget exhausted,
   **7** irreversible action without a client disposition authorization reference,
-  **8** paused by the operator or outside the engagement's agreed testing window.
+  **8** paused by the operator or outside the engagement's agreed testing window,
+  **9** refused by an engagement policy rule (`guard.json`).
 - **Scope is approved, not just written.** `scope.txt` is the declaration; the file `kx` and the
   gateway enforce is `.pentest/guard/<slug>/scope.approved.txt`, which is mounted read-only into the
   gateway and **not mounted into `kratos-tools` at all**. The sandbox can write the engagement tree,
@@ -128,6 +129,13 @@ top of them.
   `.pentest/guard/<slug>/impact.json` (not writable by the agent), time-boxed, clamped to a hard
   maximum compiled into `kx`, and every exec records the profile and authority in the ledger. No
   grant lifts the Refusals — unbounded DoS on production, real users and third parties stay refused.
+- **Command classification and engagement policy:** `scripts/cmdclass.py` classifies a command
+  `exploit` / `destructive` / `irreversible` by parsing it into simple commands and looking inside
+  `env`/`sudo`/`xargs`/`sh -c`/`find -exec` and command substitutions (`/bin/rm`, `rm${IFS}-rf`,
+  `$(echo rm) -rf`, `find . -delete`, `git clean -fdx` are all destructive; quoted text is not).
+  `.pentest/guard/<slug>/guard.json` holds allow / ask / deny rules (`kratos guard add --decision
+  deny --type argv_prefix|regex|string --value "..."`): deny exits **9**, allow fills the
+  blast-radius note (and any `auth_ref` the rule records), ask demands a per-call note. Deny wins.
 - **C2 sessions:** `python scripts/c2-session.py open|close|list` writes `sessions.json`. `kx`
   refuses new C2-class commands (exit 5) while any session is open, and a close without
   killed/removed/verified prints what is unconfirmed. The listener lives on operator-owned

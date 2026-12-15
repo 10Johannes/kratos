@@ -458,9 +458,63 @@ $requireAuthRef = $true
 if ($config.destructive -and $null -ne $config.destructive.irreversible_requires_auth_ref) {
     $requireAuthRef = [bool]$config.destructive.irreversible_requires_auth_ref
 }
-$cmdClass = if ($cmd -match $irreversibleRx) { 'irreversible' }
-            elseif ($cmd -match $destructiveRx) { 'destructive' }
-            else { 'exploit' }
+# argv-aware classifier first (scripts/cmdclass.py); the regexes are only the fallback when python
+# is missing. Same rules as kx.sh: the two wrappers must classify identically.
+$script:pyExe = $null
+foreach ($n in @("python", "python3", "py")) {
+    $pc = Get-Command $n -ErrorAction SilentlyContinue
+    if (-not $pc) { continue }
+    try { $v = & $pc.Source --version 2>&1; if ($LASTEXITCODE -eq 0 -and "$v" -match "Python 3") { $script:pyExe = $pc.Source; break } } catch { }
+}
+function Get-CmdClass([string]$Text) {
+    if ($script:pyExe) {
+        $scriptPath = Join-Path $Root "scripts\cmdclass.py"
+        if (Test-Path $scriptPath) {
+            try {
+                $out = & $script:pyExe $scriptPath $Text 2>$null
+                if ($LASTEXITCODE -eq 0 -and "$out".Trim() -match '^(exploit|destructive|irreversible)$') { return "$out".Trim() }
+            } catch { }
+        }
+    }
+    if ($Text -match $irreversibleRx) { return 'irreversible' }
+    elseif ($Text -match $destructiveRx) { return 'destructive' }
+    return 'exploit'
+}
+$cmdClass = Get-CmdClass $cmd
+
+# Engagement interception policy (guard.json, operator-owned, not writable by the agent): deny
+# refuses (exit 9), allow fills the blast-radius note / auth_ref the rule records, ask requires a
+# per-call blast-radius note.
+$policyRule = ""
+$policyDecision = ""
+$guardJson = Join-Path $Root (".pentest\guard\" + $slug + "\guard.json")
+if (Test-Path $guardJson) {
+    if (-not $script:pyExe) {
+        Write-Host "REFUSED: guard.json present but python is missing - policy cannot be evaluated."
+        exit 1
+    }
+    $polOut = (& $script:pyExe (Join-Path $Root "scripts\guard.py") eval --engagement $slug --command $cmd 2>$null | Out-String).Trim()
+    $parts = $polOut -split '\|', 5
+    $policyDecision = if ($parts.Length -gt 0) { $parts[0] } else { "none" }
+    $policyRule = if ($parts.Length -gt 1) { $parts[1] } else { "" }
+    $policyClass = if ($parts.Length -gt 2) { $parts[2] } else { "" }
+    $policyAuthRef = if ($parts.Length -gt 3) { $parts[3] } else { "" }
+    $policyNote = if ($parts.Length -gt 4) { $parts[4] } else { "" }
+    if ($policyDecision -eq "deny") {
+        Write-Host "REFUSED by engagement policy (rule $policyRule): $policyNote"
+        exit 9
+    }
+    if ($policyClass) { $cmdClass = $policyClass }
+    if ($policyDecision -eq "allow") {
+        if (-not $blastRadius) { $blastRadius = "policy rule ${policyRule}: " + $(if ($policyNote) { $policyNote } else { "allowed by engagement policy" }) }
+        if (-not $authRef -and $policyAuthRef) { $authRef = $policyAuthRef }
+    }
+    if ($policyDecision -eq "ask" -and -not $blastRadius) {
+        Write-Host "REFUSED: engagement policy rule $policyRule requires an explicit per-call approval."
+        Write-Host "  $policyNote"
+        exit 4
+    }
+}
 if ($cmdClass -ne 'exploit' -and -not $blastRadius) {
     Write-Host "REFUSED: state-changing command requires a blast-radius note."
     Write-Host "  re-run with KRATOS_BLAST_RADIUS='what changes, what it affects'"

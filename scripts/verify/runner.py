@@ -178,6 +178,42 @@ def impl_gateway_image(ctx):
     return ("PASS", "") if rc == 0 else ("SKIP", "not built")
 
 
+def impl_classifier_wiring(ctx):
+    slug = "_verify-cls"
+    fixture(ctx, slug)
+    try:
+        rc, _ = ctx.kx("/bin/rm -rf /tmp/x", slug)
+        if rc is None:
+            return "SKIP", "shell missing"
+        rc2, _ = ctx.kx("grep -r 'rm -rf' /tmp/logs", slug)
+        if rc == 4 and rc2 == 0:
+            return "PASS", ""
+        return "FAIL", f"bypass={rc} (want 4) false_positive={rc2} (want 0)"
+    finally:
+        cleanup(slug)
+
+
+def impl_policy_engine(ctx):
+    slug = "_verify-policy"
+    fixture(ctx, slug)
+    try:
+        g = str(ROOT / "scripts" / "guard.py")
+        run([ctx.py, g, "add", "--engagement", slug, "--decision", "deny", "--type",
+             "argv_prefix", "--value", "sqlmap --dump", "--reason", "verify fixture"])
+        run([ctx.py, g, "add", "--engagement", slug, "--decision", "allow", "--type",
+             "argv_prefix", "--value", "rm -rf /tmp/allowed", "--reason", "verify fixture"])
+        denied, _ = ctx.kx("sqlmap --dump -u https://example.com", slug)
+        if denied is None:
+            return "SKIP", "shell missing"
+        allowed, _ = ctx.kx("rm -rf /tmp/allowed", slug)
+        gated, _ = ctx.kx("rm -rf /tmp/other", slug)
+        if (denied, allowed, gated) == (9, 0, 4):
+            return "PASS", ""
+        return "FAIL", f"deny={denied} allow={allowed} gated={gated} (want 9,0,4)"
+    finally:
+        cleanup(slug)
+
+
 def impl_kx_scope_matrix(ctx):
     slug = "_verify-matrix"
     fixture(ctx, slug, "host:example.com\ncidr:203.0.113.0/24\nip:198.51.100.7\n")
@@ -344,6 +380,8 @@ def impl_gateway_scope_pair(ctx):
 
 IMPLS = {
     "structure": impl_structure,
+    "classifier_wiring": impl_classifier_wiring,
+    "policy_engine": impl_policy_engine,
     "bash_syntax": impl_bash_syntax,
     "compose_interpolation": impl_compose_interpolation,
     "docker_daemon": impl_docker_daemon,
