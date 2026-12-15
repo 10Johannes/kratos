@@ -138,6 +138,11 @@ top of them.
   hash and the `- Quote:` line matching the (decompressed) response. `kratos-retest.py replay|record
   --patched-build <label>` tests the fixed version and records the build without touching the
   original evidence.
+- **Per-host pacing:** `scripts/kratos-pace.py` (state in `.pentest/guard/<slug>/noise.json`) bounds
+  concurrent work against one host: token bucket (rps/burst per profile), in-flight cap per host and
+  globally, jitter. `kx` calls `wait` before a command and `release` after; `backoff --host H
+  --retry-after <sec|HTTP-date>` pauses that host until the delay elapses (capped by profile);
+  `snapshot` reports rpm / peak_rpm / peak_inflight.
 - **Command classification and engagement policy:** `scripts/cmdclass.py` classifies a command
   `exploit` / `destructive` / `irreversible` by parsing it into simple commands and looking inside
   `env`/`sudo`/`xargs`/`sh -c`/`find -exec` and command substitutions (`/bin/rm`, `rm${IFS}-rf`,

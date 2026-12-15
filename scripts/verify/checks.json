@@ -121,6 +121,12 @@
       "needs": ["python"]
     },
     {
+      "id": "pace-governor",
+      "title": "per-host governor (inflight 1->0, rps token wait, backoff honoured)",
+      "impl": "pace_governor",
+      "needs": ["python"]
+    },
+    {
       "id": "criticality-gate",
       "title": "criticality gate (unbacked flagged, backed clean, self-only capped)",
       "impl": "criticality_gate",

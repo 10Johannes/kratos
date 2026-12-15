@@ -702,6 +702,22 @@ fi
 # which left /workspace unset and made every 'cd /workspace' fail. Opt that one call out.
 MSYS2_ARG_CONV_EXCL='*' MSYS2_NO_PATHCONV=1 docker exec kratos-tools ln -sfn "/engagements/$SLUG" /workspace >/dev/null 2>&1 || true
 
+# ------ per-host governor (token bucket + in-flight + jitter + backoff, state in the guard store) --
+PACE_HOST=""
+PACE_ACQUIRED=0
+PACE_PY="$(require_python 2>/dev/null || true)"
+if [[ -n "$PACE_PY" && -f "$ROOT/scripts/kratos-pace.py" ]]; then
+  PACE_HOST="$( { grep -oE 'https?://[^/[:space:]"<>]+' <<< "$CMD" | sed -E 's#https?://##; s#:[0-9]+$##'; grep -oE '\b[0-9]{1,3}(\.[0-9]{1,3}){3}\b' <<< "$CMD"; } 2>/dev/null | head -1 )"
+fi
+PACE_PROFILE="${IMPACT_PROFILE:-${INTENSITY:-balanced}}"
+if [[ -n "$PACE_HOST" ]]; then
+  if ! (cd "$ROOT" && MSYS2_ARG_CONV_EXCL='*' MSYS2_NO_PATHCONV=1 "$PACE_PY" scripts/kratos-pace.py wait --engagement "$SLUG" --host "$PACE_HOST" --profile "$PACE_PROFILE"); then
+    echo "REFUSED: per-host pacing timeout for '$PACE_HOST' (busy or backed off)." >&2
+    exit 1
+  fi
+  PACE_ACQUIRED=1
+fi
+
 START_EPOCH=$(date +%s)
 if [[ -n "$AUTH_ENV_REL" ]]; then
   docker exec kratos-tools bash -lc ". /engagements/$SLUG/$AUTH_ENV_REL && cd /workspace && $CMD"
@@ -710,6 +726,9 @@ else
 fi
 RC=$?
 END_EPOCH=$(date +%s)
+if [[ "${PACE_ACQUIRED:-0}" == "1" ]]; then
+  (cd "$ROOT" && MSYS2_ARG_CONV_EXCL='*' MSYS2_NO_PATHCONV=1 "$PACE_PY" scripts/kratos-pace.py release --engagement "$SLUG" --host "$PACE_HOST") >/dev/null 2>&1 || true
+fi
 
 # Ledger targets: same header-stripping as the scope check, so a CORS probe records the URL it
 # fetched rather than the origin it sent.

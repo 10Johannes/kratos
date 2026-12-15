@@ -738,10 +738,46 @@ try { docker exec kratos-tools ln -sfn "/engagements/$slug" /workspace 2>$null |
 if ($authEnvRel) { $wrapped = ". /engagements/$slug/$authEnvRel && cd /workspace && $cmd" }
 else { $wrapped = "cd /workspace && $cmd" }
 $b64 = [Convert]::ToBase64String([System.Text.Encoding]::UTF8.GetBytes($wrapped))
+# per-host governor (token bucket + in-flight + jitter + backoff, state in the guard store)
+$paceHost = ''
+if ($script:pyExe) {
+    $pt = Get-Targets -Text $cmd
+    $paceHost = (@($pt.UrlHosts) + @($pt.Ips) | Select-Object -First 1)
+}
+$paceProfile = if ($script:ImpactProfile) { $script:ImpactProfile } else {
+    $it = if ($env:KRATOS_INTENSITY) { $env:KRATOS_INTENSITY } else { [string]$config.intensity }
+    if ($it) { $it } else { 'balanced' }
+}
+$paceAcquired = $false
+if ($paceHost -and $script:pyExe) {
+    $paceScript = Join-Path $Root "scripts\kratos-pace.py"
+    if (Test-Path $paceScript) {
+        # pace writes progress to stderr; with ErrorActionPreference=Stop PowerShell 5.1 would turn
+        # that into a terminating NativeCommandError, so run it under Continue and read the code.
+        $prevEap = $ErrorActionPreference
+        $ErrorActionPreference = 'Continue'
+        try {
+            & $script:pyExe $paceScript wait --engagement $slug --host $paceHost --profile $paceProfile 2>&1 | Out-Null
+            $paceCode = $LASTEXITCODE
+        } finally { $ErrorActionPreference = $prevEap }
+        if ($paceCode -ne 0) {
+            Write-Host "REFUSED: per-host pacing timeout for '$paceHost' (busy or backed off)."
+            exit 1
+        }
+        $paceAcquired = $true
+    }
+}
 $startEpoch = [DateTimeOffset]::UtcNow.ToUnixTimeSeconds()
 docker exec kratos-tools bash -lc "echo $b64 | base64 -d | bash"
 $rc = $LASTEXITCODE
 $endEpoch = [DateTimeOffset]::UtcNow.ToUnixTimeSeconds()
+if ($paceAcquired -and $script:pyExe) {
+    $prevEap = $ErrorActionPreference
+    $ErrorActionPreference = 'Continue'
+    try {
+        & $script:pyExe (Join-Path $Root "scripts\kratos-pace.py") release --engagement $slug --host $paceHost 2>&1 | Out-Null
+    } finally { $ErrorActionPreference = $prevEap }
+}
 
 $t = Get-Targets -Text $cmd
 $targets = (@($t.UrlHosts) + @($t.Ips) | Sort-Object -Unique) -join ','

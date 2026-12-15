@@ -415,6 +415,45 @@ def impl_intensity_doc_parity(ctx):
         cleanup(slug)
 
 
+def impl_pace_governor(ctx):
+    import time as _time
+    slug = "_verify-pace"
+    fixture(ctx, slug)
+    try:
+        pace = str(ROOT / "scripts" / "kratos-pace.py")
+
+        def call(*a):
+            return run([ctx.py, pace, *a, "--engagement", slug])
+
+        rc, out = call("wait", "--host", "h.test", "--profile", "stealth")
+        snap1 = json.loads(call("snapshot")[1])
+        inflight1 = snap1["hosts"][0]["inflight"] if snap1.get("hosts") else -1
+        call("release", "--host", "h.test")
+        snap2 = json.loads(call("snapshot")[1])
+        inflight2 = snap2["hosts"][0]["inflight"] if snap2.get("hosts") else -1
+        # stealth is 1 rps / burst 2: after the first acquire the bucket is nearly empty, so the
+        # third wait must sleep roughly a second.
+        t0 = _time.time()
+        call("wait", "--host", "h.test", "--profile", "stealth")
+        call("release", "--host", "h.test")
+        call("wait", "--host", "h.test", "--profile", "stealth")
+        call("release", "--host", "h.test")
+        elapsed = _time.time() - t0
+        call("backoff", "--host", "h.test", "--seconds", "0.6", "--profile", "stealth")
+        t1 = _time.time()
+        rc2, _ = call("wait", "--host", "h.test", "--profile", "stealth")
+        backoff_wait = _time.time() - t1
+        call("release", "--host", "h.test")
+        ok = (rc == 0 and inflight1 == 1 and inflight2 == 0
+              and elapsed >= 0.6 and rc2 == 0 and backoff_wait >= 0.5)
+        if ok:
+            return "PASS", ""
+        return "FAIL", (f"rc={rc} inflight1={inflight1} inflight2={inflight2} "
+                        f"elapsed={elapsed:.2f} backoff_wait={backoff_wait:.2f}")
+    finally:
+        cleanup(slug)
+
+
 def impl_kx_scope_matrix(ctx):
     slug = "_verify-matrix"
     fixture(ctx, slug, "host:example.com\ncidr:203.0.113.0/24\nip:198.51.100.7\n")
@@ -598,6 +637,7 @@ IMPLS = {
     "scope_approval": impl_scope_approval,
     "impact_envelope": impl_impact_envelope,
     "intensity_doc_parity": impl_intensity_doc_parity,
+    "pace_governor": impl_pace_governor,
     "criticality_gate": impl_criticality_gate,
     "gateway_scope_pair": impl_gateway_scope_pair,
 }
@@ -623,6 +663,12 @@ def available(ctx, check):
 
 
 def main():
+    # Windows consoles default to cp1252; a title or detail containing a Unicode arrow must not
+    # crash the harness mid-run.
+    try:
+        sys.stdout.reconfigure(errors="replace")
+    except (AttributeError, OSError):
+        pass
     ap = argparse.ArgumentParser()
     ap.add_argument("--shell", choices=["sh", "pwsh"], default="sh")
     ap.add_argument("--strict", action="store_true")
