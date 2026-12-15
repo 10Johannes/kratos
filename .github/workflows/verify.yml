@@ -1,0 +1,27 @@
+name: verify
+
+on:
+  push:
+    branches: [master]
+  pull_request:
+
+jobs:
+  shared-checks:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      # The single check list (scripts/verify/checks.json). Docker-dependent checks SKIP on a runner
+      # with no daemon; --strict is deliberately not used here for that reason.
+      - name: shared check list
+        run: python scripts/verify/runner.py --shell sh
+
+      - name: check list parses
+        run: python scripts/verify/runner.py --list
+
+      - name: bash syntax of the wrapper
+        run: bash -n scripts/verify.sh

@@ -1,0 +1,112 @@
+{
+  "_comment": "Single source of truth for the portable verification checks. Executed by scripts/verify/runner.py under either shell (--shell sh|pwsh): the same list, the same assertions, whichever wrapper is being exercised. Windows-only deep checks stay in scripts/verify/deep.ps1 until migrated here.",
+  "checks": [
+    {
+      "id": "structure",
+      "title": "repo structure",
+      "impl": "structure"
+    },
+    {
+      "id": "playbook-lint",
+      "title": "playbook lint",
+      "argv": ["{PY}", "scripts/lint-playbooks.py"],
+      "needs": ["python"]
+    },
+    {
+      "id": "check-config",
+      "title": "config + manifest consistency",
+      "argv": ["{PY}", "scripts/check-config.py"],
+      "needs": ["python"]
+    },
+    {
+      "id": "check-refs",
+      "title": "playbook cross-references resolve",
+      "argv": ["{PY}", "scripts/check-refs.py"],
+      "needs": ["python"]
+    },
+    {
+      "id": "check-intel",
+      "title": "intel freshness",
+      "argv": ["{PY}", "scripts/check-intel.py"],
+      "needs": ["python"]
+    },
+    {
+      "id": "test-cvss",
+      "title": "CVSS base-score table",
+      "argv": ["{PY}", "scripts/test-cvss.py"],
+      "needs": ["python"]
+    },
+    {
+      "id": "test-parsers",
+      "title": "tool-output parsers",
+      "argv": ["{PY}", "scripts/test-parsers.py"],
+      "needs": ["python"]
+    },
+    {
+      "id": "bash-syntax",
+      "title": "bash syntax",
+      "impl": "bash_syntax",
+      "needs": ["bash"]
+    },
+    {
+      "id": "compose-interpolation",
+      "title": "compose profile interpolation (full)",
+      "impl": "compose_interpolation",
+      "needs": ["docker-compose"]
+    },
+    {
+      "id": "docker-daemon",
+      "title": "docker daemon",
+      "impl": "docker_daemon",
+      "needs": ["docker"]
+    },
+    {
+      "id": "tools-image",
+      "title": "tools image",
+      "impl": "tools_image",
+      "needs": ["docker"]
+    },
+    {
+      "id": "gateway-image",
+      "title": "gateway image",
+      "impl": "gateway_image",
+      "needs": ["docker"]
+    },
+    {
+      "id": "kx-scope-matrix",
+      "title": "kx scope matrix (4 cases)",
+      "impl": "kx_scope_matrix",
+      "needs": ["python"]
+    },
+    {
+      "id": "aggression-guard",
+      "title": "aggression guard (7 cases)",
+      "impl": "aggression_guard",
+      "needs": ["python"]
+    },
+    {
+      "id": "scope-approval",
+      "title": "scope approval (unapproved 2, approved 0, sandbox tamper 2)",
+      "impl": "scope_approval",
+      "needs": ["python"]
+    },
+    {
+      "id": "impact-envelope",
+      "title": "impact envelope (default 40, client-granted 200, revoked 40)",
+      "impl": "impact_envelope",
+      "needs": ["python"]
+    },
+    {
+      "id": "criticality-gate",
+      "title": "criticality gate (unbacked flagged, backed clean, self-only capped)",
+      "impl": "criticality_gate",
+      "needs": ["python"]
+    },
+    {
+      "id": "gateway-scope-pair",
+      "title": "gateway scope enforcement",
+      "impl": "gateway_scope_pair",
+      "needs": ["docker", "gateway"]
+    }
+  ]
+}

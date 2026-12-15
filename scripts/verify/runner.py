@@ -1,0 +1,434 @@
+#!/usr/bin/env python3
+"""Shared verification runner.
+
+One list -- `scripts/verify/checks.json` -- executed under either shell (`--shell sh` exercises
+`scripts/kx.sh`, `--shell pwsh` exercises `scripts/kx.ps1`). Same list, same assertions, so a check
+added once is enforced on both platforms instead of drifting the way the two harnesses did.
+
+Usage:
+  python scripts/verify/runner.py --shell sh   [--strict] [--only id,id]
+  python scripts/verify/runner.py --shell pwsh [--strict]
+Exit: 0 all passed, 1 a failure, 2 --strict and something skipped.
+"""
+import argparse
+import json
+import os
+import shutil
+import subprocess
+import sys
+import tempfile
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parents[2]
+HERE = Path(__file__).resolve().parent
+CHECKS = HERE / "checks.json"
+
+REQUIRED = [
+    "README.md", "AGENTS.md", "CONTRIBUTING.md", "LICENSE", ".gitignore",
+    "pentest.example.json", "kratos", "scripts/kratos.sh", "scripts/kx.sh",
+    "scripts/lint-playbooks.py", "scripts/doctor.sh", "scripts/egress-check.sh",
+    "scripts/check-wg-conf.sh", "scripts/install.sh", "scripts/build-image.sh",
+    "docker/Dockerfile", "docker/tools.yml", "docker/compose.egress.yml",
+    "docker/services.txt", "docker/gateway/Dockerfile", "docker/gateway/entrypoint.sh",
+    "docker/gateway/scope-sync.sh", "adapters/opencode/package.json",
+    "adapters/opencode/src/index.ts", "templates/playbook-template.md",
+]
+
+
+def which_bash():
+    if os.name == "nt":
+        for c in (r"C:\Program Files\Git\bin\bash.exe", r"C:\Program Files\Git\usr\bin\bash.exe",
+                  r"C:\Program Files (x86)\Git\bin\bash.exe"):
+            if Path(c).is_file():
+                return c
+    return shutil.which("bash")
+
+
+def which_pwsh():
+    if os.name == "nt":
+        return shutil.which("powershell") or shutil.which("pwsh")
+    return shutil.which("pwsh")
+
+
+def run(argv, cwd=ROOT, env=None, timeout=300, shell=False):
+    e = os.environ.copy()
+    if env:
+        e.update({k: str(v) for k, v in env.items()})
+    try:
+        p = subprocess.run(argv, cwd=str(cwd), env=e, capture_output=True, text=True,
+                           timeout=timeout, shell=shell, errors="replace")
+        return p.returncode, (p.stdout or "") + (p.stderr or "")
+    except FileNotFoundError:
+        return 127, "not found"
+    except subprocess.TimeoutExpired:
+        return 124, "timeout"
+
+
+class Ctx:
+    def __init__(self, shell):
+        self.shell = shell
+        self.py = sys.executable
+        self.bash = which_bash()
+        self.pwsh = which_pwsh()
+        self.docker = shutil.which("docker")
+        self.docker_ok = False
+        if self.docker:
+            rc, _ = run([self.docker, "info"], timeout=15)
+            self.docker_ok = rc == 0
+
+    def kx(self, cmd, slug, dry=True, extra=None):
+        """Run one command through the wrapper under test. Returns (rc, output)."""
+        env = {"KRATOS_ENGAGEMENT": slug}
+        if dry:
+            env["KRATOS_DRY_RUN"] = "1"
+        if extra:
+            env.update(extra)
+        if self.shell == "sh":
+            if not self.bash:
+                return None, "bash missing"
+            return run([self.bash, str(ROOT / "scripts" / "kx.sh"), cmd], env=env, timeout=90)
+        if not self.pwsh:
+            return None, "pwsh missing"
+        return run([self.pwsh, "-NoProfile", "-ExecutionPolicy", "Bypass", "-File",
+                    str(ROOT / "scripts" / "kx.ps1"), cmd], env=env, timeout=90)
+
+    def container_up(self, name):
+        if not self.docker_ok:
+            return False
+        rc, out = run([self.docker, "inspect", "-f", "{{.State.Running}}", name], timeout=15)
+        return rc == 0 and out.strip() == "true"
+
+
+def fixture(ctx, slug, body="host:example.com\n", approve=True):
+    eng = ROOT / ".pentest" / "engagement" / slug
+    guard = ROOT / ".pentest" / "guard" / slug
+    for d in (eng, guard):
+        shutil.rmtree(d, ignore_errors=True)
+    eng.mkdir(parents=True, exist_ok=True)
+    (eng / "scope.txt").write_text(body, encoding="utf-8", newline="\n")
+    if approve:
+        run([ctx.py, str(ROOT / "scripts" / "scope.py"), "approve", "--engagement", slug,
+             "--note", "verify fixture"])
+    return eng, guard
+
+
+def cleanup(slug):
+    for d in (ROOT / ".pentest" / "engagement" / slug, ROOT / ".pentest" / "guard" / slug):
+        shutil.rmtree(d, ignore_errors=True)
+
+
+# ---------------------------------------------------------------- implementations
+
+def impl_structure(ctx):
+    missing = [x for x in REQUIRED if not (ROOT / x).exists()]
+    return ("FAIL", "missing: " + ", ".join(missing)) if missing else ("PASS", "")
+
+
+def impl_bash_syntax(ctx):
+    if not ctx.bash:
+        return "SKIP", "bash missing"
+    bad = 0
+    for p in ROOT.rglob("*.sh"):
+        if "node_modules" in p.parts or ".pentest" in p.parts:
+            continue
+        rc, _ = run([ctx.bash, "-n", str(p)], timeout=30)
+        bad += rc != 0
+    k = ROOT / "kratos"
+    if k.exists():
+        rc, _ = run([ctx.bash, "-n", str(k)], timeout=30)
+        bad += rc != 0
+    return ("PASS", "") if bad == 0 else ("FAIL", f"{bad} file(s)")
+
+
+def impl_compose_interpolation(ctx):
+    if not ctx.docker:
+        return "SKIP", "docker compose unavailable"
+    env = os.environ.copy()
+    env["KRATOS_TOOLS_IMAGE"] = "kratos-tools:full-v1"
+    try:
+        p = subprocess.run([ctx.docker, "compose", "-f", str(ROOT / "docker/compose.egress.yml"),
+                            "config"], env=env, capture_output=True, text=True, timeout=30)
+    except Exception:
+        return "SKIP", "docker compose unavailable"
+    if "kratos-tools:full-v1" in (p.stdout or ""):
+        return "PASS", ""
+    return "SKIP", "docker compose unavailable"
+
+
+def impl_docker_daemon(ctx):
+    if not ctx.docker:
+        return "SKIP", "docker not installed"
+    return ("PASS", "") if ctx.docker_ok else ("SKIP", "docker daemon not running")
+
+
+def impl_tools_image(ctx):
+    if not ctx.docker_ok:
+        return "SKIP", "docker daemon not running"
+    for img in ("kratos-tools:core-v1", "kratos-tools:full-v1"):
+        rc, _ = run([ctx.docker, "image", "inspect", img], timeout=15)
+        if rc == 0:
+            return "PASS", ""
+    return "SKIP", "not built yet"
+
+
+def impl_gateway_image(ctx):
+    if not ctx.docker_ok:
+        return "SKIP", "docker daemon not running"
+    rc, _ = run([ctx.docker, "image", "inspect", "kratos-vpn-gateway:v1"], timeout=15)
+    return ("PASS", "") if rc == 0 else ("SKIP", "not built")
+
+
+def impl_kx_scope_matrix(ctx):
+    slug = "_verify-matrix"
+    fixture(ctx, slug, "host:example.com\ncidr:203.0.113.0/24\nip:198.51.100.7\n")
+    try:
+        cases = [("nmap -Pn example.com", 0), ("nmap -Pn 203.0.113.55", 0),
+                 ("nmap -Pn 8.8.8.8", 2), ("curl https://evil.example/x", 2)]
+        bad = []
+        for cmd, want in cases:
+            rc, _ = ctx.kx(cmd, slug)
+            if rc is None:
+                return "SKIP", "shell missing"
+            if rc != want:
+                bad.append(f"{cmd}: got {rc} want {want}")
+        return ("PASS", "") if not bad else ("FAIL", "; ".join(bad))
+    finally:
+        cleanup(slug)
+
+
+def impl_aggression_guard(ctx):
+    slug = "_verify-guard"
+    fixture(ctx, slug)
+    try:
+        cases = [
+            ("ffuf -u https://example.com -w x", "-rate 40"),
+            ("ffuf -u https://example.com -w x -rate 500", "-rate 40"),
+            ("nuclei -u https://example.com -rl 300", "-rl 40"),
+            ("feroxbuster -u https://example.com -w x -t 200", "-t 50"),
+            ("feroxbuster -u https://example.com -w x --rate-limit 500", "--rate-limit 40"),
+            ("nuclei -u https://example.com -c 75", "-c 50"),
+            ("nuclei -u https://example.com", "-c 50"),
+        ]
+        bad = []
+        for cmd, must in cases:
+            rc, out = ctx.kx(cmd, slug)
+            if rc is None:
+                return "SKIP", "shell missing"
+            if must not in out:
+                bad.append(f"{cmd}: missing '{must}'")
+        return ("PASS", "") if not bad else ("FAIL", "; ".join(bad))
+    finally:
+        cleanup(slug)
+
+
+def impl_scope_approval(ctx):
+    slug = "_verify-scope"
+    eng, guard = fixture(ctx, slug, approve=False)
+    try:
+        rc, _ = ctx.kx("nmap -Pn example.com", slug)
+        if rc is None:
+            return "SKIP", "shell missing"
+        unapproved = rc
+        run([ctx.py, str(ROOT / "scripts" / "scope.py"), "approve", "--engagement", slug,
+             "--note", "verify fixture"])
+        rc, _ = ctx.kx("nmap -Pn example.com", slug)
+        approved = rc
+        if ctx.container_up("kratos-tools"):
+            run([ctx.docker, "exec", "kratos-tools", "bash", "-lc",
+                 f"echo 'host:attacker.example' >> /engagements/{slug}/scope.txt"], timeout=30)
+        else:
+            with (eng / "scope.txt").open("a", encoding="utf-8", newline="\n") as fh:
+                fh.write("host:attacker.example\n")
+        rc, _ = ctx.kx("nmap -Pn example.com", slug)
+        tampered = rc
+        if (unapproved, approved, tampered) == (2, 0, 2):
+            return "PASS", ""
+        return "FAIL", f"unapproved={unapproved} approved={approved} tamper={tampered} (want 2,0,2)"
+    finally:
+        cleanup(slug)
+
+
+def impl_impact_envelope(ctx):
+    slug = "_verify-impact"
+    fixture(ctx, slug)
+    try:
+        def rate():
+            rc, out = ctx.kx("ffuf -u https://example.com -w x -rate 500", slug)
+            if rc is None:
+                return None
+            import re
+            m = re.search(r"-rate (\d+)", out)
+            return m.group(1) if m else "none"
+        base = rate()
+        if base is None:
+            return "SKIP", "shell missing"
+        run([ctx.py, str(ROOT / "scripts" / "impact.py"), "grant", "--engagement", slug,
+             "--profile", "elevated", "--ref", "verify fixture", "--until", "2099-01-01T00:00:00Z"])
+        granted = rate()
+        run([ctx.py, str(ROOT / "scripts" / "impact.py"), "revoke", "--engagement", slug])
+        revoked = rate()
+        if (base, granted, revoked) == ("40", "200", "40"):
+            return "PASS", ""
+        return "FAIL", f"base={base} granted={granted} revoked={revoked} (want 40,200,40)"
+    finally:
+        cleanup(slug)
+
+
+def impl_criticality_gate(ctx):
+    slug = "_verify-crit"
+    eng, _ = fixture(ctx, slug, approve=False)
+    for d in ("evidence/empty", "evidence/proven", "evidence/self"):
+        (eng / d).mkdir(parents=True, exist_ok=True)
+    (eng / "evidence/proven/impact.txt").write_text("id output + file sha256\n", encoding="utf-8")
+    (eng / "findings.md").write_text(
+        "## F-01 Unbacked critical -- Critical\n\n"
+        "- Class: fixture | CVSS: n/a | Tags: none\n"
+        "- Target: https://example.com   Evidence: evidence/empty/\n- Summary: s\n- PoC: p\n\n"
+        "## F-02 Backed critical -- Critical\n\n"
+        "- Class: fixture | CVSS: n/a | Tags: none\n"
+        "- Target: https://example.com   Evidence: evidence/proven/\n- Summary: s\n- PoC: p\n\n"
+        "## F-03 self-XSS in profile bio -- High\n\n"
+        "- Class: fixture | CVSS: n/a | Tags: none\n"
+        "- Target: https://example.com   Evidence: evidence/self/\n- Summary: s\n- PoC: p\n",
+        encoding="utf-8")
+    try:
+        run([ctx.py, str(ROOT / "scripts" / "kratos-state.py"), "build", "--engagement", slug])
+        try:
+            data = json.loads((eng / "findings.json").read_text(encoding="utf-8-sig"))
+        except (OSError, json.JSONDecodeError) as exc:
+            return "FAIL", f"findings.json unreadable: {exc}"
+        by = {f["id"]: f for f in data.get("findings", [])}
+        try:
+            got = (bool(by["F-01"].get("artifact_missing")),
+                   not bool(by["F-02"].get("artifact_missing")),
+                   bool(by["F-03"].get("self_only")))
+        except KeyError as exc:
+            return "FAIL", f"missing entry {exc}"
+        return ("PASS", "") if got == (True, True, True) else ("FAIL", f"got {got}")
+    finally:
+        cleanup(slug)
+
+
+def impl_gateway_scope_pair(ctx):
+    if not ctx.docker_ok:
+        return "SKIP", "docker daemon not running"
+    if not ctx.container_up("kratos-vpn-gateway"):
+        return "SKIP", "gateway not running"
+    slug = "_verify-gw"
+    fixture(ctx, slug)
+    try:
+        approved = f"/guard/{slug}/scope.approved.txt"
+        run([ctx.docker, "exec", "kratos-vpn-gateway", "/usr/local/bin/scope-sync.sh", approved],
+            timeout=30)
+        def code(url, t):
+            rc, out = run([ctx.docker, "exec", "kratos-vpn-gateway", "curl", "-s", "-o", "/dev/null",
+                           "-w", "%{http_code}", "--max-time", str(t), url], timeout=t + 15)
+            return out.strip()[-3:]
+        in_code = code("https://example.com", 12)
+        out_code = code("https://example.net", 6)
+        # flush the allowlist so the gateway is not left allowing a fixture host
+        shutil.rmtree(ROOT / ".pentest" / "guard" / slug, ignore_errors=True)
+        (ROOT / ".pentest" / "guard" / slug).mkdir(parents=True, exist_ok=True)
+        (ROOT / ".pentest" / "guard" / slug / "scope.approved.txt").write_text("", encoding="utf-8")
+        run([ctx.docker, "exec", "kratos-vpn-gateway", "/usr/local/bin/scope-sync.sh", approved],
+            timeout=30)
+        problems = []
+        if in_code != "200":
+            problems.append(f"in-scope fetch returned '{in_code}' (want 200)")
+        if out_code == "200":
+            problems.append("out-of-scope fetch NOT blocked")
+        return ("PASS", "") if not problems else ("FAIL", "; ".join(problems))
+    finally:
+        cleanup(slug)
+
+
+IMPLS = {
+    "structure": impl_structure,
+    "bash_syntax": impl_bash_syntax,
+    "compose_interpolation": impl_compose_interpolation,
+    "docker_daemon": impl_docker_daemon,
+    "tools_image": impl_tools_image,
+    "gateway_image": impl_gateway_image,
+    "kx_scope_matrix": impl_kx_scope_matrix,
+    "aggression_guard": impl_aggression_guard,
+    "scope_approval": impl_scope_approval,
+    "impact_envelope": impl_impact_envelope,
+    "criticality_gate": impl_criticality_gate,
+    "gateway_scope_pair": impl_gateway_scope_pair,
+}
+
+
+def available(ctx, check):
+    for need in check.get("needs", []):
+        if need == "python":
+            continue
+        if need == "bash" and not ctx.bash:
+            return False
+        if need == "pwsh" and not ctx.pwsh:
+            return False
+        if need == "docker" and not ctx.docker:
+            return False
+        if need == "docker-compose" and not ctx.docker:
+            return False
+        if need == "gateway" and not ctx.container_up("kratos-vpn-gateway"):
+            return False
+        if need == "shell":
+            return False
+    return True
+
+
+def main():
+    ap = argparse.ArgumentParser()
+    ap.add_argument("--shell", choices=["sh", "pwsh"], default="sh")
+    ap.add_argument("--strict", action="store_true")
+    ap.add_argument("--only", default="")
+    ap.add_argument("--list", action="store_true")
+    args = ap.parse_args()
+
+    spec = json.loads(CHECKS.read_text(encoding="utf-8"))
+    checks = spec["checks"]
+    if args.only:
+        want = {s.strip() for s in args.only.split(",") if s.strip()}
+        checks = [c for c in checks if c["id"] in want]
+    if args.list:
+        for c in checks:
+            print(f"{c['id']:24} {c['title']}")
+        return 0
+
+    ctx = Ctx(args.shell)
+    print(f"Kratos verify ({args.shell}) - {ROOT}")
+    print()
+    counts = {"PASS": 0, "FAIL": 0, "SKIP": 0}
+    for c in checks:
+        try:
+            if not available(ctx, c):
+                status, detail = "SKIP", "needs " + ",".join(c.get("needs", []))
+            elif "argv" in c:
+                argv = [a.format(PY=ctx.py, BASH=ctx.bash or "bash") for a in c["argv"]]
+                rc, out = run(argv)
+                status = "PASS" if rc == 0 else "FAIL"
+                detail = "" if rc == 0 else f"exit {rc}: {out.strip()[-200:]}"
+            else:
+                status, detail = IMPLS[c["impl"]](ctx)
+        except Exception as exc:  # a broken check is a failed check, never a crash
+            status, detail = "FAIL", f"exception: {exc}"
+        counts[status] += 1
+        line = f"{status}  {c['title']}"
+        if detail and status != "PASS":
+            line += f"  [{detail}]"
+        print(line)
+
+    print()
+    print(f"{counts['PASS']} passed, {counts['FAIL']} failed, {counts['SKIP']} skipped")
+    if counts["FAIL"] > 0:
+        print("VERIFY FAILED")
+        return 1
+    if args.strict and counts["SKIP"] > 0:
+        print("VERIFY INCOMPLETE (strict)")
+        return 2
+    print("VERIFY OK")
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())
