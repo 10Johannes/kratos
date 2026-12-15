@@ -121,6 +121,18 @@
       "needs": ["python"]
     },
     {
+      "id": "findings-lint",
+      "title": "findings lint (bad CVSS, dangling evidence, undeclared tag)",
+      "impl": "findings_lint",
+      "needs": ["python"]
+    },
+    {
+      "id": "findings-export",
+      "title": "findings export (SARIF 2.1.0 shape, --fail-on high trips)",
+      "impl": "findings_export",
+      "needs": ["python"]
+    },
+    {
       "id": "gateway-scope-pair",
       "title": "gateway scope enforcement",
       "impl": "gateway_scope_pair",

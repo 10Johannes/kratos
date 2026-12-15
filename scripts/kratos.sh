@@ -257,6 +257,7 @@ case "$(echo "$CMD" | tr '[:upper:]' '[:lower:]')" in
   scope)      run_py scope.py "$ARG" "${@:3}" ;;
   impact)     run_py impact.py "$ARG" "${@:3}" ;;
   guard)      run_py guard.py "$ARG" "${@:3}" ;;
+  findings)   run_py findings.py "$ARG" "${@:3}" ;;
   hooks)      do_hooks ;;
   shell)      docker exec -it kratos-tools bash ;;
   logs)       which="${ARG:-gateway}"; [[ "$which" == "tools" ]] && docker logs --tail 80 kratos-tools || docker logs --tail 80 kratos-vpn-gateway ;;

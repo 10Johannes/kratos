@@ -439,6 +439,7 @@ switch ($Command.ToLower()) {
     "scope"      { exit (Invoke-Py "scope.py" (Get-CommandArgs)) }
     "impact"     { exit (Invoke-Py "impact.py" (Get-CommandArgs)) }
     "guard"      { exit (Invoke-Py "guard.py" (Get-CommandArgs)) }
+    "findings"   { exit (Invoke-Py "findings.py" (Get-CommandArgs)) }
     "hooks"      { exit (Invoke-Hooks) }
     "shell"      { docker exec -it kratos-tools bash; exit $LASTEXITCODE }
     "logs" {

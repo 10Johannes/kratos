@@ -214,6 +214,86 @@ def impl_policy_engine(ctx):
         cleanup(slug)
 
 
+def impl_findings_lint(ctx):
+    slug = "_verify-flint"
+    eng, _ = fixture(ctx, slug, approve=False)
+    (eng / "evidence/ok").mkdir(parents=True, exist_ok=True)
+    (eng / "findings.md").write_text(
+        "## F-01 Wrong cvss -- Medium\n\n"
+        "- Class: vuln-sqli | CVSS: CVSS:3.1/AV:N/AC:L/PR:N/UI:N/S:U/C:H/I:H/A:N 9.9 | Tags: T1190\n"
+        "- Target: https://example.com   Evidence: evidence/ok/\n- Summary: s\n- PoC: p\n\n"
+        "## F-02 Dangling evidence -- Medium\n\n"
+        "- Class: vuln-sqli | CVSS: n/a | Tags: T1190\n"
+        "- Target: https://example.com   Evidence: evidence/missing/\n- Summary: s\n- PoC: p\n\n"
+        "## F-03 Undeclared tag -- Medium\n\n"
+        "- Class: vuln-sqli | CVSS: n/a | Tags: T9999\n"
+        "- Target: https://example.com   Evidence: evidence/ok/\n- Summary: s\n- PoC: p\n\n"
+        "## F-04 Clean -- Medium\n\n"
+        "- Class: vuln-sqli | CVSS: CVSS:3.1/AV:N/AC:L/PR:N/UI:N/S:U/C:H/I:H/A:N 9.1 | Tags: T1190\n"
+        "- Target: https://example.com   Evidence: evidence/ok/\n- Summary: s\n- PoC: p\n",
+        encoding="utf-8")
+    try:
+        run([ctx.py, str(ROOT / "scripts" / "kratos-state.py"), "build", "--engagement", slug])
+        rc, out = run([ctx.py, str(ROOT / "scripts" / "findings.py"), "lint", "--engagement", slug,
+                       "--json"])
+        try:
+            data = json.loads(out)
+        except (json.JSONDecodeError, TypeError):
+            return "FAIL", f"lint did not emit JSON (rc={rc})"
+        msgs = " ".join(i["message"] for i in data.get("issues", []))
+        checks = [
+            rc == 1,
+            data.get("errors") == 3,
+            "stated 9.9" in msgs or "9.1" in msgs,
+            "evidence path missing" in msgs,
+            "not declared by playbook" in msgs,
+            "F-04" not in msgs,
+        ]
+        if all(checks):
+            return "PASS", ""
+        return "FAIL", f"rc={rc} errors={data.get('errors')} msgs={msgs[:200]}"
+    finally:
+        cleanup(slug)
+
+
+def impl_findings_export(ctx):
+    slug = "_verify-fexp"
+    eng, _ = fixture(ctx, slug, approve=False)
+    (eng / "evidence/ok").mkdir(parents=True, exist_ok=True)
+    (eng / "findings.md").write_text(
+        "## F-01 High finding -- High\n\n"
+        "- Class: vuln-sqli | CVSS: CVSS:3.1/AV:N/AC:L/PR:N/UI:N/S:U/C:H/I:H/A:N 9.1 | Tags: T1190\n"
+        "- Target: https://example.com   Evidence: evidence/ok/\n- Summary: s\n- PoC: p\n",
+        encoding="utf-8")
+    try:
+        run([ctx.py, str(ROOT / "scripts" / "kratos-state.py"), "build", "--engagement", slug])
+        fpy = str(ROOT / "scripts" / "findings.py")
+        rc, _ = run([ctx.py, fpy, "export", "--engagement", slug, "--format", "sarif"])
+        if rc != 0:
+            return "FAIL", "sarif export failed"
+        try:
+            doc = json.loads((eng / "report" / "findings.sarif").read_text(encoding="utf-8"))
+            run0 = doc["runs"][0]
+            res = run0["results"]
+            ok = (doc.get("version") == "2.1.0"
+                  and len(res) == 1
+                  and res[0].get("ruleId") == "vuln-sqli"
+                  and res[0].get("level") == "error"
+                  and bool(res[0].get("partialFingerprints"))
+                  and len(run0["tool"]["driver"]["rules"]) == 1)
+        except (OSError, json.JSONDecodeError, KeyError, IndexError) as exc:
+            return "FAIL", f"sarif unreadable: {exc}"
+        gate_hi, _ = run([ctx.py, fpy, "export", "--engagement", slug, "--format", "json",
+                          "--fail-on", "high"])
+        gate_crit, _ = run([ctx.py, fpy, "export", "--engagement", slug, "--format", "json",
+                            "--fail-on", "critical"])
+        if ok and gate_hi == 2 and gate_crit == 0:
+            return "PASS", ""
+        return "FAIL", f"sarif_ok={ok} fail_on_high={gate_hi} (want 2) fail_on_critical={gate_crit} (want 0)"
+    finally:
+        cleanup(slug)
+
+
 def impl_kx_scope_matrix(ctx):
     slug = "_verify-matrix"
     fixture(ctx, slug, "host:example.com\ncidr:203.0.113.0/24\nip:198.51.100.7\n")
@@ -382,6 +462,8 @@ IMPLS = {
     "structure": impl_structure,
     "classifier_wiring": impl_classifier_wiring,
     "policy_engine": impl_policy_engine,
+    "findings_lint": impl_findings_lint,
+    "findings_export": impl_findings_export,
     "bash_syntax": impl_bash_syntax,
     "compose_interpolation": impl_compose_interpolation,
     "docker_daemon": impl_docker_daemon,
