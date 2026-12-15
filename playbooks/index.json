@@ -652,6 +652,43 @@
       ]
     },
     {
+      "name": "code-review",
+      "domain": "code",
+      "description": "Whitebox source-code review: snapshot and inventory a repository, run Semgrep SAST with local rules and gitleaks secret scanning, trace attacker-controlled sources to reachable sinks with exact file:line evidence, review authorization and control flow, and assess third-party/supply-chain risk from manifests, lockfiles, CI workflows and vendored code. Triggers: 'code review', 'whitebox', 'whitebox review', 'sast', 'source code review', 'semgrep', 'gitleaks', 'supply chain', 'dependency review', 'reachable sink', 'file and line', 'code-review'.",
+      "triggers": [
+        "code review",
+        "whitebox",
+        "whitebox review",
+        "sast",
+        "source code review",
+        "semgrep",
+        "gitleaks",
+        "supply chain",
+        "dependency review",
+        "reachable sink",
+        "file and line",
+        "code-review"
+      ],
+      "attack": [
+        "T1592",
+        "T1595"
+      ],
+      "wstg": [
+        "WSTG-INFO-06",
+        "WSTG-CONF-01"
+      ],
+      "cwe": [
+        "CWE-1104"
+      ],
+      "last_reviewed": "2026-12-16",
+      "risk": "high",
+      "intensity": [
+        "stealth",
+        "balanced",
+        "aggressive"
+      ]
+    },
+    {
       "name": "cred-bruteforce",
       "domain": "creds",
       "description": "Lockout-aware credential testing: policy discovery first, username harvesting, controlled password spraying, targeted brute force, and offline hash cracking with CPU expectations. Proves one successful authentication and stops. Triggers: 'password spray', 'spraying', 'brute force', 'bruteforce', 'hydra', 'hashcat', 'john', 'lockout policy', 'credential testing', 'cred-bruteforce'.",

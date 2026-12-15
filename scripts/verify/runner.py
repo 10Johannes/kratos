@@ -1441,6 +1441,53 @@ def impl_taxonomy_backfill(ctx):
         shutil.rmtree(tmp, ignore_errors=True)
 
 
+def impl_code_review_contract(ctx):
+    """5.4: code domain / code-review playbook contract + semgrep/osv-scanner provisioning."""
+    pb = ROOT / "playbooks" / "code" / "code-review" / "SKILL.md"
+    if not pb.is_file():
+        return "FAIL", "playbooks/code/code-review/SKILL.md missing"
+    text = pb.read_text(encoding="utf-8")
+    low = text.lower()
+    need = ("semgrep", "gitleaks", "osv-scanner", "reachable sink", "supply-chain", "redact",
+            "file: path:line", "definition of done", "limitations")
+    missing = [n for n in need if n not in low]
+    if missing:
+        return "FAIL", f"code-review missing contract terms: {missing}"
+    fence = chr(96) * 3
+    blocks = re.findall(fence + r"yaml\n(.*?)\n" + fence, text, re.S)
+    if not blocks:
+        return "FAIL", "code-review missing offline Semgrep YAML ruleset"
+    rules_text = "\n".join(blocks)
+    if "rules:" not in rules_text or rules_text.count("- id:") < 4:
+        return "FAIL", "Semgrep ruleset missing rules/ids"
+    for rid in ("kratos-dangerous-exec", "kratos-weak-tls", "kratos-sql-concat",
+                "kratos-deser-sink"):
+        if rid not in rules_text:
+            return "FAIL", f"Semgrep ruleset missing {rid}"
+    for req in ("severity:", "message:", "pattern-regex:"):
+        if rules_text.count(req) < 4:
+            return "FAIL", f"Semgrep ruleset incomplete: {req}"
+    tools = (ROOT / "docker" / "tools.yml").read_text(encoding="utf-8")
+    for name, fields in (("semgrep", ("profile: core", "strategy: pip", "package: semgrep")),
+                         ("osv-scanner", ("profile: core", "strategy: go-install",
+                                          "module: github.com/google/osv-scanner"))):
+        m = re.search(rf"^  - name: {re.escape(name)}\n(.*?)(?=^  - name: |\Z)", tools, re.M | re.S)
+        if not m:
+            return "FAIL", f"docker/tools.yml missing {name}"
+        entry = m.group(1)
+        for field in fields:
+            if field not in entry:
+                return "FAIL", f"tools.yml {name} missing '{field}'"
+    index = json.loads((ROOT / "playbooks" / "index.json").read_text(encoding="utf-8"))
+    if not any(p.get("name") == "code-review" and p.get("domain") == "code"
+               for p in index.get("playbooks", [])):
+        return "FAIL", "playbooks/index.json missing code/code-review"
+    synced = ROOT / ".agents" / "skills" / "code-review" / "SKILL.md"
+    if not synced.is_file():
+        return "FAIL", "code-review not synced into .agents/skills"
+    return "PASS", ""
+
+
 def impl_kx_scope_matrix(ctx):
     slug = "_verify-matrix"
     fixture(ctx, slug, "host:example.com\ncidr:203.0.113.0/24\nip:198.51.100.7\n")
@@ -1635,6 +1682,7 @@ IMPLS = {
     "w5_context_chains": impl_w5_context_chains,
     "patch_diff_contract": impl_patch_diff_contract,
     "taxonomy_backfill": impl_taxonomy_backfill,
+    "code_review_contract": impl_code_review_contract,
     "operator_handoff": impl_operator_handoff,
     "dod_limitations": impl_dod_limitations,
     "browser_proxy_capture": impl_browser_proxy_capture,

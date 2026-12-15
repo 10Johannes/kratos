@@ -193,6 +193,12 @@
       "needs": ["python"]
     },
     {
+      "id": "code-review-contract",
+      "title": "code-review playbook (file:line reachable sink, offline Semgrep rules, supply chain) + semgrep/osv provisioning",
+      "impl": "code_review_contract",
+      "needs": ["python"]
+    },
+    {
       "id": "operator-handoff",
       "title": "ask_operator handoff (kx exit 10 pending, 2nd ask refused, complete/expiry resumes, docs)",
       "impl": "operator_handoff",
