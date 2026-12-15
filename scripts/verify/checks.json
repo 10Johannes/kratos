@@ -139,6 +139,18 @@
       "needs": ["python"]
     },
     {
+      "id": "replay-safety",
+      "title": "replay safety gate (write outside /tmp 1, safe 0, write method on recon 1, metachar 1)",
+      "impl": "replay_safety",
+      "needs": ["python"]
+    },
+    {
+      "id": "report-verification",
+      "title": "report shows verification status (1 of 1 verified, tamper -> 0 of 1)",
+      "impl": "report_verification",
+      "needs": ["python"]
+    },
+    {
       "id": "w0-extras",
       "title": "W0: framing, turbo, target gate, decided_by provenance",
       "impl": "w0_extras",

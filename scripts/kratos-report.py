@@ -126,6 +126,8 @@ def build(slug, title=None):
                 continue
 
     untested = []
+    scope_total = 0
+    scope_tested = 0
     # Distinguishes "the graph says nothing is untested" from "there is no graph". Without this the
     # empty list above printed the same text either way, and a scope that had genuinely been covered
     # read as unrecorded.
@@ -139,6 +141,8 @@ def build(slug, title=None):
             db = sqlite3.connect(db_path)
             untested = [f"{k}:{v}" for k, v in
                         db.execute("SELECT kind, value FROM scope WHERE tested=0 ORDER BY value")]
+            row = db.execute("SELECT COUNT(*), COALESCE(SUM(tested), 0) FROM scope").fetchone()
+            scope_total, scope_tested = int(row[0] or 0), int(row[1] or 0)
             coverage_known = True
         except sqlite3.Error:
             untested = []
@@ -360,6 +364,31 @@ def build(slug, title=None):
                          f"-> status `{f.get('status')}`{note}")
         lines.append("")
 
+    # Verification status (2.5): evidence manifest + quote check from kratos-state.py build.
+    _held_rungs = ("e0", "e0-negative")
+    verifiable = [f for f in state.get("findings", [])
+                  if f.get("kind") != "chain" and f.get("evidence")
+                  and str(f.get("rung") or "").strip().lower() not in _held_rungs]
+    if verifiable:
+        n_verified = sum(1 for f in verifiable if f.get("verified") is True)
+        unverified_items = [f for f in verifiable if f.get("verified") is not True]
+        lines += [
+            "## Verification status",
+            "",
+            f"Evidence manifest + quote check (`kratos-state.py build`): **{n_verified} of "
+            f"{len(verifiable)}** findings verified as of {now()[:10]}.",
+            "",
+        ]
+        for f in unverified_items:
+            note = f.get("verification_note") or "evidence not verified"
+            lines.append(f"- `{f.get('id')}` unverified — {note}")
+        if unverified_items:
+            lines.append("")
+        if n_verified == 0 and all("no evidence manifest" in (f.get("verification_note") or "")
+                                   for f in unverified_items):
+            lines.append("_Run `kratos findings manifest` to enable evidence verification._")
+            lines.append("")
+
     if cvss_checked:
         lines += ["## CVSS consistency", ""]
         if cvss_problems:
@@ -405,9 +434,11 @@ def build(slug, title=None):
         lines.append("")
 
     if untested:
-        coverage_text = "\n".join(f"- untested: `{u}`" for u in untested)
+        coverage_text = (f"{scope_tested} of {scope_total} scope entries observed.\n\n"
+                         + "\n".join(f"- untested: `{u}`" for u in untested))
     elif coverage_known:
-        coverage_text = ("_Every scope entry in `scope.txt` has been observed at least once. This is "
+        coverage_text = (f"{scope_tested} of {scope_total} scope entries observed. "
+                         "_Every scope entry in `scope.txt` has been observed at least once. This is "
                          "asset coverage only: a phase that never ran, or a class that was not probed, "
                          "is not covered by it, and an absent finding is not a negative result._")
     else:

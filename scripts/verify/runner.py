@@ -531,6 +531,64 @@ def impl_w0_extras(ctx):
         cleanup(slug)
 
 
+def impl_replay_safety(ctx):
+    slug = "_verify-safety"
+    fixture(ctx, slug, approve=False)
+    try:
+        retest = str(ROOT / "scripts" / "kratos-retest.py")
+        bad1, _ = run([ctx.py, retest, "safety", "--engagement", slug, "--replay-command",
+                       "curl -sS -o /etc/passwd http://x/"])
+        ok1, _ = run([ctx.py, retest, "safety", "--engagement", slug, "--replay-command",
+                      "curl -sS http://x/"])
+        bad2, _ = run([ctx.py, retest, "safety", "--engagement", slug, "--method", "DELETE",
+                       "--class", "recon", "--path", "/api/x"])
+        bad3, _ = run([ctx.py, retest, "safety", "--engagement", slug, "--method", "GET",
+                       "--path", "/x;rm -rf /"])
+        if (bad1, ok1, bad2, bad3) == (1, 0, 1, 1):
+            return "PASS", ""
+        return "FAIL", f"results={bad1, ok1, bad2, bad3} (want 1,0,1,1)"
+    finally:
+        cleanup(slug)
+
+
+def impl_report_verification(ctx):
+    slug = "_verify-rep25"
+    eng, _ = fixture(ctx, slug, approve=False)
+    (eng / "evidence/ok").mkdir(parents=True, exist_ok=True)
+    (eng / "evidence/ok/response.txt").write_text("HTTP/1.1 200 OK\r\n\r\nproof pwned-VERIFY-1",
+                                                  encoding="utf-8")
+    (eng / "findings.md").write_text(
+        "## F-01 Verified finding -- Medium\n\n"
+        "- Class: vuln-sqli | CVSS: n/a | Tags: T1190\n"
+        "- Target: https://example.com   Evidence: evidence/ok/\n- Summary: s\n- PoC: p\n"
+        "- Quote: pwned-VERIFY-1\n", encoding="utf-8")
+    try:
+        run([ctx.py, str(ROOT / "scripts" / "findings.py"), "manifest", "--engagement", slug])
+        run([ctx.py, str(ROOT / "scripts" / "kratos-state.py"), "build", "--engagement", slug])
+        run([ctx.py, str(ROOT / "scripts" / "kratos-report.py"), "--engagement", slug,
+             "--title", "verify"])
+        reports = sorted((eng / "report").glob("*.md"), key=lambda p: p.stat().st_mtime)
+        if not reports:
+            return "FAIL", "no report written"
+        text = reports[-1].read_text(encoding="utf-8", errors="replace")
+        ok1 = ("## Verification status" in text and "**1 of 1**" in text
+               and "scope entries observed" in text)
+        # tamper the evidence -> rebuild -> report should show unverified
+        (eng / "evidence/ok/response.txt").write_text("HTTP/1.1 200 OK\r\n\r\nTampered",
+                                                      encoding="utf-8")
+        run([ctx.py, str(ROOT / "scripts" / "kratos-state.py"), "build", "--engagement", slug])
+        run([ctx.py, str(ROOT / "scripts" / "kratos-report.py"), "--engagement", slug,
+             "--title", "verify"])
+        reports = sorted((eng / "report").glob("*.md"), key=lambda p: p.stat().st_mtime)
+        text2 = reports[-1].read_text(encoding="utf-8", errors="replace")
+        ok2 = "**0 of 1**" in text2 and "hash drift" in text2
+        if ok1 and ok2:
+            return "PASS", ""
+        return "FAIL", f"first_report_ok={ok1} tampered_report_ok={ok2}"
+    finally:
+        cleanup(slug)
+
+
 def impl_kx_scope_matrix(ctx):
     slug = "_verify-matrix"
     fixture(ctx, slug, "host:example.com\ncidr:203.0.113.0/24\nip:198.51.100.7\n")
@@ -716,6 +774,8 @@ IMPLS = {
     "intensity_doc_parity": impl_intensity_doc_parity,
     "pace_governor": impl_pace_governor,
     "w0_extras": impl_w0_extras,
+    "replay_safety": impl_replay_safety,
+    "report_verification": impl_report_verification,
     "criticality_gate": impl_criticality_gate,
     "gateway_scope_pair": impl_gateway_scope_pair,
 }

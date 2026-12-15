@@ -156,6 +156,69 @@ def cmd_list(eng):
 
 HTTP_STATUS = re.compile(r"^HTTP/[\d.]+\s+(\d{3})", re.M)
 
+# 2.4 Replay safety gate: what a replay may and may not be.
+SAFE_METHODS = {"GET", "HEAD", "OPTIONS"}
+WRITE_METHODS = {"POST", "PUT", "PATCH", "DELETE"}
+WRITE_CLASSES = ("vuln-", "exploit-chain")
+
+
+def check_replay_safety(method, path, headers, body, klass, command=None):
+    """Return a list of safety violations for a replay (empty = allowed)."""
+    problems = []
+    m = (method or "").upper()
+    if m not in SAFE_METHODS | WRITE_METHODS:
+        problems.append(f"method '{method}' is not in the replay allowlist")
+    elif m in WRITE_METHODS and not (str(klass or "").lower().startswith(WRITE_CLASSES[0])
+                                     or str(klass or "").lower() == WRITE_CLASSES[1]):
+        problems.append(f"write method {m} refused for class '{klass or 'unknown'}' "
+                        f"(only vuln-* / exploit-chain findings replay writes)")
+
+    p = path or ""
+    if any(c in p for c in "\r\n\x00"):
+        problems.append("request path contains control characters")
+    if any(c in p for c in ";`|") or "$(" in p:
+        problems.append("request path contains shell metacharacters")
+
+    for h in headers or []:
+        name, sep, val = h.partition(":")
+        if not sep or not re.match(r"^[A-Za-z0-9-]+$", name.strip()):
+            problems.append(f"header name is not an HTTP token: {name[:30]!r}")
+        if "\r" in val or "\n" in val:
+            problems.append("header value contains CR/LF")
+
+    if command is not None:
+        if any(c in command for c in "\r\n"):
+            problems.append("replay command contains a newline")
+        try:
+            toks = shlex.split(command)
+        except ValueError:
+            toks = []
+            problems.append("replay command is not shlex-parseable")
+        if toks and toks[0] != "curl":
+            problems.append("replay command must start with curl")
+        for i, t in enumerate(toks):
+            if t in ("-o", "--output") and i + 1 < len(toks):
+                dest = toks[i + 1]
+                if not (dest.startswith("/tmp/") or dest == "-"):
+                    problems.append(f"write outside /tmp refused: {dest}")
+            if t in ("-O", "--remote-name", "-T", "--upload-file"):
+                problems.append(f"option {t} refused in a replay")
+    return problems
+
+
+def cmd_safety(eng, args):
+    """CLI view of the gate, for tests and for checking a command before replay."""
+    problems = check_replay_safety(
+        method=(args.method or "GET"), path=args.path or "", headers=[],
+        body="", klass=args.klass or "vuln-generic", command=args.replay_command or "")
+    if problems:
+        print("UNSAFE: replay safety gate refused:")
+        for pr in problems:
+            print("  -", pr)
+        return 1
+    print("SAFE: replay passes the safety gate")
+    return 0
+
 
 def status_in(text):
     """The first status code in an HTTP transcript, or None when there is none."""
@@ -203,6 +266,13 @@ def replay_chain(eng, path, data, entry, args):
         method, path_, headers, body = parse_request(
             req_path.read_text(encoding="utf-8-sig", errors="replace"))
         curl = build_curl(eng, method, path_, headers, body, args.scheme)
+        problems = check_replay_safety(method, path_, headers, body, member.get("class"), curl)
+        if problems:
+            print(f"  link {i}/{len(members)} {mid}: REFUSED by replay safety gate")
+            for pr in problems:
+                print(f"    - {pr}")
+            broken_at = mid
+            break
         if args.dry_run:
             print(f"  link {i}/{len(members)} {mid}: {display_command(curl)}")
             continue
@@ -259,6 +329,12 @@ def cmd_replay(eng, args):
 
     method, path, headers, body = parse_request(req_path.read_text(encoding="utf-8-sig", errors="replace"))
     curl = build_curl(eng, method, path, headers, body, args.scheme)
+    problems = check_replay_safety(method, path, headers, body, entry.get("class"), curl)
+    if problems:
+        print("REFUSED: replay safety gate:")
+        for pr in problems:
+            print("  -", pr)
+        return 1
 
     if args.dry_run:
         print(display_command(curl))
@@ -341,7 +417,7 @@ def cmd_record(eng, args):
 
 def main():
     ap = argparse.ArgumentParser(description="Replay a finding and record the verdict")
-    ap.add_argument("command", choices=["list", "replay", "record"])
+    ap.add_argument("command", choices=["list", "replay", "record", "safety"])
     ap.add_argument("--engagement", default=None)
     ap.add_argument("--finding", default=None)
     ap.add_argument("--verdict", default=None)
@@ -354,6 +430,11 @@ def main():
     ap.add_argument("--patched-build", default=None,
                     help="patched-build retest: label the fixed version; replay writes retest-patched-*.txt "
                          "and record stores the label (original evidence is never overwritten)")
+    # replay safety gate (`safety` subcommand)
+    ap.add_argument("--method", default=None)
+    ap.add_argument("--path", default=None)
+    ap.add_argument("--class", dest="klass", default=None)
+    ap.add_argument("--replay-command", dest="replay_command", default=None)
     args = ap.parse_args()
 
     eng = ENGAGEMENTS / engagement_slug(args.engagement)
@@ -362,6 +443,8 @@ def main():
 
     if args.command == "list":
         return cmd_list(eng)
+    if args.command == "safety":
+        return cmd_safety(eng, args)
     if not args.finding:
         raise SystemExit(f"{args.command} requires --finding")
     if args.command == "replay":
