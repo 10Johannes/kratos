@@ -289,6 +289,12 @@
       "needs": ["python"]
     },
     {
+      "id": "w5-remaining-domains",
+      "title": "wireless, OT/ICS, GCP/Azure playbooks + compliance mapping (taxonomy, DoD, docs, index)",
+      "impl": "w5_remaining_domains",
+      "needs": ["python"]
+    },
+    {
       "id": "bench-harness",
       "title": "benchmark corpus manifests + smoke run/scorer + README pilot caveat",
       "impl": "bench_harness",

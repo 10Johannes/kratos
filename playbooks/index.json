@@ -558,6 +558,44 @@
       ]
     },
     {
+      "name": "cloud-azure",
+      "domain": "cloud",
+      "description": "Assess Azure control-plane resources beyond Entra ID: subscriptions, resource groups, ARM resource inventory, RBAC role assignments, storage/network/key-vault metadata, managed-identity and IMDS reachability via REST. curl/jq only (no az CLI in the sandbox). Triggers: 'azure', 'microsoft azure', 'arm', 'azure subscription', 'resource group', 'rbac', 'role assignment', 'managed identity', 'imds', 'key vault', 'azure storage', 'cloud-azure'.",
+      "triggers": [
+        "azure",
+        "microsoft azure",
+        "arm",
+        "azure subscription",
+        "resource group",
+        "rbac",
+        "role assignment",
+        "managed identity",
+        "imds",
+        "key vault",
+        "azure storage",
+        "cloud-azure"
+      ],
+      "attack": [
+        "T1078.004",
+        "T1526",
+        "T1087.004"
+      ],
+      "wstg": [],
+      "cwe": [
+        "CWE-284",
+        "CWE-269",
+        "CWE-732",
+        "CWE-522"
+      ],
+      "last_reviewed": "2026-12-16",
+      "risk": "high",
+      "intensity": [
+        "stealth",
+        "balanced",
+        "aggressive"
+      ]
+    },
+    {
       "name": "cloud-cicd",
       "domain": "cloud",
       "description": "Audit CI/CD pipelines and repositories: org/repo discovery, secret metadata, risky workflow patterns (pull_request_target, script injection, unpinned actions), self-hosted runner exposure, and artifact/registry surfaces. Static analysis only. Triggers: 'cicd', 'ci/cd', 'github actions', 'gitlab ci', 'workflow', 'runner', 'secrets', 'supply chain', 'pull_request_target', 'cloud-cicd'.",
@@ -613,6 +651,42 @@
         "CWE-269"
       ],
       "last_reviewed": "2026-12-15",
+      "risk": "high",
+      "intensity": [
+        "stealth",
+        "balanced",
+        "aggressive"
+      ]
+    },
+    {
+      "name": "cloud-gcp",
+      "domain": "cloud",
+      "description": "Assess Google Cloud (GCP) projects with an approved OAuth access token or service account: identity, project/folder inventory, IAM and service-account posture, storage/compute/firewall/secret listings, public-exposure checks and metadata-server reachability via REST. curl/jq only (no gcloud SDK in the sandbox). Triggers: 'gcp', 'google cloud', 'google cloud platform', 'gcloud', 'cloud storage', 'gcs', 'service account', 'iam policy', 'metadata server', 'cloud-gcp'.",
+      "triggers": [
+        "gcp",
+        "google cloud",
+        "google cloud platform",
+        "gcloud",
+        "cloud storage",
+        "gcs",
+        "service account",
+        "iam policy",
+        "metadata server",
+        "cloud-gcp"
+      ],
+      "attack": [
+        "T1078.004",
+        "T1526",
+        "T1530"
+      ],
+      "wstg": [],
+      "cwe": [
+        "CWE-284",
+        "CWE-732",
+        "CWE-269",
+        "CWE-522"
+      ],
+      "last_reviewed": "2026-12-16",
       "risk": "high",
       "intensity": [
         "stealth",
@@ -909,6 +983,48 @@
       ],
       "last_reviewed": "2026-12-15",
       "risk": "medium",
+      "intensity": [
+        "stealth",
+        "balanced",
+        "aggressive"
+      ]
+    },
+    {
+      "name": "ot-ics-assessment",
+      "domain": "ot",
+      "description": "Assess authorized OT/ICS environments safely: asset and protocol inventory, passive/low-impact visibility, read-only Modbus/S7/BACnet/EtherNet-IP identification, HMI and remote-access surface review, and IT/OT segmentation gaps. No writes, downloads or process disruption. Triggers: 'ot', 'ics', 'scada', 'plc', 'rtu', 'hmi', 'modbus', 's7', 's7comm', 'dnp3', 'bacnet', 'ethernet/ip', 'opc ua', 'purdue', 'ot-ics-assessment'.",
+      "triggers": [
+        "ot",
+        "ics",
+        "scada",
+        "plc",
+        "rtu",
+        "hmi",
+        "modbus",
+        "s7",
+        "s7comm",
+        "dnp3",
+        "bacnet",
+        "ethernet/ip",
+        "opc ua",
+        "purdue",
+        "ot-ics-assessment"
+      ],
+      "attack": [
+        "T1046",
+        "T1018",
+        "T1040"
+      ],
+      "wstg": [],
+      "cwe": [
+        "CWE-306",
+        "CWE-319",
+        "CWE-732",
+        "CWE-287",
+        "CWE-522"
+      ],
+      "last_reviewed": "2026-12-16",
+      "risk": "high",
       "intensity": [
         "stealth",
         "balanced",
@@ -1299,6 +1415,36 @@
         "CWE-538"
       ],
       "last_reviewed": "2026-12-15",
+      "risk": "low",
+      "intensity": [
+        "stealth",
+        "balanced",
+        "aggressive"
+      ]
+    },
+    {
+      "name": "compliance-mapping",
+      "domain": "report",
+      "description": "Produce a client-requested compliance addendum mapping engagement findings to PCI-DSS v4.0, NIST SP 800-115 and optionally ISO/IEC 27001 controls, with explicit tested/not-assessed boundaries. Process-only technical addendum, never a certification or audit opinion. Triggers: 'compliance', 'compliance mapping', 'pci-dss', 'pci dss', 'nist 800-115', 'nist sp 800-115', 'iso 27001', 'control mapping', 'framework mapping', 'audit mapping', 'compliance-mapping'.",
+      "triggers": [
+        "compliance",
+        "compliance mapping",
+        "pci-dss",
+        "pci dss",
+        "nist 800-115",
+        "nist sp 800-115",
+        "iso 27001",
+        "control mapping",
+        "framework mapping",
+        "audit mapping",
+        "compliance-mapping"
+      ],
+      "attack": [],
+      "wstg": [],
+      "cwe": [
+        "CWE-1059"
+      ],
+      "last_reviewed": "2026-12-16",
       "risk": "low",
       "intensity": [
         "stealth",
@@ -2434,6 +2580,46 @@
       "last_reviewed": "2026-12-15",
       "risk": "medium",
       "intensity": [
+        "balanced",
+        "aggressive"
+      ]
+    },
+    {
+      "name": "wireless-assessment",
+      "domain": "wireless",
+      "description": "Assess authorized wireless networks: controller-plane inventory, operator-supplied capture review, WPA2/WPA3 and WPS posture, offline PSK verification with hashcat/john, rogue-AP detection and bounded on-site checks. No jamming, deauth floods or real-user capture. Triggers: 'wireless', 'wifi', 'wi-fi', 'wlan', 'wpa2', 'wpa3', 'wps', 'psk', '802.1x', 'eap', 'rogue ap', 'evil twin', 'wireless-assessment'.",
+      "triggers": [
+        "wireless",
+        "wifi",
+        "wi-fi",
+        "wlan",
+        "wpa2",
+        "wpa3",
+        "wps",
+        "psk",
+        "802.1x",
+        "eap",
+        "rogue ap",
+        "evil twin",
+        "wireless-assessment"
+      ],
+      "attack": [
+        "T1557",
+        "T1040",
+        "T1016"
+      ],
+      "wstg": [],
+      "cwe": [
+        "CWE-319",
+        "CWE-326",
+        "CWE-327",
+        "CWE-521",
+        "CWE-306"
+      ],
+      "last_reviewed": "2026-12-16",
+      "risk": "high",
+      "intensity": [
+        "stealth",
         "balanced",
         "aggressive"
       ]

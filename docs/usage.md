@@ -128,9 +128,9 @@ executing. `KRATOS_EGRESS_OFFLINE=1` is a lab-only override.
 
 ## 6. Playbook domains
 
-`_meta` (start/conventions) · `recon` · `web` (28) · `network` (5) · `ad` (8) ·
-`cloud` (4) · `creds` · `c2-evasion` · `phishing` · `post-exploit` ·
-`report` - 74 playbooks.
+`_meta` (3) · `recon` (6) · `web` (32) · `network` (5) · `ad` (8) · `cloud` (6) ·
+`wireless` (1) · `ot` (1) · `creds` (1) · `c2-evasion` (6) · `phishing` (3) ·
+`post-exploit` (3) · `code` (1) · `mobile` (1) · `report` (2) - 79 playbooks across 15 domains.
 
 Every playbook lists preconditions, phases, expected output, evidence rules,
 proof policy, continuation conditions, and references.
@@ -151,6 +151,11 @@ coverage gaps, **Criticality** (Critical/High/E2 claims without a non-empty `imp
 evidenced by logs, finding classes or evidence slugs). Every playbook carries a
 lint-enforced `## Definition of done` checklist and `## Limitations` section. Reports stay
 inside `.pentest/` (gitignored).
+
+**Compliance addendum.** When the contract asks for framework mapping, `compliance-mapping`
+adds a separate `report/compliance-<framework>.md` for PCI-DSS v4.0, NIST SP 800-115 or
+optionally ISO/IEC 27001:2022 — evidence-backed rows for findings, explicit
+gap / tested-no-finding / not-assessed states, and a non-certification disclaimer.
 
 **Exploit chains.** A chain is filed as `C-<nn>` in `findings.md` and scored once, at its final
 impact. The report places **Attack chains** above the finding list: the chain entry, then a
@@ -292,7 +297,7 @@ The MCP server also exposes these over stdio resources and prompts: resources
 `kratos://graph` (`?engagement=<slug>&format=json|graphml|cypher`), `kratos://findings`
 (`?engagement=<slug>&format=md`), and `kratos://playbook/<name>` (plus matching
 resource templates); prompts one per domain directory (`_meta`, `recon`, `web`, `network`,
-`ad`, `cloud`, `creds`, `c2-evasion`, `phishing`, `post-exploit`, `code`, `mobile`, `report`), each taking an
+`ad`, `cloud`, `wireless`, `ot`, `creds`, `c2-evasion`, `phishing`, `post-exploit`, `code`, `mobile`, `report`), each taking an
 optional `engagement` argument and listing that domain's playbooks with the conventions
 reminder.
 

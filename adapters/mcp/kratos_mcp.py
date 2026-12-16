@@ -730,12 +730,16 @@ DOMAIN_HINTS = {
     "web": "web vulnerability testing playbooks",
     "network": "network/service and protocol testing",
     "ad": "Active Directory enumeration, credential abuse and attack paths",
-    "cloud": "AWS, Entra ID, Kubernetes and CI/CD assessment",
+    "cloud": "AWS, GCP, Azure/ARM, Entra ID, Kubernetes and CI/CD assessment",
+    "wireless": "Wi-Fi/WLAN posture, capture review and rogue-AP checks",
+    "ot": "OT/ICS read-only asset, protocol and segmentation assessment",
     "creds": "lockout-aware credential testing and offline cracking",
     "c2-evasion": "C2 session handling, evasion surfaces and SIEM detection gaps",
     "phishing": "authorized phishing simulation and detection aid",
-    "post-exploit": "Linux/Windows privilege escalation and pivoting",
-    "report": "deliverable assembly and report QA",
+    "post-exploit": "Linux/Windows privilege escalation, patching and pivoting",
+    "code": "whitebox source review (SAST, secrets, supply chain)",
+    "mobile": "Android APK static and lab-only dynamic review",
+    "report": "deliverable assembly, report QA and compliance mapping",
 }
 
 

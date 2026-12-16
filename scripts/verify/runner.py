@@ -2055,6 +2055,97 @@ def impl_criticality_gate(ctx):
         cleanup(slug)
 
 
+def impl_w5_remaining_domains(ctx):
+    """5.10: wireless, OT/ICS, GCP/Azure playbooks + compliance mapping with taxonomy/docs."""
+    specs = {
+        "playbooks/wireless/wireless-assessment/SKILL.md": [
+            "operator-supplied", "capture provenance", "wpa3", "pmf", "hashcat",
+            "no monitor-mode injection", "real-user", "rogue", "limitations",
+        ],
+        "playbooks/ot/ot-ics-assessment/SKILL.md": [
+            "read-only", "asset register", "modbus", "s7-info", "bacnet-info", "purdue",
+            "stop immediately", "no writes", "limitations",
+        ],
+        "playbooks/cloud/cloud-gcp/SKILL.md": [
+            "cloudresourcemanager.googleapis.com", "iam.googleapis.com",
+            "storage.googleapis.com", "compute.googleapis.com",
+            "secretmanager.googleapis.com", "metadata.google.internal",
+            "metadata-flavor: google", "does not install", "limitations",
+        ],
+        "playbooks/cloud/cloud-azure/SKILL.md": [
+            "management.azure.com", "roleassignments", "microsoft.storage",
+            "networksecuritygroups", "microsoft.keyvault", "169.254.169.254",
+            "metadata: true", "does not install", "limitations",
+        ],
+        "playbooks/report/compliance-mapping/SKILL.md": [
+            "pci-dss v4.0", "nist sp 800-115", "iso/iec 27001:2022", "not assessed",
+            "does not constitute", "technical testing addendum", "findings.json",
+            "what was not tested", "limitations",
+        ],
+    }
+    problems = []
+    names = ["wireless-assessment", "ot-ics-assessment", "cloud-gcp", "cloud-azure",
+             "compliance-mapping"]
+    for rel, needles in specs.items():
+        path = ROOT / rel
+        if not path.is_file():
+            problems.append(f"missing {rel}")
+            continue
+        text = path.read_text(encoding="utf-8", errors="replace")
+        low = text.lower()
+        if not text.startswith("---"):
+            problems.append(f"{rel}: no frontmatter")
+            continue
+        fm = text.split("---", 2)[1]
+        for field in ("name:", "description:", "cwe:", "last_reviewed:"):
+            if field not in fm:
+                problems.append(f"{rel}: frontmatter missing {field}")
+        if "triggers:" not in fm.lower():
+            problems.append(f"{rel}: description missing Triggers")
+        if not re.search(r"cwe:\s*\[CWE-\d+", fm):
+            problems.append(f"{rel}: cwe taxonomy missing")
+        if not re.search(r"last_reviewed:\s*\d{4}-\d{2}-\d{2}", fm):
+            problems.append(f"{rel}: last_reviewed missing")
+        for heading in ("## phases", "## expected output", "## evidence",
+                        "## definition of done", "## limitations", "## references"):
+            if heading not in low:
+                problems.append(f"{rel}: missing {heading}")
+        for needle in needles:
+            if needle not in low:
+                problems.append(f"{rel}: missing contract term '{needle}'")
+    try:
+        index = json.loads((ROOT / "playbooks" / "index.json").read_text(encoding="utf-8"))
+        idx_names = {p.get("name") for p in index.get("playbooks", [])}
+        idx_domains = {p.get("domain") for p in index.get("playbooks", [])}
+    except (OSError, json.JSONDecodeError) as exc:
+        return "FAIL", f"playbooks/index.json unreadable: {exc}"
+    for name in names:
+        if name not in idx_names:
+            problems.append(f"index missing {name}")
+    for domain in ("wireless", "ot", "cloud", "report"):
+        if domain not in idx_domains:
+            problems.append(f"index missing domain {domain}")
+    if len(index.get("playbooks", [])) != 79:
+        problems.append(f"index has {len(index.get('playbooks', []))} playbooks (want 79)")
+    docs = {
+        "README.md": ("79-playbook", "15 domains"),
+        "AGENTS.md": ("79 skill.md playbooks", "15 domains", "`wireless`", "`ot`"),
+        "docs/usage.md": ("79 playbooks", "15 domains", "`wireless`", "`ot`",
+                          "compliance-mapping"),
+        "adapters/mcp/kratos_mcp.py": ('"wireless":', '"ot":'),
+    }
+    for rel, needles in docs.items():
+        path = ROOT / rel
+        if not path.is_file():
+            problems.append(f"missing {rel}")
+            continue
+        low = path.read_text(encoding="utf-8", errors="replace").lower()
+        for needle in needles:
+            if needle.lower() not in low:
+                problems.append(f"{rel}: missing '{needle}'")
+    return ("PASS", "") if not problems else ("FAIL", "; ".join(problems[:8]))
+
+
 def impl_bench_harness(ctx):
     """7.1/7.2: corpus manifests + runner/scorer smoke fixture + score + README pilot numbers."""
     problems = []
@@ -2351,6 +2442,7 @@ IMPLS = {
     "w5_criticality_artifacts": impl_w5_criticality_artifacts,
     "archive_rotation_safety": impl_archive_rotation_safety,
     "release_supply_chain": impl_release_supply_chain,
+    "w5_remaining_domains": impl_w5_remaining_domains,
     "bench_harness": impl_bench_harness,
     "operator_handoff": impl_operator_handoff,
     "dod_limitations": impl_dod_limitations,
