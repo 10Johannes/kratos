@@ -721,6 +721,40 @@
       ]
     },
     {
+      "name": "mobile-android",
+      "domain": "mobile",
+      "description": "Android APK static and lab-only dynamic review: APK recon (hashes, manifest, permissions, signer, native libs), exported component inventory (activities/services/receivers/providers, deep links), decompiled source sink review, and intent-redirection / confused-deputy checks against a lab emulator or device using adb. Every finding ties to a manifest or source file:line and lab-only marker evidence. Triggers: 'android', 'apk', 'android recon', 'mobile android', 'exported components', 'intent redirection', 'deep link', 'content provider', 'mobile-android'.",
+      "triggers": [
+        "android",
+        "apk",
+        "android recon",
+        "mobile android",
+        "exported components",
+        "intent redirection",
+        "deep link",
+        "content provider",
+        "mobile-android"
+      ],
+      "attack": [
+        "T1592",
+        "T1407"
+      ],
+      "wstg": [
+        "WSTG-INFO-06"
+      ],
+      "cwe": [
+        "CWE-926",
+        "CWE-927"
+      ],
+      "last_reviewed": "2026-12-16",
+      "risk": "high",
+      "intensity": [
+        "stealth",
+        "balanced",
+        "aggressive"
+      ]
+    },
+    {
       "name": "net-file-transfer-exfil",
       "domain": "network",
       "description": "Move files between operator and target over approved channels \u2014 tooling in, marker evidence out \u2014 with integrity checks and cleanup. Real client-data exfiltration is never permitted in this toolkit. Triggers: 'file transfer', 'upload', 'download', 'exfil', 'curl upload', 'base64 transfer', 'scp', 'socat transfer', 'checksum', 'net-file-transfer'.",

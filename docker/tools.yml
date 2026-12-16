@@ -360,6 +360,29 @@ tools:
   # Fetch with scripts/fetch-wordlists.ps1|sh; not baked into the image.
 
   # ── core: browser automation (Playwright) ──────────────────────────────
+  # ── core: Android APK review (apktool / jadx / adb for lab devices) ───────────────────────
+  - name: apktool
+    profile: core
+    strategy: apt
+    packages: [apktool]
+    license: Apache-2.0
+    optional: true
+    check: apktool --version
+  - name: jadx
+    profile: core
+    strategy: apt
+    packages: [jadx]
+    license: Apache-2.0
+    optional: true
+    check: jadx --version
+  - name: adb
+    profile: core
+    strategy: apt
+    packages: [adb]
+    license: Apache-2.0
+    optional: true
+    check: adb --version
+
   # ── core: whitebox code review (SAST + secret + supply-chain) ─────────────────────────────
   - name: semgrep
     profile: core

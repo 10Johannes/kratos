@@ -1488,6 +1488,73 @@ def impl_code_review_contract(ctx):
     return "PASS", ""
 
 
+def impl_mobile_android_contract(ctx):
+    """5.5: mobile-android playbook contract, manifest analyzer works, APK tooling provisioned."""
+    pb = ROOT / "playbooks" / "mobile" / "mobile-android" / "SKILL.md"
+    if not pb.is_file():
+        return "FAIL", "playbooks/mobile/mobile-android/SKILL.md missing"
+    text = pb.read_text(encoding="utf-8")
+    low = text.lower()
+    need = ("apk recon", "exported", "intent redirection", "lab-only", "adb", "apktool",
+            "jadx", "file:line", "manifest-lines", "definition of done", "limitations")
+    missing = [n for n in need if n not in low]
+    if missing:
+        return "FAIL", f"mobile-android missing contract terms: {missing}"
+    import ast
+    fence = chr(96) * 3
+    blocks = re.findall(fence + r"python\n(.*?)\n" + fence, text, re.S)
+    if not blocks:
+        return "FAIL", "mobile-android missing manifest analyzer python block"
+    for block in blocks:
+        try:
+            ast.parse(block)
+        except SyntaxError as exc:
+            return "FAIL", f"manifest analyzer syntax: {exc}"
+    tmp = Path(tempfile.mkdtemp(prefix="kratos-mobile-"))
+    try:
+        script = tmp / "apk-manifest.py"
+        script.write_text(blocks[0], encoding="utf-8")
+        manifest = tmp / "AndroidManifest.xml"
+        manifest.write_text(
+            '<?xml version="1.0" encoding="utf-8"?>\n'
+            '<manifest xmlns:android="http://schemas.android.com/apk/res/android" package="com.example.lab">\n'
+            '  <uses-permission android:name="android.permission.INTERNET"/>\n'
+            '  <application>\n'
+            '    <activity android:name=".MainActivity"/>\n'
+            '    <activity android:name=".ExportedActivity" android:exported="true">\n'
+            '      <intent-filter><action android:name="android.intent.action.VIEW"/>\n'
+            '        <category android:name="android.intent.category.DEFAULT"/>\n'
+            '        <data android:scheme="lab" android:host="open"/></intent-filter>\n'
+            '    </activity>\n'
+            '    <provider android:name=".DataProvider" android:authorities="com.example.lab.data" android:exported="true"/>\n'
+            '  </application>\n'
+            '</manifest>\n', encoding="utf-8")
+        rc, out = run([ctx.py, str(script), str(manifest)])
+        if rc != 0:
+            return "FAIL", f"manifest analyzer rc={rc}: {out[-160:]}"
+        if ("activity\t.ExportedActivity\ttrue" not in out
+                or "provider\t.DataProvider\ttrue" not in out
+                or "authorities=com.example.lab.data" not in out
+                or "scheme=lab" not in out or "host=open" not in out):
+            return "FAIL", f"manifest analyzer output unexpected: {out[:320]}"
+    finally:
+        shutil.rmtree(tmp, ignore_errors=True)
+    tools = (ROOT / "docker" / "tools.yml").read_text(encoding="utf-8")
+    for name, pkg in (("apktool", "packages: [apktool]"), ("jadx", "packages: [jadx]"),
+                      ("adb", "packages: [adb]")):
+        m = re.search(rf"^  - name: {re.escape(name)}\n(.*?)(?=^  - name: |\Z)", tools, re.M | re.S)
+        if not m or "profile: core" not in m.group(1) or pkg not in m.group(1):
+            return "FAIL", f"docker/tools.yml missing core {name} entry"
+    index = json.loads((ROOT / "playbooks" / "index.json").read_text(encoding="utf-8"))
+    if not any(p.get("name") == "mobile-android" and p.get("domain") == "mobile"
+               for p in index.get("playbooks", [])):
+        return "FAIL", "playbooks/index.json missing mobile/mobile-android"
+    synced = ROOT / ".agents" / "skills" / "mobile-android" / "SKILL.md"
+    if not synced.is_file():
+        return "FAIL", "mobile-android not synced into .agents/skills"
+    return "PASS", ""
+
+
 def impl_kx_scope_matrix(ctx):
     slug = "_verify-matrix"
     fixture(ctx, slug, "host:example.com\ncidr:203.0.113.0/24\nip:198.51.100.7\n")
@@ -1683,6 +1750,7 @@ IMPLS = {
     "patch_diff_contract": impl_patch_diff_contract,
     "taxonomy_backfill": impl_taxonomy_backfill,
     "code_review_contract": impl_code_review_contract,
+    "mobile_android_contract": impl_mobile_android_contract,
     "operator_handoff": impl_operator_handoff,
     "dod_limitations": impl_dod_limitations,
     "browser_proxy_capture": impl_browser_proxy_capture,

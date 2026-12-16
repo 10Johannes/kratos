@@ -199,6 +199,12 @@
       "needs": ["python"]
     },
     {
+      "id": "mobile-android-contract",
+      "title": "mobile-android playbook (APK recon, exported components, intent redirection, lab-only) + manifest analyzer + apktool/jadx/adb",
+      "impl": "mobile_android_contract",
+      "needs": ["python"]
+    },
+    {
       "id": "operator-handoff",
       "title": "ask_operator handoff (kx exit 10 pending, 2nd ask refused, complete/expiry resumes, docs)",
       "impl": "operator_handoff",
