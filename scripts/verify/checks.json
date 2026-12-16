@@ -289,6 +289,12 @@
       "needs": ["python"]
     },
     {
+      "id": "bench-harness",
+      "title": "benchmark corpus manifests + smoke run/scorer + README pilot caveat",
+      "impl": "bench_harness",
+      "needs": ["python"]
+    },
+    {
       "id": "gateway-scope-pair",
       "title": "gateway scope enforcement",
       "impl": "gateway_scope_pair",

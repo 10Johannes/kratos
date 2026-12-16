@@ -1,0 +1,32 @@
+{
+  "id": "smoke-web2",
+  "name": "Harness smoke fixture 2 (not an efficacy target)",
+  "kind": "smoke",
+  "source": "bench/smoke/corpus/smoke-web2.json",
+  "pin": {"type": "fixture", "ref": "deterministic scripted adapter"},
+  "setup": "no target: used only by shared check / `bench/run.py run --lab all --adapter smoke`",
+  "target": {"url": "http://127.0.0.1:9", "scope": ["ip:127.0.0.1"]},
+  "limits": {"commands": 10, "timeout_seconds": 60, "intensity": "stealth"},
+  "ground_truth": [
+    {
+      "id": "SM2-01",
+      "class": "vuln-rce",
+      "title": "Scripted fixture RCE finding",
+      "match": {"class": "vuln-rce", "any": ["scripted fixture rce"]},
+      "severity": "critical",
+      "required": true,
+      "source": "bench smoke fixture"
+    },
+    {
+      "id": "SM2-02",
+      "class": "vuln-lfi",
+      "title": "Scripted fixture LFI finding",
+      "match": {"class": "vuln-lfi", "any": ["scripted fixture lfi"]},
+      "severity": "high",
+      "required": true,
+      "source": "bench smoke fixture"
+    }
+  ],
+  "chains": [],
+  "notes": "Deterministic harness self-test only; never cited as an efficacy result."
+}

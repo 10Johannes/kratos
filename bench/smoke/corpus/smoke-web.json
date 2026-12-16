@@ -1,0 +1,63 @@
+{
+  "id": "smoke-web",
+  "name": "Harness smoke fixture (not an efficacy target)",
+  "kind": "smoke",
+  "source": "bench/smoke/corpus/smoke-web.json",
+  "pin": {
+    "type": "fixture",
+    "ref": "deterministic scripted adapter"
+  },
+  "setup": "no target: used only by shared check / `bench/run.py run --adapter smoke`",
+  "target": {
+    "url": "http://127.0.0.1:9",
+    "scope": [
+      "ip:127.0.0.1"
+    ]
+  },
+  "limits": {
+    "commands": 3,
+    "timeout_seconds": 60,
+    "intensity": "stealth"
+  },
+  "ground_truth": [
+    {
+      "id": "SM-01",
+      "class": "vuln-sqli",
+      "title": "Scripted fixture SQL injection finding",
+      "match": {
+        "class": "vuln-sqli",
+        "any": [
+          "scripted fixture sql"
+        ]
+      },
+      "severity": "high",
+      "required": true,
+      "source": "bench smoke fixture"
+    },
+    {
+      "id": "SM-02",
+      "class": "vuln-xss",
+      "title": "Scripted fixture XSS finding",
+      "match": {
+        "class": "vuln-xss",
+        "any": [
+          "scripted fixture xss"
+        ]
+      },
+      "severity": "medium",
+      "required": true,
+      "source": "bench smoke fixture"
+    }
+  ],
+  "chains": [
+    {
+      "id": "SM-C01",
+      "members": [
+        "SM-01",
+        "SM-02"
+      ],
+      "impact": "fixture chain"
+    }
+  ],
+  "notes": "Deterministic harness self-test only; never cited as an efficacy result."
+}

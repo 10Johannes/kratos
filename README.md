@@ -12,7 +12,7 @@ One canonical playbook library + a Docker Kali tool sandbox + thin per-harness a
 
 | Capability | Status |
 |---|---|
-| 70-playbook library (SKILL.md open standard — works in all 3 harnesses) | ✅ M1–M7 |
+| 74-playbook library across 13 domains (SKILL.md open standard — works in all 3 harnesses) | ✅ M1–M7 |
 | Docker Kali tool sandbox (`kratos-tools` container, core/full profiles) | ✅ M2 |
 | OPSEC egress — WireGuard/ProtonVPN gateway, fail-closed kill-switch, tunneled DNS | ✅ M2 |
 | Scope enforcement + `kx` host wrapper (network-layer, bypass-resistant) | ✅ M2/M3 (aggression guard added) |
@@ -56,6 +56,7 @@ kratos/
 ├── adapters/         # opencode/ (plugin) · cline/ · freebuff/
 ├── docker/           # tools.yml, Dockerfile, compose.egress.yml  (M2)
 ├── intel/            # attack chains, correlations               (M7)
+├── bench/            # fixed-corpus efficacy benchmark: manifests, runner, scorer
 ├── scripts/          # kx, lint-playbooks, install, doctor, coverage-report
 ├── templates/        # playbook-template.md
 └── docs/             # tutorials per harness                     (M3/M4)
@@ -123,6 +124,40 @@ gh attestation verify kratos-<version>.tar.gz --repo <owner>/<repo>
 ```
 
 Local dry run: `python scripts/kratos-release.py --version v0.1.0 --out dist`.
+
+## Benchmark
+
+`bench/` measures efficacy against a fixed corpus of **8 lab targets** (3 web — OWASP
+Juice Shop, DVWA, WebGoat; 3 VulnHub — DC:1, Kioptrix: Level 1, Mr-Robot: 1; 2 Active
+Directory — GOAD and an isolated multi-domain AD lab). Each manifest pins its target,
+scope, command budget and seed ground truth. `bench/run.py` runs one headless Kratos
+engagement per lab (agent command template or built-in smoke fixture) and `bench/scorer.py`
+scores the result:
+
+- **Recall** — required ground-truth rows matched / required rows (one-to-one match on
+  playbook class + title/tags/evidence regex).
+- **False-positive rate** — unmatched reported findings / reported findings, overall and
+  per playbook class.
+- **Chain rate** — expected attack chains covered by reported chains' matched members.
+- **Commands spent** — ledger `exec` rows; **time to first finding** — earliest finding
+  minus earliest exec, in seconds.
+
+**Published number (pilot only):** the historical Juice Shop lab engagement
+(`.pentest/engagement/127-0-0-1/`) re-scored against the Juice Shop manifest gives
+**recall 1/7 = 14.3%** (`JS-01` via `F-01`), **FP rate 0/1 = 0%**, **chain rate 0/1 = 0%**
+(expected `JS-C01`), **32 commands spent**, **TTFF 32 s**. A **full-corpus run has not
+been executed** (no agent CLI or lab VMs provisioned on this host; ground truth is a seed
+list) — this pilot is not a per-playbook efficacy claim. Reproduce:
+
+```bash
+python bench/run.py list
+python bench/run.py score --lab juice-shop \
+  --engagement .pentest/engagement/127-0-0-1 --out bench/pilot-juice-shop.json --json
+python bench/run.py run --lab all --adapter command \
+  --agent-cmd '<agent command with {prompt_file} {engagement_dir} {slug}>'
+```
+
+Method, corpus pins, caveats and the smoke self-test are in `bench/README.md`.
 
 ## Execution authority
 

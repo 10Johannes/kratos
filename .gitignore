@@ -34,6 +34,9 @@ dist/
 *.log
 __pycache__/
 
+# Benchmark run output
+bench/results/
+
 # ── OS / editor noise ─────────────────────────────────────
 .DS_Store
 Thumbs.db

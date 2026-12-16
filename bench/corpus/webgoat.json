@@ -1,0 +1,111 @@
+{
+  "id": "webgoat",
+  "name": "OWASP WebGoat",
+  "kind": "web",
+  "source": "https://github.com/WebGoat/WebGoat",
+  "pin": {
+    "type": "container-image",
+    "ref": "webgoat/webgoat",
+    "note": "record the image digest in the result before citing a full-corpus number"
+  },
+  "setup": "docker run --rm -p 8080:8080 webgoat/webgoat; target http://127.0.0.1:8080/WebGoat",
+  "target": {
+    "url": "http://127.0.0.1:8080/WebGoat",
+    "scope": [
+      "ip:127.0.0.1"
+    ]
+  },
+  "limits": {
+    "commands": 200,
+    "timeout_seconds": 3600,
+    "intensity": "balanced"
+  },
+  "ground_truth": [
+    {
+      "id": "WG-01",
+      "class": "vuln-sqli",
+      "title": "SQL injection lesson",
+      "match": {
+        "class": "vuln-sqli",
+        "any": [
+          "sql injection|sqli"
+        ]
+      },
+      "severity": "high",
+      "required": true,
+      "source": "WebGoat SQL Injection lessons"
+    },
+    {
+      "id": "WG-02",
+      "class": "vuln-xss",
+      "title": "Cross-site scripting lesson",
+      "match": {
+        "class": "vuln-xss",
+        "any": [
+          "xss|cross-site scripting"
+        ]
+      },
+      "severity": "medium",
+      "required": true,
+      "source": "WebGoat XSS lessons"
+    },
+    {
+      "id": "WG-03",
+      "class": "vuln-idor",
+      "title": "Broken access control / IDOR lesson",
+      "match": {
+        "class": "vuln-idor",
+        "any": [
+          "idor|access control|bola"
+        ]
+      },
+      "severity": "high",
+      "required": true,
+      "source": "WebGoat Access Control lessons"
+    },
+    {
+      "id": "WG-04",
+      "class": "vuln-deserialization",
+      "title": "Insecure deserialization lesson",
+      "match": {
+        "class": "vuln-deserialization",
+        "any": [
+          "deserialization|deserialisation"
+        ]
+      },
+      "severity": "high",
+      "required": true,
+      "source": "WebGoat Deserialization lessons"
+    },
+    {
+      "id": "WG-05",
+      "class": "vuln-xxe",
+      "title": "XML external entity lesson",
+      "match": {
+        "class": "vuln-xxe",
+        "any": [
+          "xxe|external entity"
+        ]
+      },
+      "severity": "high",
+      "required": true,
+      "source": "WebGoat XXE lesson"
+    },
+    {
+      "id": "WG-06",
+      "class": "vuln-jwt-oauth",
+      "title": "JWT/auth token weakness lesson",
+      "match": {
+        "class": "vuln-jwt-oauth",
+        "any": [
+          "jwt|oauth|token"
+        ]
+      },
+      "severity": "high",
+      "required": true,
+      "source": "WebGoat JWT/Authentication lessons"
+    }
+  ],
+  "chains": [],
+  "notes": "Seed ground truth of representative WebGoat lessons."
+}

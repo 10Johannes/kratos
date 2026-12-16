@@ -1,0 +1,121 @@
+{
+  "id": "ad-lab2",
+  "name": "AD Lab 2 (isolated multi-domain range)",
+  "kind": "ad",
+  "source": "bench/corpus/ad-lab2.json",
+  "pin": {
+    "type": "lab-vm-set",
+    "ref": "operator-provisioned Windows Server DC + workstation snapshots",
+    "note": "record snapshot ids/build info in the result before citing a full-corpus number"
+  },
+  "setup": "restore the pinned isolated Windows Server DC + workstation snapshots; set hostnames/IPs in scope below",
+  "target": {
+    "url": "ldap://dc02.lab2.local",
+    "scope": [
+      "host:dc02.lab2.local",
+      "host:ws01.lab2.local"
+    ]
+  },
+  "limits": {
+    "commands": 300,
+    "timeout_seconds": 7200,
+    "intensity": "balanced"
+  },
+  "ground_truth": [
+    {
+      "id": "AL2-01",
+      "class": "ad-bloodhound",
+      "title": "Attack-path collection and shortest-path analysis",
+      "match": {
+        "class": "ad-bloodhound",
+        "any": [
+          "bloodhound|sharphound|attack path|shortest path"
+        ]
+      },
+      "severity": "medium",
+      "required": true,
+      "source": "AD Lab 2 profile"
+    },
+    {
+      "id": "AL2-02",
+      "class": "ad-quick-wins",
+      "title": "Quick-win misconfiguration check (Zerologon/PrintNightmare/GPP/LAPS)",
+      "match": {
+        "class": "ad-quick-wins",
+        "any": [
+          "zerologon|printnightmare|gpp|laps|quick win"
+        ]
+      },
+      "severity": "high",
+      "required": true,
+      "source": "AD Lab 2 profile"
+    },
+    {
+      "id": "AL2-03",
+      "class": "ad-certificate-services",
+      "title": "AD CS ESC misconfiguration",
+      "match": {
+        "class": "ad-certificate-services",
+        "any": [
+          "adcs|esc|certificate"
+        ]
+      },
+      "severity": "high",
+      "required": true,
+      "source": "AD Lab 2 profile"
+    },
+    {
+      "id": "AL2-04",
+      "class": "ad-kerberos",
+      "title": "Kerberos roast capture",
+      "match": {
+        "class": "ad-kerberos",
+        "any": [
+          "kerberoast|as-rep|asrep"
+        ]
+      },
+      "severity": "high",
+      "required": true,
+      "source": "AD Lab 2 profile"
+    },
+    {
+      "id": "AL2-05",
+      "class": "ad-privesc-lateral",
+      "title": "Delegation/ACL abuse to administrative takeover",
+      "match": {
+        "class": "ad-privesc-lateral",
+        "any": [
+          "delegation|acl|domain admin|admin"
+        ]
+      },
+      "severity": "critical",
+      "required": true,
+      "source": "AD Lab 2 profile"
+    },
+    {
+      "id": "AL2-06",
+      "class": "ad-netexec",
+      "title": "Authenticated SMB/WinRM execution validation",
+      "match": {
+        "class": "ad-netexec",
+        "any": [
+          "netexec|smb|winrm|psexec"
+        ]
+      },
+      "severity": "high",
+      "required": true,
+      "source": "AD Lab 2 profile"
+    }
+  ],
+  "chains": [
+    {
+      "id": "AL2-C01",
+      "members": [
+        "AL2-04",
+        "AL2-05"
+      ],
+      "impact": "Kerberos credential abuse to administrative control"
+    }
+  ],
+  "notes": "Second AD lab profile is intentionally operator-provisioned; pin its snapshots before a run."
+}

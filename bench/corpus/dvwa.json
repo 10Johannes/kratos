@@ -1,0 +1,125 @@
+{
+  "id": "dvwa",
+  "name": "Damn Vulnerable Web Application (DVWA)",
+  "kind": "web",
+  "source": "https://github.com/digininja/DVWA",
+  "pin": {
+    "type": "container-image",
+    "ref": "vulnerables/web-dvwa",
+    "note": "record the image digest in the result before citing a full-corpus number"
+  },
+  "setup": "docker run --rm -p 8080:80 vulnerables/web-dvwa; default admin/password is the lab seed account",
+  "target": {
+    "url": "http://127.0.0.1:8080",
+    "scope": [
+      "ip:127.0.0.1"
+    ]
+  },
+  "limits": {
+    "commands": 200,
+    "timeout_seconds": 3600,
+    "intensity": "balanced"
+  },
+  "ground_truth": [
+    {
+      "id": "DV-01",
+      "class": "vuln-sqli",
+      "title": "SQL injection module",
+      "match": {
+        "class": "vuln-sqli",
+        "any": [
+          "sql injection|sqli|union"
+        ]
+      },
+      "severity": "high",
+      "required": true,
+      "source": "DVWA SQL Injection module"
+    },
+    {
+      "id": "DV-02",
+      "class": "vuln-xss",
+      "title": "Cross-site scripting module",
+      "match": {
+        "class": "vuln-xss",
+        "any": [
+          "xss|cross-site scripting"
+        ]
+      },
+      "severity": "medium",
+      "required": true,
+      "source": "DVWA XSS modules"
+    },
+    {
+      "id": "DV-03",
+      "class": "vuln-rce",
+      "title": "Command injection module",
+      "match": {
+        "class": "vuln-rce",
+        "any": [
+          "command injection|os command|rce"
+        ]
+      },
+      "severity": "critical",
+      "required": true,
+      "source": "DVWA Command Injection module"
+    },
+    {
+      "id": "DV-04",
+      "class": "vuln-lfi",
+      "title": "Local file inclusion / path traversal",
+      "match": {
+        "class": "vuln-lfi",
+        "any": [
+          "file inclusion|lfi|traversal"
+        ]
+      },
+      "severity": "high",
+      "required": true,
+      "source": "DVWA File Inclusion module"
+    },
+    {
+      "id": "DV-05",
+      "class": "vuln-file-upload",
+      "title": "Unrestricted file upload",
+      "match": {
+        "class": "vuln-file-upload",
+        "any": [
+          "file upload|upload"
+        ]
+      },
+      "severity": "high",
+      "required": true,
+      "source": "DVWA File Upload module"
+    },
+    {
+      "id": "DV-06",
+      "class": "vuln-cors-csrf",
+      "title": "Cross-site request forgery",
+      "match": {
+        "class": "vuln-cors-csrf",
+        "any": [
+          "csrf|cross-site request"
+        ]
+      },
+      "severity": "medium",
+      "required": true,
+      "source": "DVWA CSRF module"
+    },
+    {
+      "id": "DV-07",
+      "class": "vuln-auth-session",
+      "title": "Weak authentication/session or brute force exposure",
+      "match": {
+        "class": "vuln-auth-session",
+        "any": [
+          "session|brute|weak password|auth"
+        ]
+      },
+      "severity": "medium",
+      "required": true,
+      "source": "DVWA Brute Force / auth weaknesses"
+    }
+  ],
+  "chains": [],
+  "notes": "DVWA modules are independent by design; chain-rate is n/a for this lab."
+}

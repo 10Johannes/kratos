@@ -2018,6 +2018,224 @@ def impl_criticality_gate(ctx):
         cleanup(slug)
 
 
+def impl_bench_harness(ctx):
+    """7.1/7.2: corpus manifests + runner/scorer smoke fixture + score + README pilot numbers."""
+    problems = []
+    corpus_dir = ROOT / "bench" / "corpus"
+    manifests = sorted(corpus_dir.glob("*.json")) if corpus_dir.is_dir() else []
+    if len(manifests) != 8:
+        return "FAIL", f"bench/corpus has {len(manifests)} manifests (want 8)"
+    kinds = {"web": 0, "vulnhub": 0, "ad": 0}
+    seen_ids = set()
+    for path in manifests:
+        try:
+            lab = json.loads(path.read_text(encoding="utf-8-sig"))
+        except (OSError, json.JSONDecodeError) as exc:
+            problems.append(f"{path.name}: unreadable ({exc})")
+            continue
+        for key in ("id", "name", "kind", "source", "pin", "setup", "target", "limits",
+                    "ground_truth"):
+            if key not in lab or lab.get(key) in (None, "", [], {}):
+                problems.append(f"{path.name}: missing {key}")
+        if "chains" not in lab:
+            problems.append(f"{path.name}: missing chains")
+        lid = lab.get("id")
+        if lid in seen_ids:
+            problems.append(f"duplicate lab id {lid}")
+        seen_ids.add(lid)
+        if lab.get("kind") in kinds:
+            kinds[lab["kind"]] += 1
+        pin = lab.get("pin") or {}
+        if not isinstance(pin, dict) or not pin.get("ref"):
+            problems.append(f"{path.name}: pin.ref missing")
+        limits = lab.get("limits") or {}
+        for k in ("commands", "timeout_seconds"):
+            if not isinstance(limits.get(k), int) or limits.get(k) <= 0:
+                problems.append(f"{path.name}: limits.{k} must be a positive int")
+        gts = lab.get("ground_truth") or []
+        if len(gts) < 3:
+            problems.append(f"{path.name}: fewer than 3 ground-truth rows")
+        gt_ids = set()
+        for gt in gts:
+            for k in ("id", "class", "title", "match", "severity", "source"):
+                if not gt.get(k):
+                    problems.append(f"{path.name}: ground truth row missing {k}")
+            gid = gt.get("id")
+            if gid in gt_ids:
+                problems.append(f"{path.name}: duplicate ground-truth id {gid}")
+            gt_ids.add(gid)
+            match = gt.get("match") or {}
+            if not isinstance(match, dict) or not match.get("class") or not isinstance(match.get("any"), list) \
+                    or not match.get("any"):
+                problems.append(f"{path.name}: {gid} match needs class + non-empty any")
+            else:
+                for pat in match.get("any") or []:
+                    try:
+                        re.compile(str(pat))
+                    except re.error:
+                        problems.append(f"{path.name}: {gid} bad regex {pat!r}")
+        chains = lab.get("chains") or []
+        if not isinstance(chains, list):
+            problems.append(f"{path.name}: chains must be a list")
+        for ch in chains:
+            members = ch.get("members") or []
+            if not ch.get("id") or len(members) < 2:
+                problems.append(f"{path.name}: chain needs id and >=2 members")
+            if not set(map(str, members)) <= {str(x) for x in gt_ids}:
+                problems.append(f"{path.name}: chain {ch.get('id')} references unknown GT id")
+    if kinds != {"web": 3, "vulnhub": 3, "ad": 2}:
+        problems.append(f"corpus kind counts {kinds} (want web 3, vulnhub 3, ad 2)")
+
+    def parse_stdout_json(out):
+        idx = out.find("{")
+        if idx < 0:
+            raise ValueError("no JSON object in output: " + out[-160:])
+        return json.loads(out[idx:])
+
+    smoke_slugs = ["bench-smoke-web", "bench-smoke-web2"]
+    try:
+        with tempfile.TemporaryDirectory(prefix="kratos-bench-") as td:
+            tdp = Path(td)
+            rc, out = run([ctx.py, str(ROOT / "bench" / "run.py"), "run", "--lab", "all",
+                           "--corpus", str(ROOT / "bench" / "smoke" / "corpus"), "--adapter", "smoke",
+                           "--out-dir", str(tdp), "--cleanup", "--json"], timeout=180)
+            if rc != 0:
+                return "FAIL", f"bench smoke run failed rc={rc}: {out[-200:]}"
+            try:
+                payload = parse_stdout_json(out)
+            except (ValueError, json.JSONDecodeError) as exc:
+                return "FAIL", f"bench smoke output unparseable: {exc}"
+            summary = payload.get("summary") or {}
+            sm = summary.get("metrics") or {}
+            smoke_ids = ["smoke-web", "smoke-web2"]
+            want_sm = {"recall": 1.0, "gt_required": 4, "gt_matched": 4, "findings_reported": 6,
+                       "false_positives": 2, "fp_rate": 0.3333, "chain_rate": 1.0,
+                       "chains_expected": 1, "chains_matched": 1, "commands_spent": 6}
+            if summary.get("labs") != 2 or sorted(summary.get("lab_ids") or []) != smoke_ids:
+                problems.append(f"smoke summary labs wrong: {summary.get('lab_ids')}")
+            for key, want in want_sm.items():
+                if sm.get(key) != want:
+                    problems.append(f"smoke summary {key}={sm.get(key)} (want {want})")
+            mean_ttff = sm.get("mean_time_to_first_finding_seconds")
+            if not isinstance(mean_ttff, (int, float)) or not (85.0 <= mean_ttff <= 100.0):
+                problems.append(f"smoke summary mean_ttff={mean_ttff} (want ~90)")
+            for r in payload.get("results") or []:
+                t = (r.get("metrics") or {}).get("time_to_first_finding_seconds")
+                if not isinstance(t, (int, float)) or not (85.0 <= t <= 100.0):
+                    problems.append(f"smoke result {r.get('lab')} ttff={t} (want ~90)")
+            names = {p.name for p in tdp.iterdir()}
+            for lab_id in smoke_ids:
+                if f"prompt-{lab_id}.md" not in names:
+                    problems.append(f"smoke prompt missing for {lab_id}")
+                if f"agent-{lab_id}.log" in names:
+                    problems.append(f"smoke unexpectedly wrote agent log for {lab_id}")
+            if not any(n.startswith("result-smoke-web-") and n.endswith(".json") for n in names) or \
+                    not any(n.startswith("result-smoke-web-") and n.endswith(".md") for n in names):
+                problems.append("smoke per-lab result files missing")
+            if not any(n.startswith("summary-") and n.endswith(".json") for n in names) or \
+                    not any(n.startswith("summary-") and n.endswith(".md") for n in names):
+                problems.append("smoke summary files missing")
+            prompt_file = tdp / "prompt-smoke-web.md"
+            if prompt_file.is_file():
+                pt = prompt_file.read_text(encoding="utf-8")
+                if "SM-01" in pt or "Scripted fixture" in pt:
+                    problems.append("prompt leaked ground truth")
+            for slug in smoke_slugs:
+                for base in ("engagement", "guard"):
+                    if (ROOT / ".pentest" / base / slug).exists():
+                        problems.append(f"--cleanup left .pentest/{base}/{slug}")
+
+        # scorer: findings.json path (exact metrics) from a temp engagement
+        with tempfile.TemporaryDirectory(prefix="kratos-bench-score-") as td:
+            eng = Path(td) / "eng"
+            eng.mkdir(parents=True)
+            findings = {"engagement": "fixture", "findings": [
+                {"id": "F-01", "title": "SQL injection in login endpoint (auth bypass to admin)",
+                 "severity": "critical", "class": "vuln-sqli", "tags": ["T1190"],
+                 "evidence": "evidence/f-01/", "recorded": "2026-01-01T00:01:40Z", "status": "open"},
+                {"id": "F-02", "title": "Weak TLS cipher suite accepted on the login endpoint",
+                 "severity": "medium", "class": "vuln-ssl-tls", "tags": [],
+                 "evidence": "evidence/f-02/", "recorded": "2026-01-01T00:02:00Z", "status": "open"},
+            ]}
+            (eng / "findings.json").write_text(json.dumps(findings), encoding="utf-8")
+            with (eng / "ledger.jsonl").open("w", encoding="utf-8", newline="\n") as fh:
+                for i in range(5):
+                    fh.write(json.dumps({"ts": f"2026-01-01T00:00:{i * 10:02d}Z", "event": "exec",
+                                         "cmd": "echo fixture"}) + "\n")
+                fh.write(json.dumps({"ts": "2026-01-01T00:00:50Z", "event": "scope_approve"}) + "\n")
+            rc, out = run([ctx.py, str(ROOT / "bench" / "run.py"), "score", "--lab", "juice-shop",
+                           "--engagement", str(eng), "--json"], timeout=60)
+            if rc != 0:
+                return "FAIL", f"bench score failed rc={rc}: {out[-160:]}"
+            try:
+                res = parse_stdout_json(out)
+            except (ValueError, json.JSONDecodeError) as exc:
+                return "FAIL", f"bench score output unparseable: {exc}"
+            m = res.get("metrics") or {}
+            want_m = {"recall": 0.1429, "gt_required": 7, "gt_matched": 1,
+                      "findings_reported": 2, "false_positives": 1, "fp_rate": 0.5,
+                      "chain_rate": 0.0, "chains_expected": 1, "chains_matched": 0,
+                      "commands_spent": 5, "time_to_first_finding_seconds": 100.0}
+            for key, want in want_m.items():
+                if m.get(key) != want:
+                    problems.append(f"score {key}={m.get(key)} (want {want})")
+            pc = res.get("per_class") or {}
+            if (pc.get("vuln-sqli") or {}).get("recall") != 1.0:
+                problems.append("per-class recall for vuln-sqli != 1.0")
+            if (pc.get("vuln-ssl-tls") or {}).get("fp_rate") != 1.0:
+                problems.append("per-class fp_rate for vuln-ssl-tls != 1.0")
+
+            # scorer: findings.md fallback parser when findings.json is absent
+            eng2 = Path(td) / "eng-md"
+            eng2.mkdir()
+            (eng2 / "findings.md").write_text(
+                "# Findings\n\n## F-01 SQL injection in login endpoint (auth bypass) -- Critical\n\n"
+                "- Class: vuln-sqli  \u00b7  CVSS: n/a  \u00b7  Tags: none\n"
+                "- Target: http://127.0.0.1:3000   Evidence: evidence/f-01/\n"
+                "- Summary: s\n- PoC: p\n", encoding="utf-8")
+            rc2, out2 = run([ctx.py, str(ROOT / "bench" / "run.py"), "score", "--lab", "juice-shop",
+                             "--engagement", str(eng2), "--json"], timeout=60)
+            if rc2 != 0:
+                problems.append(f"bench score md-fallback failed rc={rc2}")
+            else:
+                try:
+                    res2 = parse_stdout_json(out2)
+                except (ValueError, json.JSONDecodeError) as exc:
+                    problems.append(f"bench score md-fallback unparseable: {exc}")
+                else:
+                    m2 = res2.get("metrics") or {}
+                    if (m2.get("findings_reported"), m2.get("gt_matched"), m2.get("recall"),
+                            m2.get("commands_spent"), m2.get("time_to_first_finding_seconds")) != (1, 1, 0.1429, 0, None):
+                        problems.append(f"md-fallback metrics wrong: {m2}")
+    finally:
+        for slug in smoke_slugs:
+            for base in ("engagement", "guard"):
+                shutil.rmtree(ROOT / ".pentest" / base / slug, ignore_errors=True)
+
+    # 7.2: docs publish corpus + method + pilot number with its caveat
+    readme = (ROOT / "README.md")
+    bench_readme = ROOT / "bench" / "README.md"
+    if not bench_readme.is_file():
+        problems.append("bench/README.md missing")
+    else:
+        btxt = re.sub(r"\s+", " ", bench_readme.read_text(encoding="utf-8-sig")).lower()
+        for needle in ("status: pilot only", "ground truth is a seed list", "bench-harness",
+                       "pilot result", "14.3%", "32 commands", "bench/run.py score"):
+            if needle not in btxt:
+                problems.append(f"bench/README.md missing '{needle}'")
+    if readme.is_file():
+        rtxt = re.sub(r"\s+", " ", readme.read_text(encoding="utf-8-sig")).lower()
+        for needle in ("## benchmark", "juice shop", "dvwa", "webgoat", "vulnhub", "goad",
+                       "recall", "false-positive rate", "chain rate", "commands spent",
+                       "14.3%", "pilot only", "full-corpus run has not been executed",
+                       "bench/readme.md"):
+            if needle not in rtxt:
+                problems.append(f"README.md missing '{needle}'")
+    if problems:
+        return "FAIL", "; ".join(problems[:8])
+    return "PASS", ""
+
+
 def impl_gateway_scope_pair(ctx):
     if not ctx.docker_ok:
         return "SKIP", "docker daemon not running"
@@ -2085,6 +2303,7 @@ IMPLS = {
     "w5_criticality_artifacts": impl_w5_criticality_artifacts,
     "archive_rotation_safety": impl_archive_rotation_safety,
     "release_supply_chain": impl_release_supply_chain,
+    "bench_harness": impl_bench_harness,
     "operator_handoff": impl_operator_handoff,
     "dod_limitations": impl_dod_limitations,
     "browser_proxy_capture": impl_browser_proxy_capture,

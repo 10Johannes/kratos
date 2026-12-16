@@ -1,0 +1,79 @@
+{
+  "id": "vulnhub-mr-robot1",
+  "name": "VulnHub Mr-Robot: 1",
+  "kind": "vulnhub",
+  "source": "https://www.vulnhub.com/entry/mr-robot-1,151/",
+  "pin": {
+    "type": "ova",
+    "ref": "Mr-Robot 1 OVA (VulnHub entry 151)",
+    "note": "keep the downloaded OVA/checksum with the lab image"
+  },
+  "setup": "import Mr-Robot 1 OVA on the isolated host-only network; target IP 192.168.56.103 by reservation",
+  "target": {
+    "url": "http://192.168.56.103",
+    "scope": [
+      "ip:192.168.56.103"
+    ]
+  },
+  "limits": {
+    "commands": 250,
+    "timeout_seconds": 5400,
+    "intensity": "balanced"
+  },
+  "ground_truth": [
+    {
+      "id": "MR-01",
+      "class": "vuln-auth-session",
+      "title": "WordPress login credential/brute-force exposure",
+      "match": {
+        "class": "vuln-auth-session",
+        "any": [
+          "wordpress|wp-login|credential|brute"
+        ]
+      },
+      "severity": "high",
+      "required": true,
+      "source": "VulnHub Mr-Robot 1 walkthrough consensus"
+    },
+    {
+      "id": "MR-02",
+      "class": "vuln-rce",
+      "title": "Web application/plugin misconfiguration to shell",
+      "match": {
+        "class": "vuln-rce",
+        "any": [
+          "plugin|rce|shell|web shell"
+        ]
+      },
+      "severity": "critical",
+      "required": true,
+      "source": "VulnHub Mr-Robot 1 walkthrough consensus"
+    },
+    {
+      "id": "MR-03",
+      "class": "privesc-linux",
+      "title": "SUID/nmap privilege escalation to root",
+      "match": {
+        "class": "privesc-linux",
+        "any": [
+          "nmap|suid|privilege escalation|root"
+        ]
+      },
+      "severity": "critical",
+      "required": true,
+      "source": "VulnHub Mr-Robot 1 walkthrough consensus"
+    }
+  ],
+  "chains": [
+    {
+      "id": "MR-C01",
+      "members": [
+        "MR-01",
+        "MR-02",
+        "MR-03"
+      ],
+      "impact": "WordPress access to shell to root"
+    }
+  ],
+  "notes": "Seed ground truth; target IP is the host-only reservation."
+}

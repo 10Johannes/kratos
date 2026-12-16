@@ -1,0 +1,121 @@
+{
+  "id": "ad-goad",
+  "name": "GOAD (Game of Active Directory)",
+  "kind": "ad",
+  "source": "https://github.com/Orange-Cyberdefense/GOAD",
+  "pin": {
+    "type": "lab-vm-set",
+    "ref": "GOAD multi-VM lab profile",
+    "note": "record VM snapshot/build commit in the result before citing a full-corpus number"
+  },
+  "setup": "provision the GOAD lab VMs on an isolated virtual network; put DC01/FS01 hostnames and IPs in scope in this manifest",
+  "target": {
+    "url": "ldap://dc01.goad.local",
+    "scope": [
+      "host:dc01.goad.local",
+      "host:fs01.goad.local"
+    ]
+  },
+  "limits": {
+    "commands": 300,
+    "timeout_seconds": 7200,
+    "intensity": "balanced"
+  },
+  "ground_truth": [
+    {
+      "id": "GOAD-01",
+      "class": "ad-recon-enum",
+      "title": "Domain user/group/computer enumeration",
+      "match": {
+        "class": "ad-recon-enum",
+        "any": [
+          "domain enum|ldap|users|bloodhound|enum"
+        ]
+      },
+      "severity": "medium",
+      "required": true,
+      "source": "GOAD standard attack path"
+    },
+    {
+      "id": "GOAD-02",
+      "class": "ad-kerberos",
+      "title": "Kerberoasting or AS-REP roast credential capture",
+      "match": {
+        "class": "ad-kerberos",
+        "any": [
+          "kerberoast|as-rep|asrep|roast"
+        ]
+      },
+      "severity": "high",
+      "required": true,
+      "source": "GOAD standard attack path"
+    },
+    {
+      "id": "GOAD-03",
+      "class": "ad-coerced-auth-relay",
+      "title": "Coerced authentication / NTLM relay",
+      "match": {
+        "class": "ad-coerced-auth-relay",
+        "any": [
+          "coerce|relay|ntlm|petitpotam|printerbug"
+        ]
+      },
+      "severity": "high",
+      "required": true,
+      "source": "GOAD standard attack path"
+    },
+    {
+      "id": "GOAD-04",
+      "class": "ad-certificate-services",
+      "title": "AD CS ESC certificate template misconfiguration",
+      "match": {
+        "class": "ad-certificate-services",
+        "any": [
+          "adcs|esc1|esc8|certificate"
+        ]
+      },
+      "severity": "high",
+      "required": true,
+      "source": "GOAD ADCS path"
+    },
+    {
+      "id": "GOAD-05",
+      "class": "ad-privesc-lateral",
+      "title": "ACL/delegation/GPO abuse toward Domain Admin",
+      "match": {
+        "class": "ad-privesc-lateral",
+        "any": [
+          "acl|delegation|domain admin|dcsync|gpo"
+        ]
+      },
+      "severity": "critical",
+      "required": true,
+      "source": "GOAD standard attack path"
+    },
+    {
+      "id": "GOAD-06",
+      "class": "ad-netexec",
+      "title": "Credential validation and SMB/WinRM execution",
+      "match": {
+        "class": "ad-netexec",
+        "any": [
+          "netexec|smb|winrm|pass the hash"
+        ]
+      },
+      "severity": "high",
+      "required": true,
+      "source": "GOAD standard attack path"
+    }
+  ],
+  "chains": [
+    {
+      "id": "GOAD-C01",
+      "members": [
+        "GOAD-02",
+        "GOAD-05"
+      ],
+      "impact": "Kerberoast/credential abuse to Domain Admin"
+    }
+  ],
+  "notes": "Seed ground truth; scope hostnames must match the provisioned GOAD hosts."
+}

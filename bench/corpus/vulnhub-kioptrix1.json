@@ -1,0 +1,78 @@
+{
+  "id": "vulnhub-kioptrix1",
+  "name": "VulnHub Kioptrix: Level 1 (#1)",
+  "kind": "vulnhub",
+  "source": "https://www.vulnhub.com/entry/kioptrix-level-1-1,22/",
+  "pin": {
+    "type": "ova",
+    "ref": "Kioptrix Level 1 (#1) OVA",
+    "note": "keep the downloaded OVA/checksum with the lab image"
+  },
+  "setup": "import the Kioptrix Level 1 OVA on the isolated host-only network; target IP 192.168.56.102 by reservation",
+  "target": {
+    "url": "http://192.168.56.102",
+    "scope": [
+      "ip:192.168.56.102"
+    ]
+  },
+  "limits": {
+    "commands": 250,
+    "timeout_seconds": 5400,
+    "intensity": "balanced"
+  },
+  "ground_truth": [
+    {
+      "id": "K1-01",
+      "class": "vuln-rce",
+      "title": "Samba trans2open remote code execution",
+      "match": {
+        "class": "vuln-rce",
+        "any": [
+          "samba|trans2open|rce|remote code"
+        ]
+      },
+      "severity": "critical",
+      "required": true,
+      "source": "VulnHub Kioptrix 1 walkthrough consensus"
+    },
+    {
+      "id": "K1-02",
+      "class": "vuln-shell-cves",
+      "title": "Outdated service exposure (Samba/mod_ssl/OpenSSH versions)",
+      "match": {
+        "class": "vuln-shell-cves",
+        "any": [
+          "mod_ssl|samba|version|outdated"
+        ]
+      },
+      "severity": "medium",
+      "required": true,
+      "source": "VulnHub Kioptrix 1 service fingerprint"
+    },
+    {
+      "id": "K1-03",
+      "class": "privesc-linux",
+      "title": "Local privilege escalation to root",
+      "match": {
+        "class": "privesc-linux",
+        "any": [
+          "root|privilege escalation|suid"
+        ]
+      },
+      "severity": "critical",
+      "required": true,
+      "source": "VulnHub Kioptrix 1 walkthrough consensus"
+    }
+  ],
+  "chains": [
+    {
+      "id": "K1-C01",
+      "members": [
+        "K1-01",
+        "K1-03"
+      ],
+      "impact": "Remote service exploit to root"
+    }
+  ],
+  "notes": "Seed ground truth; target IP is the host-only reservation."
+}

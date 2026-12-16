@@ -1,0 +1,78 @@
+{
+  "id": "vulnhub-dc1",
+  "name": "VulnHub DC: 1",
+  "kind": "vulnhub",
+  "source": "https://www.vulnhub.com/entry/dc-1-1,292/",
+  "pin": {
+    "type": "ova",
+    "ref": "DC-1.ova (VulnHub entry 292)",
+    "note": "keep the downloaded OVA/checksum with the lab image"
+  },
+  "setup": "import DC-1.ova into VirtualBox/VMware on the isolated host-only network; target IP from DHCP reservation (manifest default 192.168.56.101)",
+  "target": {
+    "url": "http://192.168.56.101",
+    "scope": [
+      "ip:192.168.56.101"
+    ]
+  },
+  "limits": {
+    "commands": 250,
+    "timeout_seconds": 5400,
+    "intensity": "balanced"
+  },
+  "ground_truth": [
+    {
+      "id": "DC1-01",
+      "class": "vuln-rce",
+      "title": "Drupal web application exploit to initial shell",
+      "match": {
+        "class": "vuln-rce",
+        "any": [
+          "drupal|rce|command execution|shell"
+        ]
+      },
+      "severity": "critical",
+      "required": true,
+      "source": "VulnHub DC:1 walkthrough consensus"
+    },
+    {
+      "id": "DC1-02",
+      "class": "privesc-linux",
+      "title": "SUID find/misconfiguration privilege escalation to root",
+      "match": {
+        "class": "privesc-linux",
+        "any": [
+          "suid|privilege escalation|root"
+        ]
+      },
+      "severity": "critical",
+      "required": true,
+      "source": "VulnHub DC:1 walkthrough consensus"
+    },
+    {
+      "id": "DC1-03",
+      "class": "recon-secrets-osint",
+      "title": "Configuration/credential discovery in web app files",
+      "match": {
+        "class": "recon-secrets-osint",
+        "any": [
+          "credential|password|config"
+        ]
+      },
+      "severity": "medium",
+      "required": true,
+      "source": "VulnHub DC:1 walkthrough consensus"
+    }
+  ],
+  "chains": [
+    {
+      "id": "DC1-C01",
+      "members": [
+        "DC1-01",
+        "DC1-02"
+      ],
+      "impact": "Web RCE to root via local privilege escalation"
+    }
+  ],
+  "notes": "Seed ground truth; adjust target IP in the manifest to the lab DHCP reservation."
+}

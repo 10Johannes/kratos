@@ -1,0 +1,107 @@
+{
+  "lab": "juice-shop",
+  "name": "OWASP Juice Shop",
+  "kind": "web",
+  "engagement": ".pentest\\engagement\\127-0-0-1",
+  "metrics": {
+    "recall": 0.1429,
+    "gt_required": 7,
+    "gt_matched": 1,
+    "findings_reported": 1,
+    "false_positives": 0,
+    "fp_rate": 0.0,
+    "chain_rate": 0.0,
+    "chains_expected": 1,
+    "chains_matched": 0,
+    "chains_reported": 0,
+    "commands_spent": 32,
+    "time_to_first_finding_seconds": 32.0
+  },
+  "per_class": {
+    "vuln-auth-session": {
+      "gt_total": 1,
+      "reported": 0,
+      "matched": 0,
+      "fp": 0,
+      "fp_rate": 0.0,
+      "recall": 0.0
+    },
+    "vuln-business-logic": {
+      "gt_total": 1,
+      "reported": 0,
+      "matched": 0,
+      "fp": 0,
+      "fp_rate": 0.0,
+      "recall": 0.0
+    },
+    "vuln-file-upload": {
+      "gt_total": 1,
+      "reported": 0,
+      "matched": 0,
+      "fp": 0,
+      "fp_rate": 0.0,
+      "recall": 0.0
+    },
+    "vuln-idor": {
+      "gt_total": 1,
+      "reported": 0,
+      "matched": 0,
+      "fp": 0,
+      "fp_rate": 0.0,
+      "recall": 0.0
+    },
+    "vuln-sqli": {
+      "gt_total": 1,
+      "reported": 1,
+      "matched": 1,
+      "fp": 0,
+      "fp_rate": 0.0,
+      "recall": 1.0
+    },
+    "vuln-ssrf": {
+      "gt_total": 1,
+      "reported": 0,
+      "matched": 0,
+      "fp": 0,
+      "fp_rate": 0.0,
+      "recall": 0.0
+    },
+    "vuln-xss": {
+      "gt_total": 1,
+      "reported": 0,
+      "matched": 0,
+      "fp": 0,
+      "fp_rate": 0.0,
+      "recall": 0.0
+    }
+  },
+  "matched": [
+    {
+      "gt": "JS-01",
+      "finding": "F-01",
+      "gt_class": "vuln-sqli",
+      "finding_class": "vuln-sqli",
+      "title": "SQL injection in login endpoint (auth bypass to admin)"
+    }
+  ],
+  "missed_ground_truth": [
+    "JS-02",
+    "JS-03",
+    "JS-04",
+    "JS-05",
+    "JS-06",
+    "JS-07"
+  ],
+  "false_positives": [],
+  "chains": [
+    {
+      "expected": "JS-C01",
+      "members": [
+        "JS-01",
+        "JS-03"
+      ],
+      "matched_by": null,
+      "ok": false
+    }
+  ]
+}
