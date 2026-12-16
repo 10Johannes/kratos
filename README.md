@@ -113,6 +113,17 @@ when a client asks to see how devastating an attack could be, that is an authori
 and every command records the profile and the authority in the ledger. No grant lifts the Refusals:
 unbounded denial of service against production, real users and third parties stay refused.
 
+**Release verification.** Tagged releases (`v*`) are built by `.github/workflows/release.yml` as
+`kratos-<version>.tar.gz` plus a CycloneDX 1.5 SBOM and `SHA256SUMS`; GitHub artifact attestations
+are produced with `actions/attest-build-provenance`. Verify a downloaded artifact with:
+
+```bash
+sha256sum -c SHA256SUMS
+gh attestation verify kratos-<version>.tar.gz --repo <owner>/<repo>
+```
+
+Local dry run: `python scripts/kratos-release.py --version v0.1.0 --out dist`.
+
 ## Execution authority
 
 **Hard boundaries** — non-negotiable:

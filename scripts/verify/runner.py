@@ -1798,6 +1798,94 @@ def impl_archive_rotation_safety(ctx):
     return ("PASS", "") if not problems else ("FAIL", "; ".join(problems[:6]))
 
 
+def impl_release_supply_chain(ctx):
+    """6.3: release tarball/SBOM/SHA256SUMS deterministic + workflow attests and verifies."""
+    import hashlib
+    import tarfile
+    script = str(ROOT / "scripts" / "kratos-release.py")
+    workflow = (ROOT / ".github" / "workflows" / "release.yml")
+    if not workflow.is_file():
+        return "FAIL", ".github/workflows/release.yml missing"
+    wf = workflow.read_text(encoding="utf-8")
+    wf_need = ("tags:", "v*", "contents: write", "id-token: write", "attestations: write",
+               "actions/attest-build-provenance@v2", "scripts/kratos-release.py",
+               "sha256sum -c SHA256SUMS", "gh attestation verify",
+               "subject-path:", ".tar.gz", ".sbom.cdx.json",
+               "gh release create", "gh release upload")
+    missing_wf = [n for n in wf_need if n not in wf]
+    if missing_wf:
+        return "FAIL", f"release workflow missing: {missing_wf}"
+    problems = []
+    with tempfile.TemporaryDirectory(prefix="kratos-rel-") as td:
+        out1 = Path(td) / "dist1"
+        out2 = Path(td) / "dist2"
+        rc, out = run([ctx.py, script, "--version", "v9.9.9", "--out", str(out1),
+                       "--commit", "deadbeef", "--root", str(ROOT)], timeout=120)
+        if rc != 0:
+            return "FAIL", f"release build failed rc={rc}: {out[-160:]}"
+        tar1 = out1 / "kratos-v9.9.9.tar.gz"
+        sbom1 = out1 / "kratos-v9.9.9.sbom.cdx.json"
+        sums1 = out1 / "SHA256SUMS"
+        if not (tar1.is_file() and sbom1.is_file() and sums1.is_file()):
+            return "FAIL", "release artifacts missing"
+        # checksums match bytes on disk
+        lines = [ln for ln in sums1.read_text(encoding="utf-8").splitlines() if ln.strip()]
+        if len(lines) != 2:
+            problems.append(f"SHA256SUMS has {len(lines)} lines (want 2)")
+        for ln in lines:
+            parts = ln.split("  ", 1)
+            if len(parts) != 2:
+                problems.append(f"bad SHA256SUMS line: {ln[:60]}")
+                continue
+            digest, name = parts
+            p = out1 / name
+            if not p.is_file():
+                problems.append(f"SHA256SUMS names missing file: {name}")
+                continue
+            h = hashlib.sha256(p.read_bytes()).hexdigest()
+            if h != digest:
+                problems.append(f"checksum mismatch for {name}")
+        try:
+            sbom = json.loads(sbom1.read_text(encoding="utf-8"))
+        except json.JSONDecodeError as exc:
+            return "FAIL", f"SBOM not parseable: {exc}"
+        tar_sha = hashlib.sha256(tar1.read_bytes()).hexdigest()
+        if sbom.get("bomFormat") != "CycloneDX" or sbom.get("specVersion") != "1.5":
+            problems.append("SBOM is not CycloneDX 1.5")
+        comps = sbom.get("components") or []
+        refs = {c.get("bom-ref") for c in comps}
+        for ref in ("tool:nmap", "tool:sqlmap", "tool:semgrep", "file:scripts/kratos-release.py"):
+            if ref not in refs:
+                problems.append(f"SBOM missing component {ref}")
+        meta_comp = (sbom.get("metadata") or {}).get("component") or {}
+        if (meta_comp.get("version") != "v9.9.9"
+                or (meta_comp.get("hashes") or [{}])[0].get("content") != tar_sha):
+            problems.append("SBOM metadata/root hash does not match release tarball")
+        # tarball excludes secrets/private trees and includes playbooks/docs
+        try:
+            with tarfile.open(tar1, "r:gz") as tf:
+                names = tf.getnames()
+        except tarfile.TarError as exc:
+            return "FAIL", f"release tarball unreadable: {exc}"
+        if not any(n.endswith("README.md") for n in names) or not any(
+                n.endswith("playbooks/_meta/engagement-conventions/SKILL.md") for n in names):
+            problems.append("release tarball missing README/playbooks")
+        bad_paths = [n for n in names if ".pentest/" in n or "node_modules/" in n
+                     or n.endswith("docker/secrets/wg0.conf")]
+        if bad_paths:
+            problems.append(f"release tarball leaks excluded paths: {bad_paths[:2]}")
+        # deterministic tarball across two builds
+        rc2, out2txt = run([ctx.py, script, "--version", "v9.9.9", "--out", str(out2),
+                            "--commit", "deadbeef", "--root", str(ROOT)], timeout=120)
+        if rc2 != 0:
+            problems.append(f"second release build failed rc={rc2}")
+        else:
+            t2 = out2 / "kratos-v9.9.9.tar.gz"
+            if hashlib.sha256(t2.read_bytes()).hexdigest() != tar_sha:
+                problems.append("release tarball is not deterministic across builds")
+    return ("PASS", "") if not problems else ("FAIL", "; ".join(problems[:6]))
+
+
 def impl_kx_scope_matrix(ctx):
     slug = "_verify-matrix"
     fixture(ctx, slug, "host:example.com\ncidr:203.0.113.0/24\nip:198.51.100.7\n")
@@ -1996,6 +2084,7 @@ IMPLS = {
     "mobile_android_contract": impl_mobile_android_contract,
     "w5_criticality_artifacts": impl_w5_criticality_artifacts,
     "archive_rotation_safety": impl_archive_rotation_safety,
+    "release_supply_chain": impl_release_supply_chain,
     "operator_handoff": impl_operator_handoff,
     "dod_limitations": impl_dod_limitations,
     "browser_proxy_capture": impl_browser_proxy_capture,

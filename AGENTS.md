@@ -203,6 +203,11 @@ top of them.
   including open intents. `plan` ranks assets by exploration state (open intents first, then
   unexplored) as well as by intel correlations. `export [--format json|graphml|cypher]
   [--out <file>]` exports the full graph (assets, scope, anchors, intents, facts, findings).
+- **Release supply chain:** `.github/workflows/release.yml` builds a deterministic release tarball,
+  CycloneDX 1.5 SBOM and `SHA256SUMS` via `scripts/kratos-release.py`, attests them with
+  `actions/attest-build-provenance`, verifies with `gh attestation verify`, and publishes the
+  release. Local dry run: `python scripts/kratos-release.py --version v0.1.0 --out dist`;
+  verify a downloaded release with `gh attestation verify kratos-<version>.tar.gz --repo <owner/repo>`.
 - **Archive, handover and rotation safety:** `kratos archive <slug> --encrypt` writes
   `.pentest/archives/<slug>-<stamp>.tar.gz.enc` using the operator key
   (`.pentest/keys/archive.key`; `python scripts/kratos-archive.py keygen|decrypt`; `--age`/`--gpg`
