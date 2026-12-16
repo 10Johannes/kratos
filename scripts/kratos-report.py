@@ -475,18 +475,20 @@ def build(slug, title=None):
             "## Criticality",
             "",
             "A severity claim carries the artifact that earns it (`_meta/exploit-chains` Phase 5).",
-            "A **critical** entry without its E3 artifact is listed here; nothing is demoted",
-            "automatically — edit the heading in `findings.md` to change the score.",
+            "A **critical** entry without its E3 artifact, or a High/E2 claim without an",
+            "`impact.*`, is listed here; nothing is demoted automatically — edit the heading in",
+            "`findings.md` to change the score.",
             "",
         ]
         for entry, reason in gated:
-            lines.append(f"- `{entry.get('id')}` **{entry.get('severity')}** — {reason}")
+            lines.append(f"- `{entry.get('id')}` **{entry.get('severity')}** — **artifact missing**: "
+                         f"{reason}")
         for entry in capped:
             lines.append(f"- `{entry.get('id')}` **{entry.get('severity')}** — capped: impact lands "
                          f"only on the test account; file it as informational")
         for entry, reason in warned:
-            lines.append(f"- `{entry.get('id')}` high — {reason} (acceptable; state the ceiling in "
-                         f"the entry)")
+            lines.append(f"- `{entry.get('id')}` {entry.get('severity')} — {reason} "
+                         f"(acceptable; state the ceiling in the entry)")
         lines.append("")
 
     if tool_hits:

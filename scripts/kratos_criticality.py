@@ -27,7 +27,10 @@ WARNED = {"high"}
 # Impact that lands only on the tester is not a finding at High or above.
 SELF_ONLY = (
     re.compile(r"\bself[- ]xss\b", re.I),
-    re.compile(r"\bown account\b", re.I),
+    re.compile(r"\bown[- ]account\b", re.I),
+    re.compile(r"\bown[- ]object\b", re.I),
+    re.compile(r"\bown[- ]user\b", re.I),
+    re.compile(r"\bself[- ]only\b", re.I),
     re.compile(r"\btest account only\b", re.I),
     re.compile(r"\bonly the tester'?s own\b", re.I),
 )
@@ -58,8 +61,17 @@ def missing_artifact(entry, engagement):
     if not d.is_dir():
         return f"evidence directory missing: {ev}"
 
-    if sev in GATED and not any(d.glob(ARTIFACT_GLOB)):
-        return f"Critical with no {ARTIFACT_GLOB} in {ev}"
+    artifacts = [p for p in d.glob(ARTIFACT_GLOB)
+                 if p.is_file() and p.stat().st_size > 0]
+    if sev in GATED and not artifacts:
+        return f"Critical with no non-empty {ARTIFACT_GLOB} in {ev}"
+
+    if not artifacts:
+        rung = str(entry.get("rung") or "").strip().upper()
+        if str(entry.get("kind") or "").lower() == "chain" and rung == "E2":
+            return f"chain claims Rung: E2 with no {ARTIFACT_GLOB} in {ev} (ceiling High)"
+        if sev in WARNED:
+            return f"High with no {ARTIFACT_GLOB} in {ev}"
 
     return None
 

@@ -145,7 +145,7 @@ proof policy, continuation conditions, and references.
 
 `pentest_report` (OpenCode) or the `report-generation` playbook assembles
 Markdown: executive summary, findings with CVSS + PoC evidence, evidence index,
-coverage gaps, and **What was NOT tested** (the `## Limitations` bullets of every playbook
+coverage gaps, **Criticality** (Critical/High/E2 claims without a non-empty `impact.*`, self-only caps), and **What was NOT tested** (the `## Limitations` bullets of every playbook
 evidenced by logs, finding classes or evidence slugs). Every playbook carries a
 lint-enforced `## Definition of done` checklist and `## Limitations` section. Reports stay
 inside `.pentest/` (gitignored).

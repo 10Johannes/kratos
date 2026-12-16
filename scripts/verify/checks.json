@@ -205,6 +205,12 @@
       "needs": ["python"]
     },
     {
+      "id": "w5-criticality-artifacts",
+      "title": "criticality gate (empty/E2/High, self-only cap, report) + non-exfiltrating artifact PoCs",
+      "impl": "w5_criticality_artifacts",
+      "needs": ["python"]
+    },
+    {
       "id": "operator-handoff",
       "title": "ask_operator handoff (kx exit 10 pending, 2nd ask refused, complete/expiry resumes, docs)",
       "impl": "operator_handoff",

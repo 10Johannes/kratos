@@ -1555,6 +1555,111 @@ def impl_mobile_android_contract(ctx):
     return "PASS", ""
 
 
+def impl_w5_criticality_artifacts(ctx):
+    """5.13/5.14 audit: artifact gate incl. empty/E2/High warnings, self-only cap, report text, non-exfil PoCs."""
+    slug = "_verify-critaudit"
+    eng, _ = fixture(ctx, slug, approve=False)
+    try:
+        for d in ("evidence/empty", "evidence/emptyfile", "evidence/proven", "evidence/self"):
+            (eng / d).mkdir(parents=True, exist_ok=True)
+        (eng / "evidence/emptyfile" / "impact.txt").write_text("", encoding="utf-8")
+        (eng / "evidence/proven" / "impact.txt").write_text(
+            "id: uid=0(root)\nsha256: deadbeef\n", encoding="utf-8")
+        (eng / "findings.md").write_text(
+            "## F-01 Unbacked critical -- Critical\n\n"
+            "- Class: vuln-sqli | CVSS: n/a | Tags: T1190\n"
+            "- Target: https://example.com   Evidence: evidence/empty/\n- Summary: s\n- PoC: p\n\n"
+            "## F-02 Backed critical -- Critical\n\n"
+            "- Class: vuln-sqli | CVSS: n/a | Tags: T1190\n"
+            "- Target: https://example.com   Evidence: evidence/proven/\n- Summary: s\n- PoC: p\n\n"
+            "## F-03 Empty artifact critical -- Critical\n\n"
+            "- Class: vuln-sqli | CVSS: n/a | Tags: T1190\n"
+            "- Target: https://example.com   Evidence: evidence/emptyfile/\n- Summary: s\n- PoC: p\n\n"
+            "## F-04 Own-object IDOR read -- High\n\n"
+            "- Class: vuln-idor | CVSS: n/a | Tags: WSTG-ATHZ-04\n"
+            "- Target: https://example.com   Evidence: evidence/self/\n- Summary: s\n- PoC: p\n\n"
+            "## F-06 Chain member -- High\n\n"
+            "- Class: vuln-sqli | CVSS: n/a | Tags: T1190\n"
+            "- Target: https://example.com   Evidence: evidence/proven/\n- Summary: s\n- PoC: p\n\n"
+            "## C-01 Example chain -- High\n\n"
+            "- Chain: F-01 -> F-02\n- Rung: E2\n"
+            "- Class: exploit-chain | CVSS: n/a | Tags: none\n"
+            "- Target: https://example.com   Evidence: evidence/empty/\n- Summary: s\n- PoC: p\n",
+            encoding="utf-8")
+        run([ctx.py, str(ROOT / "scripts" / "kratos-state.py"), "build", "--engagement", slug])
+        data = json.loads((eng / "findings.json").read_text(encoding="utf-8-sig"))
+        by = {f["id"]: f for f in data.get("findings", [])}
+        for fid in ("F-01", "F-02", "F-03", "F-04", "F-06", "C-01"):
+            if fid not in by:
+                return "FAIL", f"entry {fid} missing from findings.json"
+        problems = []
+        if not by["F-01"].get("artifact_missing"):
+            problems.append("F-01 critical without artifact not flagged")
+        if by["F-02"].get("artifact_missing"):
+            problems.append("F-02 backed critical still flagged")
+        if not by["F-03"].get("artifact_missing"):
+            problems.append("F-03 empty impact.* accepted")
+        if not by["F-04"].get("self_only"):
+            problems.append("F-04 own-object IDOR not marked self_only")
+        if not by["C-01"].get("artifact_missing") or "Rung: E2" not in by["C-01"]["artifact_missing"]:
+            problems.append("C-01 Rung E2 chain without impact.* not flagged")
+        rc, lint = run([ctx.py, str(ROOT / "scripts" / "findings.py"), "lint", "--json",
+                        "--engagement", slug])
+        try:
+            ld = json.loads(lint)
+        except json.JSONDecodeError:
+            return "FAIL", f"findings lint not JSON: {lint[-120:]}"
+        issues = ld.get("issues", [])
+        if rc != 1:
+            problems.append(f"findings lint rc={rc} (want 1 for critical errors)")
+        if any(i.get("level") == "ERROR" and ("F-04" in i.get("message", "")
+                                              or "C-01" in i.get("message", "")) for i in issues):
+            problems.append("High/self-only entries raised ERROR in lint")
+        if not any(i.get("level") == "WARN" and "Rung: E2" in i.get("message", "")
+                   for i in issues):
+            problems.append("High E2 chain warning missing in lint")
+        run([ctx.py, str(ROOT / "scripts" / "kratos-report.py"), "--engagement", slug,
+             "--title", "audit"])
+        reports = sorted((eng / "report").glob("report-*.md"))
+        if not reports:
+            problems.append("report not written")
+        else:
+            text = reports[-1].read_text(encoding="utf-8")
+            if "**artifact missing**" not in text or "Rung: E2" not in text:
+                problems.append("report missing artifact-missing / E2 chain line")
+            if "capped: impact lands only on the test account" not in text:
+                problems.append("report missing self-only cap line")
+
+        chains = (ROOT / "playbooks" / "_meta" / "exploit-chains" / "SKILL.md").read_text(
+            encoding="utf-8")
+        p4 = chains.split("### Phase 4", 1)[-1].split("### Phase 5", 1)[0]
+        for phrase in ("count + response schema + sha256 per row", "sha256 + size",
+                       "unique file write and its sha256", "the **delta**", "role ARN",
+                       "only the victim could authorise"):
+            if phrase.lower() not in p4.lower():
+                problems.append(f"exploit-chains Phase 4 missing non-exfil artifact: {phrase}")
+        p5 = chains.split("### Phase 5", 1)[-1].split("### Phase 6", 1)[0]
+        if "own-object" not in p5 or "Informational" not in p5:
+            problems.append("exploit-chains Phase 5 downgrade table missing self-only row")
+        for name, terms in {
+            "vuln-rce": ("unique file write", "sha256"),
+            "vuln-idor": ("count", "schema", "sha256 per row"),
+            "vuln-lfi": ("sha256 and size",),
+            "vuln-business-logic": ("delta",),
+        }.items():
+            text = (ROOT / "playbooks" / "web" / name / "SKILL.md").read_text(encoding="utf-8")
+            if "## PoC" not in text:
+                problems.append(f"{name} missing PoC section")
+                continue
+            poc = text.split("## PoC", 1)[1].split("\n## ", 1)[0].lower()
+            for term in terms:
+                if term.lower() not in poc:
+                    problems.append(f"{name} PoC missing artifact term: {term}")
+        return ("PASS", "") if not problems else ("FAIL", "; ".join(problems[:6]))
+    finally:
+        cleanup(slug)
+
+
 def impl_kx_scope_matrix(ctx):
     slug = "_verify-matrix"
     fixture(ctx, slug, "host:example.com\ncidr:203.0.113.0/24\nip:198.51.100.7\n")
@@ -1751,6 +1856,7 @@ IMPLS = {
     "taxonomy_backfill": impl_taxonomy_backfill,
     "code_review_contract": impl_code_review_contract,
     "mobile_android_contract": impl_mobile_android_contract,
+    "w5_criticality_artifacts": impl_w5_criticality_artifacts,
     "operator_handoff": impl_operator_handoff,
     "dod_limitations": impl_dod_limitations,
     "browser_proxy_capture": impl_browser_proxy_capture,

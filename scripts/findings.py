@@ -139,7 +139,8 @@ def validate_entry(entry, eng, pb_index):
         issues.append(("WARN", f"{eid}: class '{klass}' is not a playbook - tags unchecked"))
 
     if entry.get("artifact_missing"):
-        issues.append(("ERROR", f"{eid}: {entry['artifact_missing']}"))
+        level = "ERROR" if sev == "critical" else "WARN"
+        issues.append((level, f"{eid}: {entry['artifact_missing']}"))
     note = str(entry.get("verification_note") or "")
     if note:
         if any(k in note for k in ("hash drift", "not in manifest", "quote absent",
