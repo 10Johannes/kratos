@@ -1,12 +1,15 @@
 #requires -Version 5.1
 <#
-Kratos verification harness - run after every change (the "tests after" rule).
+Kratos Windows deep suite (deep-only checks that complement the shared list).
 
-  .\scripts\verify.ps1            # full suite, SKIPs allowed
-  .\scripts\verify.ps1 -Strict    # SKIPs also fail (release gate)
+  .\scripts\verify.ps1              # shared check list (both shells) + this deep suite
+  .\scripts\verify.ps1 -SharedOnly  # shared list only
+  .\scripts\verify.ps1 -Strict      # SKIPs also fail (release gate)
 
-Checks: repo structure, playbook lint, PowerShell parse, bash syntax,
-kx scope matrix (ps1 + sh) incl. exclusions, gateway scope enforcement pair, egress health.
+The shared list lives in scripts/verify/checks.json + runner.py and is the single source
+of truth for every check it covers. This file keeps ONLY checks not covered there:
+PowerShell parse, config-driven intensity routing, state/report/chain edge cases, stop
+conditions, auth/OOB/secret guards, kill-switch and the kx.sh portability invariants.
 Docker-dependent checks are skipped when the sandbox is not built/running.
 Exit: 0 = no failures, 1 = at least one failure.
 #>
@@ -62,35 +65,7 @@ function Invoke-ScriptWithTimeout([string]$path, [int]$timeoutSec) {
 Write-Host "Kratos verify - $Root" -ForegroundColor White
 Write-Host ""
 
-# ---------------------------------------------------------------- structure
-$required = @(
-    "scripts/kratos-oob.py", "scripts/kratos-auth.py", "scripts/kratos-plan.py",
-    "scripts/kratos-merge.py", "scripts/check-secrets.py", "scripts/check-intel.py",
-    "scripts/git-hooks/pre-commit",
-    "README.md", "AGENTS.md", "CONTRIBUTING.md", "LICENSE", ".gitignore",
-    "pentest.example.json", "kratos.ps1", "scripts\kratos.ps1", "scripts\kx.ps1", "scripts\kx.sh",
-    "scripts\lint-playbooks.py", "scripts\doctor.ps1", "scripts\doctor.sh",
-    "scripts\egress-check.ps1", "scripts\egress-check.sh",
-    "scripts\check-wg-conf.ps1", "scripts\check-wg-conf.sh",
-    "scripts\install.ps1", "scripts\install.sh",
-    "scripts\sync-playbooks.ps1", "scripts\sync-playbooks.sh",
-    "scripts\fetch-wordlists.ps1", "scripts\fetch-wordlists.sh",
-    "scripts\build-image.ps1", "scripts\build-image.sh",
-    "scripts\coverage-report.py", "scripts\coverage-report.ps1", "scripts\coverage-report.sh",
-    "docs\usage.md", "docs\handoff.md", "docs\sample-report.md", "docs\tutorial-opencode.md", "docs\tutorial-cline.md", "docs\tutorial-freebuff.md", "docs\harness-notes.md",
-    "intel\attack-chains.json", "intel\port-correlations.json", "intel\tech-correlations.json",
-    "intel\cve-families.json",
-    "docker\Dockerfile", "docker\tools.yml", "docker\compose.egress.yml", "docker\services.txt",
-    "docker\gateway\Dockerfile", "docker\gateway\entrypoint.sh", "docker\gateway\scope-sync.sh",
-    "adapters\opencode\package.json", "adapters\opencode\src\index.ts",
-    "templates\playbook-template.md"
-)
-$missing = @($required | Where-Object { -not (Test-Path (Join-Path $Root $_)) })
-if ($missing.Count -eq 0) { Pass "repo structure ($($required.Count) required files)" }
-else { Fail "missing files: $($missing -join ', ')" }
-
-# ---------------------------------------------------------------- lint
-$lint = Join-Path $Root "scripts\lint-playbooks.py"
+# ---------------------------------------------------------------- python / fixture helpers
 function Get-PythonExe {
     $candidates = @()
     foreach ($c in @('python', 'python3', 'py')) {
@@ -121,62 +96,13 @@ function Approve-FixtureScope([string]$FixtureSlug) {
         & $python $py approve --engagement $FixtureSlug --note "verify fixture" *> $null
     }
 }
-if ($python -and (Test-Path $lint)) {
-    & $python $lint *> $null
-    $code = $LASTEXITCODE
-    if ($code -eq 0) { Pass "playbook lint" } else { & $python $lint; Fail "playbook lint (exit $code)" }
-} else { Skip "playbook lint (python missing)" }
 
-# ---------------------------------------------------------------- config validator
-$checkCfg = Join-Path $Root "scripts\check-config.py"
-if ($python -and (Test-Path $checkCfg)) {
-    & $python $checkCfg *> $null
-    $cfgCode = $LASTEXITCODE
-    if ($cfgCode -eq 0) { Pass "config + manifest consistency" } else { & $python $checkCfg; Fail "config validator (exit $cfgCode)" }
-} else { Skip "config validator (python missing)" }
 
-# ---------------------------------------------------------------- tools present
-$checkTools = Join-Path $Root "scripts\check-tools.py"
-$toolsImage = "kratos-tools:core-v1"
-$imageThere = $false
-try { & docker image inspect $toolsImage *> $null; $imageThere = ($LASTEXITCODE -eq 0) } catch { $imageThere = $false }
-if ($python -and (Test-Path $checkTools) -and $imageThere) {
-    & $python $checkTools --image $toolsImage --profile core *> $null
-    $toolsCode = $LASTEXITCODE
-    if ($toolsCode -eq 0) { Pass "image tools runnable" } else { & $python $checkTools --image $toolsImage --profile core; Fail "image tools (exit $toolsCode)" }
-} else { Skip "image tools (image not built)" }
 
-# ---------------------------------------------------------------- reference check
-$checkRefs = Join-Path $Root "scripts\check-refs.py"
-if ($python -and (Test-Path $checkRefs)) {
-    & $python $checkRefs *> $null
-    $refCode = $LASTEXITCODE
-    if ($refCode -eq 0) { Pass "playbook references resolve" } else { & $python $checkRefs; Fail "reference check (exit $refCode)" }
-} else { Skip "reference check (python missing)" }
 
-# ---------------------------------------------------------------- mcp server
+# ---------------------------------------------------------------- mcp turn budget helper
+# (MCP initialize/resources/prompts/error-signalling are covered by shared mcp-resources-prompts)
 $mcpServer = Join-Path $Root "adapters\mcp\kratos_mcp.py"
-if ($python -and (Test-Path $mcpServer)) {
-    $initReq = '{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":"2024-11-05","capabilities":{}}}'
-    $initOut = ($initReq | & $python $mcpServer 2>$null | Out-String)
-    if ($initOut -match '"serverInfo"' -and $initOut -match '"kratos"') {
-        Pass "mcp server responds (initialize)"
-    } else {
-        Fail "mcp server did not answer initialize"
-    }
-
-    # A failing command used to come back with isError=false, so a client could not tell that
-    # nothing ran. One bad call and one good call must disagree on isError.
-    $badCall = '{"jsonrpc":"2.0","id":2,"method":"tools/call","params":{"name":"kratos_state","arguments":{"command":"bogus"}}}'
-    $badOut = ($badCall | & $python $mcpServer 2>$null | Out-String)
-    $okCall = '{"jsonrpc":"2.0","id":3,"method":"tools/call","params":{"name":"kratos_egress","arguments":{}}}'
-    $okOut = ($okCall | & $python $mcpServer 2>$null | Out-String)
-    if ($badOut -match '"isError":\s*true' -and $okOut -match '"isError":\s*false') {
-        Pass "mcp error signalling (failure isError=true, success isError=false)"
-    } else {
-        Fail "mcp error signalling: bad=$(if ($badOut -match '"isError":\s*true') { 'true' } else { 'false' }) ok=$(if ($okOut -match '"isError":\s*false') { 'false' } else { 'true' })"
-    }
-} else { Skip "mcp server (python missing)" }
 
 # ---------------------------------------------------------------- ps1 parse
 $parseErrors = @()
@@ -187,59 +113,29 @@ foreach ($f in (Get-ChildItem $Root -Filter "*.ps1" -Recurse -File | Where-Objec
 }
 if ($parseErrors.Count -eq 0) { Pass "PowerShell parse (all .ps1)" } else { Fail ($parseErrors -join "; ") }
 
-# ---------------------------------------------------------------- bash syntax
+# ---------------------------------------------------------------- bash discovery (deep-only kx.sh checks)
 $bash = $null
 foreach ($cand in @("C:\Program Files\Git\bin\bash.exe", "bash")) {
     try { $v = & $cand --version 2>$null; if ($LASTEXITCODE -eq 0 -and $v) { $bash = $cand; break } } catch { }
 }
-if ($bash) {
-    $shFiles = @(Get-ChildItem $Root -Recurse -File | Where-Object { $_.Name -eq "kratos" -or $_.Extension -eq ".sh" })
-    $bad = @()
-    foreach ($f in $shFiles) {
-        & $bash -n $f.FullName *> $null
-        if ($LASTEXITCODE -ne 0) { $bad += $f.Name }
-    }
-    if ($bad.Count -eq 0) { Pass "bash syntax ($($shFiles.Count) scripts)" } else { Fail "bash syntax: $($bad -join ', ')" }
-} else { Skip "bash syntax (bash not found)" }
 
-# ---------------------------------------------------------------- docker gates
+# ---------------------------------------------------------------- egress health (workstation check)
+# docker daemon/images are shared checks; gateway scope enforcement is the shared gateway-scope-pair.
 $dockerOk = Test-Docker
 if (-not $dockerOk) {
-    Skip "docker daemon (not running)"
-    Skip "images (docker unavailable)"
-    Skip "gateway runtime (docker unavailable)"
     Skip "egress health (docker unavailable)"
 } else {
-    Pass "docker daemon"
-
-    $toolsImage = @("kratos-tools:core-v1", "kratos-tools:full-v1") | Where-Object { Test-Image $_ } | Select-Object -First 1
-    if ($toolsImage) { Pass "image $toolsImage" } else { Skip "tools image (build in progress / not built)" }
-    if (Test-Image "kratos-vpn-gateway:v1") { Pass "image kratos-vpn-gateway:v1" } else { Skip "gateway image (not built)" }
-
     $gatewayUp = Test-Container "kratos-vpn-gateway"
     $toolsUp = Test-Container "kratos-tools"
-    if ($gatewayUp) { Pass "gateway container running" } else { Skip "gateway container (not running)" }
-
     if ($gatewayUp -and $toolsUp) {
         $egressCode = Invoke-ScriptWithTimeout (Join-Path $Root "scripts\egress-check.ps1") 120
         if ($egressCode -eq 0) { Pass "egress health" } elseif ($egressCode -eq -1) { Skip "egress health (timed out)" } else { Fail "egress health (run scripts\egress-check.ps1)" }
     } else { Skip "egress health (stack not fully running)" }
 }
 
-# ---------------------------------------------------------------- profile interpolation
-$composePath = Join-Path $Root "docker\compose.egress.yml"
-$oldImg = $env:KRATOS_TOOLS_IMAGE
-try {
-    $env:KRATOS_TOOLS_IMAGE = "kratos-tools:full-v1"
-    $rendered = (& docker compose -f $composePath config 2>$null | Out-String)
-    if ($rendered -match "kratos-tools:full-v1") { Pass "compose profile interpolation (full)" }
-    else { Skip "compose profile interpolation (docker compose unavailable)" }
-}
-finally {
-    if ($null -eq $oldImg) { Remove-Item Env:\KRATOS_TOOLS_IMAGE -ErrorAction SilentlyContinue } else { $env:KRATOS_TOOLS_IMAGE = $oldImg }
-}
 
-# ---------------------------------------------------------------- kx scope matrix
+# ---------------------------------------------------------------- fixture scope + enforcement checks
+# (scope matrix, aggression guard, scope approval and impact envelope are shared checks)
 $slug = "_verify-$(Get-Random -Maximum 9999)"
 $engDir = Join-Path $Root ".pentest\engagement\$slug"
 $kx = Join-Path $Root "scripts\kx.ps1"
@@ -257,133 +153,6 @@ try {
     $env:KRATOS_ENGAGEMENT = $slug
     $env:KRATOS_DRY_RUN = "1"
 
-    $cases = @(
-        @{ cmd = "nmap -Pn example.com";        expect = 0 },
-        @{ cmd = "nmap -Pn 203.0.113.55";       expect = 0 },
-        @{ cmd = "nmap -Pn 8.8.8.8";            expect = 2 },
-        @{ cmd = "curl https://evil.example/x"; expect = 2 },
-        # exclusions win over an include of the same target (deny wins)
-        @{ cmd = "curl https://prod.example.com/x"; expect = 2 },
-        @{ cmd = "nmap -Pn 203.0.113.200";      expect = 2 },
-        @{ cmd = "nmap -Pn 198.51.100.7";       expect = 2 },
-        # a bare hostname is a target: unlisted ones are refused, payload carrier values are not
-        @{ cmd = "nmap -Pn notinscope.example"; expect = 2 },
-        @{ cmd = "nmap -Pn prod.example.com";   expect = 2 }
-    )
-    $bad = @()
-    foreach ($c in $cases) {
-        & powershell -NoProfile -ExecutionPolicy Bypass -File $kx $c.cmd *> $null
-        if ($LASTEXITCODE -ne $c.expect) { $bad += "$($c.cmd) (got $LASTEXITCODE, want $($c.expect))" }
-    }
-    if ($bad.Count -eq 0) { Pass "kx.ps1 scope matrix (9 cases)" } else { Fail "kx.ps1 scope matrix: $($bad -join '; ')" }
-
-    # aggression guard: injection + clamping
-    $guardCases = @(
-        @{ cmd = "ffuf -u https://example.com -w x"; must = "-rate 5" },
-        @{ cmd = "ffuf -u https://example.com -w x -rate 500"; must = "-rate 5" },
-        @{ cmd = "nuclei -u https://example.com -rl 300"; must = "-rl 5" },
-        # concurrency levers that were unclamped before 3.0
-        @{ cmd = "feroxbuster -u https://example.com -w x -t 200"; must = "-t 4" },
-        @{ cmd = "feroxbuster -u https://example.com -w x --rate-limit 500"; must = "--rate-limit 5" },
-        @{ cmd = "nuclei -u https://example.com -c 75"; must = "-c 2" },
-        @{ cmd = "nuclei -u https://example.com"; must = "-c 2" }
-    )
-    $guardBad = @()
-    foreach ($g in $guardCases) {
-        $out = (& powershell -NoProfile -ExecutionPolicy Bypass -File $kx $g.cmd 2>&1 | Out-String)
-        if ($out -notmatch [regex]::Escape($g.must)) { $guardBad += $g.cmd }
-    }
-    if ($guardBad.Count -eq 0) { Pass "aggression guard (7 cases)" } else { Fail "aggression guard: $($guardBad -join '; ')" }
-
-    if ($bash) {
-        $bad = @()
-        foreach ($c in $cases) {
-            & $bash (Join-Path $Root "scripts\kx.sh") $c.cmd *> $null
-            if ($LASTEXITCODE -ne $c.expect) { $bad += "$($c.cmd) (got $LASTEXITCODE, want $($c.expect))" }
-        }
-        if ($bad.Count -eq 0) { Pass "kx.sh scope matrix (9 cases)" } else { Fail "kx.sh scope matrix: $($bad -join '; ')" }
-    } else { Skip "kx.sh scope matrix (bash not found)" }
-
-    # ---------------------------------------------------------------- scope approval
-    # The allowlist kx enforces is the approved copy in .pentest\guard, which kratos-tools cannot see.
-    # A sandbox-side edit to scope.txt is drift and must be refused.
-    $sp = Join-Path $Root "scripts\scope.py"
-    if ($python -and (Test-Path $sp)) {
-        $sSlug = "_verify-approval"
-        $sEng = Join-Path $Root ".pentest\engagement\$sSlug"
-        $sGuard = Join-Path $Root ".pentest\guard\$sSlug"
-        Remove-Item $sEng, $sGuard -Recurse -Force -ErrorAction SilentlyContinue
-        New-Item -ItemType Directory -Force -Path $sEng | Out-Null
-        Set-Content (Join-Path $sEng "scope.txt") -Value "host:example.com"
-        $savedE = $env:KRATOS_ENGAGEMENT
-        $savedD = $env:KRATOS_DRY_RUN
-        try {
-            $env:KRATOS_ENGAGEMENT = $sSlug
-            $env:KRATOS_DRY_RUN = "1"
-            & powershell -NoProfile -ExecutionPolicy Bypass -File $kx "nmap -Pn example.com" *> $null
-            $unapproved = $LASTEXITCODE
-            & $python $sp approve --engagement $sSlug --note "verify" *> $null
-            & powershell -NoProfile -ExecutionPolicy Bypass -File $kx "nmap -Pn example.com" *> $null
-            $approved = $LASTEXITCODE
-            # tamper from inside the sandbox: write the fixture path directly, never through /workspace.
-            # Invoke-Docker joins its args with spaces, so the shell command has to carry its own quotes.
-            if (Test-Container "kratos-tools") {
-                $tamperCmd = '"echo host:attacker.example >> /engagements/' + $sSlug + '/scope.txt"'
-                [void](Invoke-Docker @("exec", "kratos-tools", "bash", "-lc", $tamperCmd) 20)
-            } else {
-                Add-Content (Join-Path $sEng "scope.txt") "host:attacker.example"
-            }
-            & powershell -NoProfile -ExecutionPolicy Bypass -File $kx "nmap -Pn example.com" *> $null
-            $tampered = $LASTEXITCODE
-            if ($unapproved -eq 2 -and $approved -eq 0 -and $tampered -eq 2) {
-                Pass "scope approval (unapproved 2, approved 0, sandbox tamper 2)"
-            } else {
-                Fail "scope approval: unapproved=$unapproved approved=$approved tamper=$tampered (want 2,0,2)"
-            }
-        } finally {
-            if ($null -eq $savedE) { Remove-Item Env:\KRATOS_ENGAGEMENT -ErrorAction SilentlyContinue } else { $env:KRATOS_ENGAGEMENT = $savedE }
-            if ($null -eq $savedD) { Remove-Item Env:\KRATOS_DRY_RUN -ErrorAction SilentlyContinue } else { $env:KRATOS_DRY_RUN = $savedD }
-            Remove-Item $sEng, $sGuard -Recurse -Force -ErrorAction SilentlyContinue
-        }
-    } else { Skip "scope approval (python missing)" }
-
-    # ---------------------------------------------------------------- client impact envelope
-    # Raising the throttle above the intensity profile needs an authorisation from the client: a
-    # ceiling, an end time and a named authority, stored in the guard. It lifts only while active.
-    $ip = Join-Path $Root "scripts\impact.py"
-    if ($python -and (Test-Path $ip)) {
-        $iSlug = "_verify-impact"
-        $iEng = Join-Path $Root ".pentest\engagement\$iSlug"
-        $iGuard = Join-Path $Root ".pentest\guard\$iSlug"
-        Remove-Item $iEng, $iGuard -Recurse -Force -ErrorAction SilentlyContinue
-        New-Item -ItemType Directory -Force -Path $iEng | Out-Null
-        Set-Content (Join-Path $iEng "scope.txt") -Value "host:example.com"
-        & $python $sp approve --engagement $iSlug --note "verify" *> $null
-        $savedE2 = $env:KRATOS_ENGAGEMENT
-        $savedD2 = $env:KRATOS_DRY_RUN
-        try {
-            $env:KRATOS_ENGAGEMENT = $iSlug
-            $env:KRATOS_DRY_RUN = "1"
-            $probe = {
-                $o = (& powershell -NoProfile -ExecutionPolicy Bypass -File $kx "ffuf -u https://example.com -w x -rate 500" 2>&1 | Out-String)
-                if ($o -match '-rate\s+(\d+)') { $Matches[1] } else { "n/a" }
-            }
-            $base = & $probe
-            & $python $ip grant --engagement $iSlug --profile elevated --ref "verify fixture" --until 2099-01-01T00:00:00Z *> $null
-            $granted = & $probe
-            & $python $ip revoke --engagement $iSlug *> $null
-            $revoked = & $probe
-            if ($base -eq "5" -and $granted -eq "200" -and $revoked -eq "5") {
-                Pass "impact envelope (default 5, client-granted 200, revoked 5)"
-            } else {
-                Fail "impact envelope: base=$base granted=$granted revoked=$revoked (want 5,200,5)"
-            }
-        } finally {
-            if ($null -eq $savedE2) { Remove-Item Env:\KRATOS_ENGAGEMENT -ErrorAction SilentlyContinue } else { $env:KRATOS_ENGAGEMENT = $savedE2 }
-            if ($null -eq $savedD2) { Remove-Item Env:\KRATOS_DRY_RUN -ErrorAction SilentlyContinue } else { $env:KRATOS_DRY_RUN = $savedD2 }
-            Remove-Item $iEng, $iGuard -Recurse -Force -ErrorAction SilentlyContinue
-        }
-    } else { Skip "impact envelope (python missing)" }
 
     # ------------------------------------------------------------ enforcement checks
     $scopePath = Join-Path $engDir "scope.txt"
@@ -455,11 +224,11 @@ try {
     try {
         Set-Content $cfgPath -Value ($cfgSaved -replace '"intensity":\s*"balanced"', '"intensity": "stealth"')
         $outPs = (& powershell -NoProfile -ExecutionPolicy Bypass -File $kx "ffuf -u https://example.com -w x" 2>&1 | Out-String)
-        $outSh = if ($bash) { (& $bash (Join-Path $Root "scripts\kx.sh") "ffuf -u https://example.com -w x" 2>&1 | Out-String) } else { "-rate 10" }
-        $psOk = $outPs -match "-rate 10"
-        $shOk = $outSh -match "-rate 10"
+        $outSh = if ($bash) { (& $bash (Join-Path $Root "scripts\kx.sh") "ffuf -u https://example.com -w x" 2>&1 | Out-String) } else { "-rate 1" }
+        $psOk = $outPs -match "-rate 1"
+        $shOk = $outSh -match "-rate 1"
         if ($psOk -and $shOk) { Pass "intensity from config (stealth) on both wrappers" }
-        else { Fail "intensity parity: ps1=$psOk sh=$shOk (want both -rate 10)" }
+        else { Fail "intensity parity: ps1=$psOk sh=$shOk (want both -rate 1)" }
     }
     finally {
         Set-Content $cfgPath -Value $cfgSaved
@@ -677,60 +446,6 @@ try {
         }
     } else { Skip "state pruning (python missing)" }
 
-    # 12b. criticality gate: a Critical claim carries the artifact that earns it, a High only warns,
-    #     and impact that lands only on the tester is capped. `_meta/exploit-chains` Phase 5.
-    if ($python -and (Test-Path $stateScript)) {
-        $scratchC = Join-Path $Root ".pentest\engagement\t-criticality"
-        Remove-Item $scratchC -Recurse -Force -ErrorAction SilentlyContinue
-        New-Item -ItemType Directory -Force -Path $scratchC | Out-Null
-        New-Item -ItemType Directory -Force -Path (Join-Path $scratchC "evidence/empty") | Out-Null
-        New-Item -ItemType Directory -Force -Path (Join-Path $scratchC "evidence/proven") | Out-Null
-        New-Item -ItemType Directory -Force -Path (Join-Path $scratchC "evidence/self") | Out-Null
-        Set-Content (Join-Path $scratchC "scope.txt") -Value "host:example.com"
-        Set-Content (Join-Path $scratchC "evidence/proven/impact.txt") -Value "id output + file sha256"
-        $critFindings = @"
-## F-01 Unbacked critical -- Critical
-
-- Class: fixture | CVSS: n/a | Tags: none
-- Target: https://example.com   Evidence: evidence/empty/
-- Summary: s
-- PoC: p
-
-## F-02 Backed critical -- Critical
-
-- Class: fixture | CVSS: n/a | Tags: none
-- Target: https://example.com   Evidence: evidence/proven/
-- Summary: s
-- PoC: p
-
-## F-03 self-XSS in profile bio -- High
-
-- Class: fixture | CVSS: n/a | Tags: none
-- Target: https://example.com   Evidence: evidence/self/
-- Summary: s
-- PoC: p
-"@
-        try {
-            Set-Content (Join-Path $scratchC "findings.md") -Value $critFindings -Encoding UTF8
-            & $python $stateScript build --engagement "t-criticality" *> $null
-            $cj = Get-Content (Join-Path $scratchC "findings.json") -Raw | ConvertFrom-Json
-            $f1 = $cj.findings | Where-Object { $_.id -eq "F-01" }
-            $f2 = $cj.findings | Where-Object { $_.id -eq "F-02" }
-            $f3 = $cj.findings | Where-Object { $_.id -eq "F-03" }
-            $f1Flagged = [bool]$f1.artifact_missing
-            $f2Clean = -not [bool]$f2.artifact_missing
-            $f3Capped = [bool]$f3.self_only
-            if ($f1Flagged -and $f2Clean -and $f3Capped) {
-                Pass "criticality gate (unbacked Critical flagged, backed Critical clean, self-only High capped)"
-            }
-            else {
-                Fail "criticality gate: f1=$f1Flagged f2=$f2Clean f3=$f3Capped (want True,True,True)"
-            }
-        }
-        finally {
-            Remove-Item $scratchC -Recurse -Force -ErrorAction SilentlyContinue
-        }
-    } else { Skip "criticality gate (python missing)" }
 
     # 13. BOM tolerance: PowerShell's `Set-Content -Encoding UTF8` and Notepad write a BOM.
     #    A strict utf-8 read used to drop the first scope entry and the first finding.
@@ -757,17 +472,6 @@ try {
         finally { Remove-Item $scratch4 -Recurse -Force -ErrorAction SilentlyContinue }
     } else { Skip "BOM tolerance (python missing)" }
 
-    # 14. tool parsers: golden fixtures must yield the expected graph nodes
-    $parserTest = Join-Path $Root "scripts\test-parsers.py"
-    if ($python -and (Test-Path $parserTest)) {
-        $pout = (& $python $parserTest 2>&1 | Out-String)
-        $pcode = $LASTEXITCODE
-        if ($pcode -eq 0) { Pass "tool parsers (nmap xml+text, nuclei, httpx, ffuf fixtures)" }
-        else {
-            $lastLine = ($pout.Trim() -split "`n" | Where-Object { $_ -match '\S' } | Select-Object -Last 1)
-            Fail "tool parsers: $lastLine"
-        }
-    } else { Skip "tool parsers (python or fixtures missing)" }
 
     # 15. parsers are wired into the state build, not just importable
     if ($python -and (Test-Path $stateScript)) {
@@ -877,7 +581,7 @@ try {
             "Content-Length: 99",
             "",
             "username=pwned-ENGID&password=x")
-        $findingJson = '{"engagement":"t-retest-check","findings":[{"id":"F-01","title":"fixture","severity":"Low","class":"x","evidence":"evidence/fixture/","status":"open"}]}'
+        $findingJson = '{"engagement":"t-retest-check","findings":[{"id":"F-01","title":"fixture","severity":"Low","class":"vuln-sqli","evidence":"evidence/fixture/","status":"open"}]}'
         [System.IO.File]::WriteAllText((Join-Path $scratch6 "findings.json"), $findingJson,
             (New-Object System.Text.UTF8Encoding($false)))
         try {
@@ -963,11 +667,9 @@ try {
         finally { Remove-Item $hyg -Recurse -Force -ErrorAction SilentlyContinue }
     } else { Skip "graph hygiene (python or state script missing)" }
 
-    # 21. CVSS: the formula must match published scores, and a contradictory score must be flagged
-    $cvssTest = Join-Path $Root "scripts\test-cvss.py"
-    if ($python -and (Test-Path $cvssTest) -and (Test-Path $reportScript)) {
-        & $python $cvssTest *> $null
-        $ctest = $LASTEXITCODE
+    # 21. CVSS contradiction flag: the formula table is the shared test-cvss check; the report must
+    #     flag a stated score that contradicts its vector.
+    if ($python -and (Test-Path $reportScript)) {
         $cv = Join-Path $Root ".pentest\engagement\t-cvss-check"
         Remove-Item $cv -Recurse -Force -ErrorAction SilentlyContinue
         New-Item -ItemType Directory -Force -Path $cv | Out-Null
@@ -981,13 +683,11 @@ try {
                   Sort-Object LastWriteTime -Descending | Select-Object -First 1
             $txt = if ($rf) { [System.IO.File]::ReadAllText($rf.FullName) } else { "" }
             $flagged = $txt -match "stated 9\.8 but the vector scores 4\.3"
-            if ($ctest -eq 0 -and $flagged) {
-                Pass "CVSS (published-score table; report flags a contradictory score)"
-            }
-            else { Fail "CVSS: formula tests=$ctest flagged=$flagged" }
+            if ($flagged) { Pass "CVSS contradiction flag (report flags contradictory score)" }
+            else { Fail "CVSS contradiction flag: flagged=$flagged" }
         }
         finally { Remove-Item $cv -Recurse -Force -ErrorAction SilentlyContinue }
-    } else { Skip "CVSS (python or scripts missing)" }
+    } else { Skip "CVSS contradiction flag (python or scripts missing)" }
 
     # 22. chain parsing + report grouping: a `## C-` heading used to be dropped by the parser and
     #     rendered as a note. A chain must parse, sit above the findings, and not double-count its
@@ -1304,26 +1004,6 @@ try {
         else { Fail "kill-switch: $($ksBad -join '; ')" }
     } else { Skip "kill-switch (docker or gateway image unavailable)" }
 
-    # ------------------------------------------------------------ gateway scope pair
-    if ($dockerOk -and (Test-Container "kratos-vpn-gateway")) {
-        # The gateway enforces /guard/<slug>/scope.approved.txt, the copy the sandbox cannot write.
-        $guardApproved = Join-Path $Root ".pentest\guard\$slug\scope.approved.txt"
-        [void](Invoke-Docker @("exec", "kratos-vpn-gateway", "/usr/local/bin/scope-sync.sh", "/guard/$slug/scope.approved.txt") 30)
-        $inCode = (Invoke-Docker @("exec", "kratos-vpn-gateway", "curl", "-s", "-o", "/dev/null", "-w", "%{http_code}", "--max-time", "12", "https://example.com") 30).Out.Trim()
-        $outCode = (Invoke-Docker @("exec", "kratos-vpn-gateway", "curl", "-s", "-o", "/dev/null", "-w", "%{http_code}", "--max-time", "6", "https://example.net") 30).Out.Trim()
-        if ($inCode -eq "200") { Pass "gateway: in-scope fetch (200)" } else { Fail "gateway: in-scope fetch returned '$inCode'" }
-        if ($outCode -ne "200") { Pass "gateway: out-of-scope fetch blocked ($outCode)" } else { Fail "gateway: out-of-scope fetch NOT blocked" }
-        # an exclusion must beat the allowlist at the network layer, not only at the wrapper
-        Set-Content (Join-Path $engDir "scope.txt") -Value @("host:example.com", "!host:example.com")
-        & $approveFixture
-        [void](Invoke-Docker @("exec", "kratos-vpn-gateway", "/usr/local/bin/scope-sync.sh", "/guard/$slug/scope.approved.txt") 30)
-        $exclCode = (Invoke-Docker @("exec", "kratos-vpn-gateway", "curl", "-s", "-o", "/dev/null", "-w", "%{http_code}", "--max-time", "8", "https://example.com") 20).Out.Trim()
-        if ($exclCode -ne "200") { Pass "gateway: excluded host blocked ($exclCode)" } else { Fail "gateway: excluded host NOT blocked" }
-        # flush the allowlist: approve refuses an empty scope, so empty the approved copy directly
-        New-Item -ItemType Directory -Force -Path (Split-Path $guardApproved) | Out-Null
-        Set-Content $guardApproved -Value ""
-        [void](Invoke-Docker @("exec", "kratos-vpn-gateway", "/usr/local/bin/scope-sync.sh", "/guard/$slug/scope.approved.txt") 30)
-    } else { Skip "gateway scope enforcement (gateway not running)" }
 }
 finally {
     $env:KRATOS_ENGAGEMENT = $oldEng

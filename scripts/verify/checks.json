@@ -104,7 +104,7 @@
     },
     {
       "id": "kx-scope-matrix",
-      "title": "kx scope matrix (4 cases)",
+      "title": "kx scope matrix (9 cases incl. exclusions)",
       "impl": "kx_scope_matrix",
       "needs": ["python"]
     },

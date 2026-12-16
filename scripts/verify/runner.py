@@ -28,9 +28,24 @@ CHECKS = HERE / "checks.json"
 
 REQUIRED = [
     "README.md", "AGENTS.md", "CONTRIBUTING.md", "LICENSE", ".gitignore",
-    "pentest.example.json", "kratos", "scripts/kratos.sh", "scripts/kx.sh",
-    "scripts/lint-playbooks.py", "scripts/doctor.sh", "scripts/egress-check.sh",
-    "scripts/check-wg-conf.sh", "scripts/install.sh", "scripts/build-image.sh",
+    "pentest.example.json", "kratos", "kratos.ps1",
+    "scripts/kratos.sh", "scripts/kratos.ps1", "scripts/kx.sh", "scripts/kx.ps1",
+    "scripts/lint-playbooks.py", "scripts/doctor.sh", "scripts/doctor.ps1",
+    "scripts/egress-check.sh", "scripts/egress-check.ps1",
+    "scripts/check-wg-conf.sh", "scripts/check-wg-conf.ps1",
+    "scripts/install.sh", "scripts/install.ps1",
+    "scripts/build-image.sh", "scripts/build-image.ps1",
+    "scripts/sync-playbooks.sh", "scripts/sync-playbooks.ps1",
+    "scripts/fetch-wordlists.sh", "scripts/fetch-wordlists.ps1",
+    "scripts/kratos-oob.py", "scripts/kratos-auth.py", "scripts/kratos-plan.py",
+    "scripts/kratos-merge.py", "scripts/check-secrets.py", "scripts/check-intel.py",
+    "scripts/git-hooks/pre-commit",
+    "scripts/coverage-report.py", "scripts/coverage-report.sh", "scripts/coverage-report.ps1",
+    "docs/usage.md", "docs/handoff.md", "docs/sample-report.md",
+    "docs/tutorial-opencode.md", "docs/tutorial-cline.md", "docs/tutorial-freebuff.md",
+    "docs/harness-notes.md",
+    "intel/attack-chains.json", "intel/port-correlations.json",
+    "intel/tech-correlations.json", "intel/cve-families.json",
     "docker/Dockerfile", "docker/tools.yml", "docker/compose.egress.yml",
     "docker/services.txt", "docker/gateway/Dockerfile", "docker/gateway/entrypoint.sh",
     "docker/gateway/scope-sync.sh", "adapters/opencode/package.json",
@@ -170,6 +185,13 @@ def impl_tools_image(ctx):
     for img in ("kratos-tools:core-v1", "kratos-tools:full-v1"):
         rc, _ = run([ctx.docker, "image", "inspect", img], timeout=15)
         if rc == 0:
+            # The image exists; also prove the tools it claims to provide actually run.
+            check = ROOT / "scripts" / "check-tools.py"
+            if check.is_file():
+                rc_t, out_t = run([ctx.py, str(check), "--image", img, "--profile", "core"],
+                                  timeout=180)
+                if rc_t != 0:
+                    return "FAIL", f"{img} tools check failed: {out_t[-160:]}"
             return "PASS", ""
     return "SKIP", "not built yet"
 
@@ -819,6 +841,8 @@ def impl_mcp_resources(ctx):
              "params": {"name": "recon", "arguments": {"engagement": slug}}},
             {"jsonrpc": "2.0", "id": 11, "method": "resources/read",
              "params": {"uri": "kratos://nope"}},
+            {"jsonrpc": "2.0", "id": 12, "method": "tools/call",
+             "params": {"name": "kratos_state", "arguments": {"command": "bogus"}}},
         ]
         env = os.environ.copy()
         env["KRATOS_ENGAGEMENT"] = slug
@@ -895,6 +919,10 @@ def impl_mcp_resources(ctx):
             return "FAIL", "recon prompt text missing engagement/domain"
         if "error" not in replies[11]:
             return "FAIL", "unknown resource did not error"
+        # A failing tool call must signal isError=true; the successful call above must not.
+        bad_res = replies[12].get("result") or {}
+        if bad_res.get("isError") is not True:
+            return "FAIL", f"failing tool call did not set isError=true: {str(bad_res)[:120]}"
         return "PASS", ""
     finally:
         cleanup(slug)
@@ -1888,10 +1916,19 @@ def impl_release_supply_chain(ctx):
 
 def impl_kx_scope_matrix(ctx):
     slug = "_verify-matrix"
-    fixture(ctx, slug, "host:example.com\ncidr:203.0.113.0/24\nip:198.51.100.7\n")
+    fixture(ctx, slug,
+            "host:example.com\ncidr:203.0.113.0/24\nip:198.51.100.7\n"
+            "!host:prod.example.com\n!cidr:203.0.113.128/25\n!ip:198.51.100.7\n")
     try:
+        # exclusions win over an include of the same target (deny wins); a bare hostname is a
+        # target: unlisted ones are refused, payload carrier values are not.
         cases = [("nmap -Pn example.com", 0), ("nmap -Pn 203.0.113.55", 0),
-                 ("nmap -Pn 8.8.8.8", 2), ("curl https://evil.example/x", 2)]
+                 ("nmap -Pn 8.8.8.8", 2), ("curl https://evil.example/x", 2),
+                 ("curl https://prod.example.com/x", 2),
+                 ("nmap -Pn 203.0.113.200", 2),
+                 ("nmap -Pn 198.51.100.7", 2),
+                 ("nmap -Pn notinscope.example", 2),
+                 ("nmap -Pn prod.example.com", 2)]
         bad = []
         for cmd, want in cases:
             rc, _ = ctx.kx(cmd, slug)
@@ -2253,6 +2290,15 @@ def impl_gateway_scope_pair(ctx):
             return out.strip()[-3:]
         in_code = code("https://example.com", 12)
         out_code = code("https://example.net", 6)
+        # an exclusion must beat the allowlist at the network layer, not only at the wrapper
+        eng = ROOT / ".pentest" / "engagement" / slug
+        (eng / "scope.txt").write_text("host:example.com\n!host:example.com\n",
+                                       encoding="utf-8", newline="\n")
+        run([ctx.py, str(ROOT / "scripts" / "scope.py"), "approve", "--engagement", slug,
+             "--note", "verify fixture"], timeout=60)
+        run([ctx.docker, "exec", "kratos-vpn-gateway", "/usr/local/bin/scope-sync.sh", approved],
+            timeout=30)
+        excl_code = code("https://example.com", 8)
         # flush the allowlist so the gateway is not left allowing a fixture host
         shutil.rmtree(ROOT / ".pentest" / "guard" / slug, ignore_errors=True)
         (ROOT / ".pentest" / "guard" / slug).mkdir(parents=True, exist_ok=True)
@@ -2264,6 +2310,8 @@ def impl_gateway_scope_pair(ctx):
             problems.append(f"in-scope fetch returned '{in_code}' (want 200)")
         if out_code == "200":
             problems.append("out-of-scope fetch NOT blocked")
+        if excl_code == "200":
+            problems.append("excluded host NOT blocked")
         return ("PASS", "") if not problems else ("FAIL", "; ".join(problems))
     finally:
         cleanup(slug)
