@@ -42,6 +42,8 @@ fail-closed WireGuard gateway.
 | `.\kratos.ps1 findings lint` | validate findings.json (CVSS vs vector, evidence paths, playbook tags, artifact gate) |
 | `.\kratos.ps1 findings export --format sarif\|json\|csv [--fail-on high]` | write `report/findings.<ext>`; `--fail-on` exits 2 when a finding meets the threshold |
 | `.\kratos.ps1 findings manifest` | hash `evidence/` into `evidence/MANIFEST.json`; state build sets `verified` |
+| `.\kratos.ps1 archive <slug> --encrypt` | encrypted engagement archive (operator key / `--age` / `--gpg`); removes plaintext tar + writes sha256 manifest |
+| `.\kratos.ps1 handover <slug>` | client handover bundle (report, findings, manifest referencing the encrypted archive) |
 | `python scripts/kratos-retest.py record --finding F-01 --verdict fixed --patched-build v1.2.3` | patched-build retest verdict (original evidence untouched) |
 | `.\kratos.ps1 shell` | shell inside `kratos-tools` |
 | `.\kratos.ps1 logs [gateway|tools]` | container logs |
@@ -207,6 +209,12 @@ python scripts/kratos-state.py note fact --asset host:x --text "what was learned
 python scripts/kratos-state.py accounting  # command counts, failures, bypass events
 python scripts/kratos-state.py resume      # context to continue without chat history (incl. open intents)
 python scripts/kratos-state.py export --format json|graphml|cypher [--out graph.cypher] [--engagement slug]
+python scripts/kratos-archive.py keygen [--key-file PATH]        # operator key (hex, 0600, never printed)
+python scripts/kratos-archive.py archive <slug> --encrypt        # .pentest/archives/<slug>-<stamp>.tar.gz.enc
+python scripts/kratos-archive.py handover <slug>                 # report/findings/manifest bundle
+python scripts/kratos-archive.py decrypt <file.enc> --key-file PATH --out <tar.gz>
+python scripts/kratos-archive.py check --root .                  # plaintext engagement tree warnings
+python scripts/check-wg-conf.sh --rotation-only                  # renamed/stale WireGuard keys (doctor calls this)
 python scripts/kratos-operator.py ask --reason captcha|mfa --target https://TARGET/ [--ttl 600]
 python scripts/kratos-operator.py status | complete <id> --note done | cancel <id> | check
 python scripts/kratos-proxy.py open|close <id>|list      # explicit proxy capture lifecycle (verifies capture)

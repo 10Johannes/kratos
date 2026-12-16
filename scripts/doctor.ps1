@@ -37,6 +37,16 @@ $conf = Join-Path $Root "docker\secrets\wg0.conf"
 if (Test-Path $conf) {
     if ((Get-Item $conf).Length -gt 0) { Pass "WireGuard config present: docker\secrets\wg0.conf" }
     else { Fail "WireGuard config is empty: docker\secrets\wg0.conf" }
+    $wgScript = Join-Path $Root "scripts\check-wg-conf.ps1"
+    if (Test-Path $wgScript) {
+        $rot = & powershell -NoProfile -ExecutionPolicy Bypass -File $wgScript -Path $conf -RotationOnly 2>$null
+        foreach ($line in @($rot)) {
+            $s = ([string]$line).Trim()
+            if ($s -match '^PASS\s+(.+)$') { Pass $Matches[1] }
+            elseif ($s -match '^WARN\s+(.+)$') { Warn $Matches[1] }
+            elseif ($s -match '^FAIL\s+(.+)$') { Fail $Matches[1] }
+        }
+    }
 } else {
     Warn "no WireGuard config (docker\secrets\wg0.conf) --- gateway will fail closed; see .example"
 }
@@ -70,6 +80,18 @@ if (Test-Path $lint) {
 
 foreach ($f in @("scripts\kx.ps1", "docker\compose.egress.yml", "docker\tools.yml", "docker\Dockerfile")) {
     if (Test-Path (Join-Path $Root $f)) { Pass "file present: $f" } else { Fail "file missing: $f" }
+}
+
+# ------ archive / plaintext engagement tree (W6.1) ---------------------------------------------------------------------------------------------------------
+$archivePy = Join-Path $Root "scripts\kratos-archive.py"
+if ((Test-Path $archivePy) -and (Get-Command python -ErrorAction SilentlyContinue)) {
+    $archOut = & python $archivePy check --root $Root 2>$null
+    foreach ($line in @($archOut)) {
+        $s = ([string]$line).Trim()
+        if ($s -match '^OK\s+(.+)$') { Pass $Matches[1] }
+        elseif ($s -match '^WARN\s+(.+)$') { Warn $Matches[1] }
+        elseif ($s -match '^FAIL\s+(.+)$') { Fail $Matches[1] }
+    }
 }
 
 # ------ harness detection ------------------------------------------------------------------------------------------------------------------------------------------------------------

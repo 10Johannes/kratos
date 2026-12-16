@@ -27,7 +27,17 @@ for img in kratos-tools:core-v1 kratos-tools:full-v1 kratos-vpn-gateway:v1; do
 done
 
 # egress config
-if [[ -s "$ROOT/docker/secrets/wg0.conf" ]]; then pass "WireGuard config present"
+if [[ -s "$ROOT/docker/secrets/wg0.conf" ]]; then
+  pass "WireGuard config present"
+  if [[ -f "$ROOT/scripts/check-wg-conf.sh" ]]; then
+    while IFS= read -r l; do
+      case "$l" in
+        "PASS  "*) pass "${l:6}" ;;
+        "WARN  "*) warn "${l:6}" ;;
+        "FAIL  "*) bad "${l:6}" ;;
+      esac
+    done < <("$ROOT/scripts/check-wg-conf.sh" --rotation-only "$ROOT/docker/secrets/wg0.conf" 2>/dev/null || true)
+  fi
 elif [[ -f "$ROOT/docker/secrets/wg0.conf" ]]; then bad "WireGuard config is empty"
 else warn "no WireGuard config (docker/secrets/wg0.conf) - gateway fails closed"; fi
 
@@ -50,6 +60,17 @@ fi
 for f in scripts/kx.sh docker/compose.egress.yml docker/tools.yml docker/Dockerfile; do
   [[ -e "$ROOT/$f" ]] && pass "file present: $f" || bad "file missing: $f"
 done
+
+# archive / plaintext engagement tree (W6.1)
+if [[ -n "$PY" && -f "$ROOT/scripts/kratos-archive.py" ]]; then
+  while IFS= read -r l; do
+    case "$l" in
+      "OK    "*) pass "${l:6}" ;;
+      "WARN  "*) warn "${l:6}" ;;
+      "FAIL  "*) bad "${l:6}" ;;
+    esac
+  done < <("$PY" "$ROOT/scripts/kratos-archive.py" check --root "$ROOT" 2>/dev/null || true)
+fi
 
 # egress runtime health
 if docker inspect -f '{{.State.Running}}' kratos-vpn-gateway 2>/dev/null | grep -q true; then

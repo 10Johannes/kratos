@@ -4,11 +4,71 @@
 set -uo pipefail
 
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
-FILE="${1:-$ROOT/docker/secrets/wg0.conf}"
+FILE="$ROOT/docker/secrets/wg0.conf"
+ROTATION_ONLY=0
+while [[ $# -gt 0 ]]; do
+  case "$1" in
+    --rotation-only) ROTATION_ONLY=1; shift ;;
+    -*) echo "unknown option: $1" >&2; exit 1 ;;
+    *) FILE="$1"; shift ;;
+  esac
+done
 fail=0; warn=0
 pass() { echo "PASS  $1"; }
 warn() { echo "WARN  $1"; warn=$((warn+1)); }
 bad()  { echo "FAIL  $1"; fail=$((fail+1)); }
+
+# Rotation proof (W6.2): an old key file renamed to .bak/.fallback/.old is NOT proof of revocation.
+# `wg0.revoked` may record "<sha256-of-old-private-key>  <provider revocation reference>" lines.
+get_pk() {
+  awk '/^[[:space:]]*PrivateKey[[:space:]]*=/{sub(/^[^=]*=/,""); gsub(/^[[:space:]]+|[[:space:]]+$/,""); print; exit}' "$1" 2>/dev/null || true
+}
+key_hash() { printf '%s' "$1" | sha256sum 2>/dev/null | awk '{print $1}'; }
+rotation_check() {
+  local active active_hash dir f key h ref name
+  dir="$(dirname "$FILE")"
+  if [[ ! -s "$FILE" ]]; then
+    bad "no active WireGuard config - cannot verify rotation proof"
+    return 0
+  fi
+  active="$(get_pk "$FILE")"
+  if [[ -z "$active" ]]; then
+    bad "active WireGuard config has no PrivateKey - cannot verify rotation proof"
+    return 0
+  fi
+  active_hash="$(key_hash "$active")"
+  local found=0
+  for f in "$dir"/*; do
+    [[ -f "$f" ]] || continue
+    [[ "$(basename "$f")" == "$(basename "$FILE")" ]] && continue
+    case "$f" in *.example) continue ;; esac
+    key="$(get_pk "$f")"
+    [[ -n "$key" ]] || continue
+    found=1
+    name="$(basename "$f")"
+    h="$(key_hash "$key")"
+    ref=""
+    if [[ -f "$dir/wg0.revoked" ]]; then
+      ref="$(awk -v h="$h" 'BEGIN{IGNORECASE=1} $1==h && NF>=2 { $1=""; sub(/^[ \t]+/,""); print; exit }' "$dir/wg0.revoked" 2>/dev/null || true)"
+    fi
+    if [[ "$h" == "$active_hash" ]]; then
+      bad "WireGuard rotation NOT proven: $name carries the ACTIVE private key (still-active, not rotated)"
+    elif [[ -n "$ref" ]]; then
+      warn "old WireGuard key in $name is recorded as revoked (ref: $ref); remove the old file"
+    else
+      bad "WireGuard rotation NOT proven: old WireGuard key still-active/unrevoked in renamed file $name (a renamed file is not revocation; record it in wg0.revoked and remove it)"
+    fi
+  done
+  if [[ $found -eq 0 ]]; then
+    pass "WireGuard rotation proof: no old private-key material in $(basename "$dir")/"
+  fi
+}
+
+if [[ $ROTATION_ONLY -eq 1 ]]; then
+  rotation_check
+  if [[ $fail -gt 0 ]]; then exit 1; fi
+  exit 0
+fi
 
 echo "Checking WireGuard config: $FILE"
 echo
@@ -44,6 +104,9 @@ else
   bad "Peer.AllowedIPs must include 0.0.0.0/0 (or split /1 routes)"
 fi
 [[ -z "$KEEP" ]] && warn "Peer.PersistentKeepalive missing - recommend 25"
+
+echo
+rotation_check
 
 echo
 echo "$fail failure(s), $warn warning(s)"

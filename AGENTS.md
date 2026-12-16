@@ -203,6 +203,15 @@ top of them.
   including open intents. `plan` ranks assets by exploration state (open intents first, then
   unexplored) as well as by intel correlations. `export [--format json|graphml|cypher]
   [--out <file>]` exports the full graph (assets, scope, anchors, intents, facts, findings).
+- **Archive, handover and rotation safety:** `kratos archive <slug> --encrypt` writes
+  `.pentest/archives/<slug>-<stamp>.tar.gz.enc` using the operator key
+  (`.pentest/keys/archive.key`; `python scripts/kratos-archive.py keygen|decrypt`; `--age`/`--gpg`
+  when installed), removes the plaintext tar and writes a sha256 manifest; `kratos handover <slug>`
+  bundles report/findings/manifest pointing at the encrypted archive. `doctor` runs
+  `kratos-archive.py check` and flags plaintext engagement trees with no fresh encrypted archive.
+  `check-wg-conf --rotation-only` / `doctor` fail renamed old WireGuard key files as
+  still-active/unrevoked (`docker/secrets/wg0.revoked` records `<sha256-of-old-key>  <provider ref>`
+  once provider revocation is confirmed).
 - **Retest:** `python scripts/kratos-retest.py replay --finding F-01` re-issues the finding's saved
   `evidence/.../request.txt` through `kx` (scope and egress still apply) and saves the response;
   `record --verdict reproduced|fixed|inconclusive` updates the finding's status in `findings.json`

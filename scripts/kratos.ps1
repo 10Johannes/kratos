@@ -459,6 +459,8 @@ switch ($Command.ToLower()) {
     "operator"   { exit (Invoke-Py "kratos-operator.py" (Get-CommandArgs)) }
     "guard"      { exit (Invoke-Py "guard.py" (Get-CommandArgs)) }
     "findings"   { exit (Invoke-Py "findings.py" (Get-CommandArgs)) }
+    "archive"    { exit (Invoke-Py "kratos-archive.py" (@("archive") + @(Get-CommandArgs))) }
+    "handover"   { exit (Invoke-Py "kratos-archive.py" (@("handover") + @(Get-CommandArgs))) }
     "hooks"      { exit (Invoke-Hooks) }
     "shell"      { docker exec -it kratos-tools bash; exit $LASTEXITCODE }
     "logs" {
@@ -492,6 +494,8 @@ Kratos CLI
   .\kratos.ps1 oob <init|ingest|list|status>   out-of-band callback harness
   .\kratos.ps1 auth <set|list|show|env|rm>     per-engagement auth profiles
   .\kratos.ps1 plan [eng]          per-asset probe order from the asset graph + intel
+  .\kratos.ps1 archive <slug> [--encrypt]   encrypted engagement archive (operator key / age / gpg)
+  .\kratos.ps1 handover <slug>     client handover bundle (report/findings/manifest)
   .\kratos.ps1 duplicates [eng]    findings that look like the same bug on several hosts
   .\kratos.ps1 intel               intel freshness
   .\kratos.ps1 hooks               install the pre-commit secret guard

@@ -274,6 +274,8 @@ case "$(echo "$CMD" | tr '[:upper:]' '[:lower:]')" in
   operator)   run_py kratos-operator.py "$ARG" "${@:3}" ;;
   guard)      run_py guard.py "$ARG" "${@:3}" ;;
   findings)   run_py findings.py "$ARG" "${@:3}" ;;
+  archive)    run_py kratos-archive.py archive "$ARG" "${@:3}" ;;
+  handover)   run_py kratos-archive.py handover "$ARG" "${@:3}" ;;
   hooks)      do_hooks ;;
   shell)      docker exec -it kratos-tools bash ;;
   logs)       which="${ARG:-gateway}"; [[ "$which" == "tools" ]] && docker logs --tail 80 kratos-tools || docker logs --tail 80 kratos-vpn-gateway ;;
@@ -304,6 +306,8 @@ Kratos CLI
   ./kratos.sh oob <init|ingest|list|status>   out-of-band callback harness
   ./kratos.sh auth <set|list|show|env|rm>     per-engagement auth profiles
   ./kratos.sh plan [eng]          per-asset probe order from the asset graph + intel
+  ./kratos.sh archive <slug> [--encrypt]   encrypted engagement archive (operator key / age / gpg)
+  ./kratos.sh handover <slug>     client handover bundle (report/findings/manifest)
   ./kratos.sh duplicates [eng]    findings that look like the same bug on several hosts
   ./kratos.sh intel               intel freshness
   ./kratos.sh hooks               install the pre-commit secret guard

@@ -1660,6 +1660,144 @@ def impl_w5_criticality_artifacts(ctx):
         cleanup(slug)
 
 
+def impl_archive_rotation_safety(ctx):
+    """6.1/6.2: encrypted archive/handover/check + renamed-key rotation proof in doctor/check-wg-conf."""
+    import hashlib
+    import tarfile
+    import time
+    arc = str(ROOT / "scripts" / "kratos-archive.py")
+    problems = []
+    with tempfile.TemporaryDirectory(prefix="kratos-w6-") as td:
+        root = Path(td)
+        eng = root / ".pentest" / "engagement" / "_verify-arch"
+        (eng / "report").mkdir(parents=True)
+        (eng / "scope.txt").write_text("host:example.com\n", encoding="utf-8")
+        (eng / "findings.md").write_text("# Findings\n", encoding="utf-8")
+        (eng / "report" / "report-1.md").write_text("# Report\n", encoding="utf-8")
+        key = root / "operator.key"
+        badkey = root / "bad.key"
+        rc, out = run([ctx.py, arc, "keygen", "--key-file", str(key), "--root", str(root)])
+        if rc != 0 or not key.is_file():
+            return "FAIL", f"keygen failed rc={rc}: {out[-120:]}"
+        # plaintext tree is flagged before archiving
+        rc, out = run([ctx.py, arc, "check", "--root", str(root)])
+        if "WARN  plaintext engagement tree: _verify-arch" not in out:
+            return "FAIL", f"check did not flag plaintext tree: {out[-160:]}"
+        rc, out = run([ctx.py, arc, "archive", "_verify-arch", "--encrypt",
+                       "--key-file", str(key), "--root", str(root)])
+        if rc != 0 or "encrypted: True" not in out:
+            return "FAIL", f"archive failed rc={rc}: {out[-160:]}"
+        archives = root / ".pentest" / "archives"
+        encs = list(archives.glob("_verify-arch-*.tar.gz.enc"))
+        if len(encs) != 1:
+            return "FAIL", f"expected 1 encrypted archive, got {len(encs)}"
+        if list(archives.glob("_verify-arch-*.tar.gz")):
+            return "FAIL", "plaintext .tar.gz left behind after encryption"
+        enc = encs[0]
+        run([ctx.py, arc, "keygen", "--key-file", str(badkey), "--root", str(root)])
+        rc_bad, _ = run([ctx.py, arc, "decrypt", str(enc), "--key-file", str(badkey),
+                         "--out", str(root / "bad.tar.gz"), "--root", str(root)])
+        if rc_bad == 0 or (root / "bad.tar.gz").exists():
+            return "FAIL", "wrong operator key decrypted the archive"
+        dec = root / "dec.tar.gz"
+        rc, out = run([ctx.py, arc, "decrypt", str(enc), "--key-file", str(key),
+                       "--out", str(dec), "--root", str(root)])
+        if rc != 0 or not dec.is_file():
+            return "FAIL", f"decrypt with operator key failed rc={rc}: {out[-120:]}"
+        try:
+            with tarfile.open(dec, "r:gz") as tf:
+                names = tf.getnames()
+        except tarfile.TarError as exc:
+            return "FAIL", f"decrypted tar unreadable: {exc}"
+        if not any(n.endswith("findings.md") for n in names) or not any("report/report-1.md" in n for n in names):
+            return "FAIL", f"archive content unexpected: {names[:5]}"
+        rc, out = run([ctx.py, arc, "check", "--root", str(root)])
+        if "OK    archived: _verify-arch" not in out:
+            return "FAIL", f"check after archive did not pass: {out[-160:]}"
+        newfile = eng / "late.txt"
+        newfile.write_text("late\n", encoding="utf-8")
+        future = time.time() + 5
+        os.utime(newfile, (future, future))
+        rc, out = run([ctx.py, arc, "check", "--root", str(root)])
+        if "older" not in out:
+            return "FAIL", f"check did not flag stale archive: {out[-160:]}"
+        run([ctx.py, arc, "archive", "_verify-arch", "--encrypt",
+             "--key-file", str(key), "--root", str(root)])
+        rc, out = run([ctx.py, arc, "handover", "_verify-arch", "--root", str(root)])
+        hands = list(archives.glob("handover-_verify-arch-*.tar.gz"))
+        if rc != 0 or len(hands) != 1:
+            return "FAIL", f"handover failed rc={rc}: {out[-160:]}"
+        try:
+            with tarfile.open(hands[0], "r:gz") as tf:
+                hnames = tf.getnames()
+        except tarfile.TarError as exc:
+            return "FAIL", f"handover tar unreadable: {exc}"
+        for want in ("report/report-1.md", "findings.md", "manifest.json", "README.md"):
+            if not any(n.endswith(want) for n in hnames):
+                problems.append(f"handover missing {want}")
+        hman = hands[0].with_name(hands[0].name + ".manifest.json")
+        if not hman.is_file():
+            problems.append("handover manifest sidecar missing")
+        else:
+            hm = json.loads(hman.read_text(encoding="utf-8"))
+            if not hm.get("archive") or not hm.get("handover_sha256"):
+                problems.append("handover manifest missing archive/hash")
+
+        # W6.2 rotation proof fixtures (never prints keys)
+        wdir = root / "wg"
+        wdir.mkdir()
+        k1 = "A" * 43 + "="
+        k2 = "B" * 43 + "="
+        active = wdir / "wg0.conf"
+        active.write_text(
+            f"[Interface]\nPrivateKey = {k1}\nAddress = 10.0.0.2/32\n"  # kratos-secret-allow
+            f"[Peer]\nPublicKey = {k2}\nEndpoint = 1.2.3.4:51820\n"
+            f"AllowedIPs = 0.0.0.0/0\nPersistentKeepalive = 25\n", encoding="utf-8")
+        old = wdir / "wg0.conf.bak-old"
+        old.write_text(f"[Interface]\nPrivateKey = {k2}\nAddress = 10.0.0.2/32\n", encoding="utf-8")  # kratos-secret-allow
+        wg_sh = str(ROOT / "scripts" / "check-wg-conf.sh")
+        wg_ps = str(ROOT / "scripts" / "check-wg-conf.ps1")
+        if ctx.bash:
+            rc, out = run([ctx.bash, wg_sh, "--rotation-only", active.as_posix()], timeout=30)
+            if rc == 0 or "still-active" not in out or "NOT proven" not in out:
+                problems.append(f"bash renamed old key not reported still-active: rc={rc} {out[-120:]}")
+        if ctx.pwsh:
+            rc, out = run([ctx.pwsh, "-NoProfile", "-ExecutionPolicy", "Bypass", "-File",
+                           wg_ps, "-Path", str(active), "-RotationOnly"], timeout=30)
+            if rc == 0 or "still-active" not in out or "NOT proven" not in out:
+                problems.append(f"pwsh renamed old key not reported still-active: rc={rc} {out[-120:]}")
+        # renamed copy carrying the active key is flagged as active key, not rotated
+        copy = wdir / "wg0.conf.copy"
+        copy.write_text(f"[Interface]\nPrivateKey = {k1}\nAddress = 10.0.0.2/32\n", encoding="utf-8")  # kratos-secret-allow
+        if ctx.bash:
+            rc, out = run([ctx.bash, wg_sh, "--rotation-only", active.as_posix()], timeout=30)
+            if "carries the ACTIVE private key (still-active, not rotated)" not in out:
+                problems.append("renamed active-key copy not reported as active/not rotated")
+        copy.unlink()
+        # revocation proof clears still-active wording and passes
+        old_hash = hashlib.sha256(k2.encode()).hexdigest()
+        (wdir / "wg0.revoked").write_text(f"{old_hash}  provider-ticket-123\n", encoding="utf-8")
+        if ctx.bash:
+            rc, out = run([ctx.bash, wg_sh, "--rotation-only", active.as_posix()], timeout=30)
+            if rc != 0 or "recorded as revoked" not in out or "still-active/unrevoked" in out:
+                problems.append(f"revocation proof not accepted: rc={rc} {out[-140:]}")
+        old.unlink()
+        if ctx.bash:
+            rc, out = run([ctx.bash, wg_sh, "--rotation-only", active.as_posix()], timeout=30)
+            if rc != 0 or "no old private-key material" not in out:
+                problems.append(f"clean rotation check failed: rc={rc} {out[-120:]}")
+
+    for fname, needles in (
+        ("doctor.sh", ("kratos-archive.py", "check-wg-conf.sh", "--rotation-only")),
+        ("doctor.ps1", ("kratos-archive.py", "check-wg-conf.ps1", "-RotationOnly")),
+    ):
+        text = (ROOT / "scripts" / fname).read_text(encoding="utf-8")
+        for n in needles:
+            if n not in text:
+                problems.append(f"{fname} missing {n}")
+    return ("PASS", "") if not problems else ("FAIL", "; ".join(problems[:6]))
+
+
 def impl_kx_scope_matrix(ctx):
     slug = "_verify-matrix"
     fixture(ctx, slug, "host:example.com\ncidr:203.0.113.0/24\nip:198.51.100.7\n")
@@ -1857,6 +1995,7 @@ IMPLS = {
     "code_review_contract": impl_code_review_contract,
     "mobile_android_contract": impl_mobile_android_contract,
     "w5_criticality_artifacts": impl_w5_criticality_artifacts,
+    "archive_rotation_safety": impl_archive_rotation_safety,
     "operator_handoff": impl_operator_handoff,
     "dod_limitations": impl_dod_limitations,
     "browser_proxy_capture": impl_browser_proxy_capture,
