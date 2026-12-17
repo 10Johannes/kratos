@@ -2146,6 +2146,170 @@ def impl_w5_remaining_domains(ctx):
     return ("PASS", "") if not problems else ("FAIL", "; ".join(problems[:8]))
 
 
+def impl_termux_runtime(ctx):
+    """Termux/NetHunter runtime: files, docs, dry-run setup, shim->kx routing, mocked backend."""
+    import stat
+    problems = []
+    files = [
+        "scripts/termux/runtime.sh", "scripts/termux/docker-shim.sh",
+        "scripts/termux/setup.sh", "scripts/termux/adb-lab.sh",
+        "scripts/termux/doctor.sh", "scripts/termux/tool-matrix.py",
+        "scripts/termux-selftest.sh", "docs/termux.md",
+    ]
+    for rel in files:
+        if not (ROOT / rel).is_file():
+            problems.append(f"missing {rel}")
+    if problems:
+        return "FAIL", "; ".join(problems)
+
+    def text(rel):
+        return (ROOT / rel).read_text(encoding="utf-8", errors="replace")
+
+    for rel, needles in {
+        "docs/termux.md": ("wrapper-only", "nethunter", "proot-distro", "kratos_termux_backend",
+                           "no nftables", "docker", "opencode", "freebuff", "adb-lab.sh",
+                           "selftest", "known limits", "kratos_adb_allow_unscoped_serial"),
+        "README.md": ("termux", "wrapper-only", "proot-distro", "docs/termux.md"),
+        "AGENTS.md": ("termux (android) runtime", "wrapper-only", "adb-lab.sh", "selftest"),
+        "playbooks/_meta/engagement-conventions/SKILL.md": ("termux runtime", "wrapper-only"),
+        "scripts/kx.sh": ("conf_scalar runtime", "termux_run_exec", "enforcement", "wrapper-only"),
+        "scripts/termux/docker-shim.sh": ("kx.sh", "docker exec", "info", "interactive"),
+        "scripts/termux/runtime.sh": ("nethunter", "proot-distro", "wrapper-only"),
+        "scripts/termux/setup.sh": ("nethunter", "proot-distro", "install-tools.py", "--best-effort",
+                                    "KRATOS_TERMUX_SHIM", "sync-playbooks.sh", "install.sh"),
+        "scripts/kratos.sh": ("do_status_termux", "runtime=termux", "--project", "termux/setup.sh"),
+        "scripts/doctor.sh": ("termux_doctor",),
+        "scripts/egress-check.sh": ("egress unmanaged",),
+        "scripts/sync-playbooks.sh": ("MCP_PY",),
+        "docker/install-tools.py": ("--best-effort",),
+        "pentest.example.json": ('"runtime": "docker"',),
+        ".gitignore": (".opencode/",),
+    }.items():
+        low = text(rel).lower()
+        for needle in needles:
+            if needle.lower() not in low:
+                problems.append(f"{rel}: missing '{needle}'")
+
+    with tempfile.TemporaryDirectory(prefix="kratos-termux-") as td:
+        tdp = Path(td)
+        fake_dir = tdp / "bin"
+        fake_dir.mkdir()
+        fake = fake_dir / "proot-distro"
+        fake.write_text(
+            "#!/usr/bin/env bash\n"
+            "last=\"${@: -1}\"\n"
+            "script=\"$last\"\n"
+            "if [[ \"$last\" == *\"printf %s '\"* ]]; then\n"
+            "  b64=\"${last#*printf %s \\'}\"; b64=\"${b64%%\\'*}\"\n"
+            "  script=\"$(printf '%s' \"$b64\" | base64 -d 2>/dev/null || true)\"\n"
+            "fi\n"
+            "echo \"MOCK_PROOT_ARGS $*\"\n"
+            "case \"$script\" in\n"
+            "  *exit-7-marker*) echo mock-exit-7; exit 7 ;;\n"
+            "  *kratos-termux-ok*) echo kratos-termux-ok; exit 0 ;;\n"
+            "  *pwd*) echo /workspace; exit 0 ;;\n"
+            "  *) echo MOCK_PROOT_OK; exit 0 ;;\n"
+            "esac\n", encoding="utf-8", newline="\n")
+        try:
+            os.chmod(fake, os.stat(fake).st_mode | stat.S_IXUSR | stat.S_IXGRP | stat.S_IXOTH)
+        except OSError:
+            pass
+        if ctx.bash:
+            run([ctx.bash, "-c", 'chmod +x "$1" 2>/dev/null || true', "_", str(fake).replace("\\", "/")])
+        # 1) setup.sh --dry-run
+        env0 = os.environ.copy()
+        if ctx.bash:
+            rc, out = run([ctx.bash, "scripts/termux/setup.sh", "--dry-run"], env=env0, timeout=60)
+            if rc != 0:
+                problems.append(f"setup --dry-run rc={rc}: {out[-160:]}")
+            else:
+                low = out.lower()
+                for needle in ("wrapper-only", "proot-distro", "install-tools.py", "docker-shim",
+                               "opencode", "freebuff", "sync-playbooks.sh", "install.sh"):
+                    if needle not in low:
+                        problems.append(f"setup --dry-run output missing '{needle}'")
+        # 2) tool matrix list
+        rc, out = run([ctx.py, "scripts/termux/tool-matrix.py", "--tools",
+                       str(ROOT / "docker" / "tools.yml"), "--list"], timeout=30)
+        if rc != 0 or "tool entries" not in out:
+            problems.append(f"tool-matrix --list rc={rc}: {out[-120:]}")
+
+        slug = "_verify-termux"
+        eng, _guard = fixture(ctx, slug, body="host:example.com\nip:127.0.0.1\n", approve=True)
+        try:
+            path_parts = [str(fake_dir), os.environ.get("PATH", "")]
+            base_env = {
+                "KRATOS_ENGAGEMENT": slug, "KRATOS_RUNTIME": "termux",
+                "KRATOS_TERMUX_QUIET": "1", "KRATOS_TERMUX_BACKEND": "proot",
+                "KRATOS_PROOT_DISTRO": "kali",
+                "KRATOS_PROOT_DISTRO_BIN": str(fake).replace("\\", "/"),
+                "PATH": os.pathsep.join(path_parts),
+            }
+
+            def bx(args, dry=False, extra=None, timeout=60):
+                env = dict(base_env)
+                if dry:
+                    env["KRATOS_DRY_RUN"] = "1"
+                if extra:
+                    env.update(extra)
+                return run([ctx.bash, *args], env=env, timeout=timeout)
+
+            if not ctx.bash:
+                return "SKIP", "bash missing"
+            rc, out = bx(["scripts/kx.sh", "nmap -Pn 192.168.1.50"], dry=True)
+            if rc != 2:
+                problems.append(f"kx termux strict private-IP scope rc={rc} (want 2)")
+            rc, out = bx(["scripts/kx.sh", "adb -s 192.168.1.50:5555 shell id"], dry=True)
+            if rc != 2:
+                problems.append(f"kx termux adb serial scope rc={rc} (want 2)")
+
+            # adb-lab helper: scope validated through kx dry-run
+            rc, out = bx(["scripts/termux/adb-lab.sh", "connect", "192.168.1.50:5555", "--dry-run"])
+            if rc != 2:
+                problems.append(f"adb-lab out-of-scope rc={rc} (want 2)")
+
+            # docker shim routes through kx (in-scope dry-run) and fails closed on other docker commands
+            rc, out = bx(["scripts/termux/docker-shim.sh", "exec", "kratos-tools", "bash", "-lc",
+                          "nmap -Pn example.com"], dry=True)
+            if rc != 0 or "DRY RUN" not in out or "termux backend" not in out:
+                problems.append(f"docker shim exec dry-run rc={rc}: {out[-120:]}")
+            rc, out = bx(["scripts/termux/docker-shim.sh", "info"])
+            if rc == 0:
+                problems.append("docker shim info unexpectedly succeeded")
+            rc, out = bx(["scripts/termux/docker-shim.sh", "exec", "-it", "kratos-tools", "bash"])
+            if rc == 0:
+                problems.append("docker shim allowed interactive shell")
+
+            # real (mocked backend) execution + ledger fields + exit propagation
+            rc, out = bx(["scripts/kx.sh", "echo kratos-termux-ok"])
+            if rc != 0 or "kratos-termux-ok" not in out:
+                problems.append(f"kx mocked backend exec rc={rc}: {out[-160:]}")
+            if ":/workspace" not in out or ":/kratos" not in out:
+                problems.append(f"mock backend args missing binds: {out[-160:]}")
+            ledger = eng / "ledger.jsonl"
+            if not ledger.is_file():
+                problems.append("kx did not write ledger.jsonl")
+            else:
+                rows = [json.loads(x) for x in ledger.read_text(encoding="utf-8").splitlines() if x.strip()]
+                execs = [r for r in rows if r.get("event") == "exec"]
+                if not execs:
+                    problems.append("no exec ledger row recorded")
+                else:
+                    last = execs[-1]
+                    if last.get("runtime") != "termux" or last.get("enforcement") != "wrapper-only":
+                        problems.append(f"ledger runtime/enforcement wrong: {last.get('runtime')}/{last.get('enforcement')}")
+                    if last.get("exit") != 0:
+                        problems.append(f"ledger exit wrong: {last.get('exit')}")
+            rc, out = bx(["scripts/kx.sh", "echo exit-7-marker"])
+            if rc != 7:
+                problems.append(f"kx mocked exit propagation rc={rc} (want 7)")
+        finally:
+            cleanup(slug)
+    if problems:
+        return "FAIL", "; ".join(problems[:8])
+    return "PASS", ""
+
+
 def impl_bench_harness(ctx):
     """7.1/7.2: corpus manifests + runner/scorer smoke fixture + score + README pilot numbers."""
     problems = []
@@ -2443,6 +2607,7 @@ IMPLS = {
     "archive_rotation_safety": impl_archive_rotation_safety,
     "release_supply_chain": impl_release_supply_chain,
     "w5_remaining_domains": impl_w5_remaining_domains,
+    "termux_runtime": impl_termux_runtime,
     "bench_harness": impl_bench_harness,
     "operator_handoff": impl_operator_handoff,
     "dod_limitations": impl_dod_limitations,

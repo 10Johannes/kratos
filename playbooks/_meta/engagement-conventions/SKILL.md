@@ -299,10 +299,10 @@ lock; rebuilds `findings.json`), never prose findings to the parent.
 
 ### Phase rules — egress
 
-All tool traffic leaves through the WireGuard tunnel (fail-closed); egress IP is stamped in
-`metadata.json`. Out-of-scope destinations are unreachable at the network layer:
-the gateway holds the allowlist and denies by default. `kx` adds a pre-check (exit 3 unhealthy tunnel, exit 2 out of scope), but the network policy is the
-boundary, not the wrapper.
+Docker runtime: traffic leaves via WireGuard (fail-closed; egress IP in `metadata.json`);
+out-of-scope destinations are unreachable at the network layer (gateway allowlist; `kx`
+pre-check exits 3/2). Termux runtime (`docs/termux.md`) is wrapper-only: no nftables
+allowlist or verified gateway (Android VPN is unmanaged) - only with client acceptance.
 
 ## Expected output
 

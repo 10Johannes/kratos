@@ -295,6 +295,12 @@
       "needs": ["python"]
     },
     {
+      "id": "termux-runtime",
+      "title": "Termux/NetHunter runtime (wrapper-only kx, docker shim->kx, strict scope, adb helper, docs)",
+      "impl": "termux_runtime",
+      "needs": ["python", "bash"]
+    },
+    {
       "id": "bench-harness",
       "title": "benchmark corpus manifests + smoke run/scorer + README pilot caveat",
       "impl": "bench_harness",

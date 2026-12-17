@@ -4,6 +4,14 @@
 set -uo pipefail
 
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
+if [[ -f "$ROOT/scripts/termux/runtime.sh" ]]; then
+  # shellcheck disable=SC1091
+  . "$ROOT/scripts/termux/runtime.sh"
+  if termux_runtime_selected; then
+    termux_doctor
+    exit $?
+  fi
+fi
 fail=0; warn=0
 pass() { echo "PASS  $1"; }
 warn() { echo "WARN  $1"; warn=$((warn+1)); }

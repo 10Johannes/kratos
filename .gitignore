@@ -11,6 +11,7 @@ pentest.json
 # rebuilt by scripts/sync-playbooks.sh|ps1; never commit either.
 .agents/skills/
 .agents/mcp.json
+.opencode/
 
 # ── Wordlists (fetched, host-mounted) ─────────────────────
 docker/wordlists/*

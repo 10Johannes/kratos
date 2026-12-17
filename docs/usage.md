@@ -135,6 +135,21 @@ executing. `KRATOS_EGRESS_OFFLINE=1` is a lab-only override.
 Every playbook lists preconditions, phases, expected output, evidence rules,
 proof policy, continuation conditions, and references.
 
+### Termux / Android runtime
+
+Kratos also runs inside Termux for OpenCode/Freebuff. Run `bash scripts/termux/setup.sh`
+(optionally `--full` for full-profile tools, `--dry-run` to preview): it uses a rooted
+NetHunter chroot if present, otherwise installs a `proot-distro` Kali rootfs, bootstraps
+the core tools best-effort, writes `runtime: "termux"` into `pentest.json`, and installs
+`$PREFIX/bin/kx`, `kratos`, and a `docker` shim (only when no real Docker exists) that
+routes `docker exec kratos-tools …` playbook lines back through `kx`. Harness wiring is
+project-local (`.agents/skills`/`.agents/mcp.json` for Freebuff, `.opencode/` for
+OpenCode, Termux-shebang pre-commit hook). This is **wrapper-only**: no Docker
+isolation, no nftables allowlist, no verified fail-closed gateway; private/localhost
+targets must be explicitly in approved scope. Run `bash scripts/termux-selftest.sh`
+on the device. Full details, environment overrides, network `adb` lab helper and
+limits: `docs/termux.md`.
+
 ## 7. Harnesses
 
 | Harness | Install | Invoke |

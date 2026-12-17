@@ -21,6 +21,7 @@ One canonical playbook library + a Docker Kali tool sandbox + thin per-harness a
 | Cline + Freebuff adapters (skills sync, rules, AGENTS.md) | ✅ M4 |
 | Coverage matrix (MITRE ATT&CK / OWASP WSTG tagged playbooks) | ✅ M7 — see `coverage.md` |
 | Intel layer (attack chains, port/tech correlations) | ✅ M7 — `intel/` |
+| Termux/Android wrapper-only runtime (NetHunter chroot / proot-distro Kali, OpenCode + Freebuff) | ✅ `docs/termux.md` (degraded enforcement) |
 
 ## Architecture
 
@@ -83,6 +84,23 @@ Then open OpenCode in any project and run `/pentest-scan` — or scaffold an eng
 Testing prerequisite: `docker/secrets/wg0.conf` (WireGuard). Without it the stack still starts, but the gateway fails **closed** — no egress, and `kx` blocks execution with exit 3.
 
 Linux/macOS: `./kratos` — same commands.
+
+**Termux / Android (OpenCode and Freebuff in Termux):** there is no Docker daemon in
+Termux, so Kratos runs in an explicit **wrapper-only** runtime backed by a rooted
+NetHunter chroot (preferred) or a non-root `proot-distro` Kali rootfs:
+
+```bash
+bash scripts/termux/setup.sh            # backend + core tools + project-local harness wiring
+bash scripts/termux-selftest.sh         # on-device backend/wrapper/shim/MCP checks
+```
+
+`kx` still enforces scope approval, guard policy, pacing, budgets and ledgering, and a
+`docker` compatibility shim routes playbook `docker exec kratos-tools …` lines back
+through `kx`. **Termux mode has no Docker isolation, no nftables scope allowlist and no
+verified fail-closed WireGuard gateway (Android VPN is unmanaged; guard files are
+agent-writable)** — use it only where the engagement accepts wrapper-only enforcement;
+Docker stays the strict default. Details, env vars, network `adb` lab helper and known
+limits: `docs/termux.md`.
 
 Config (`pentest.json`, honored from M2):
 

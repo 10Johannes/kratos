@@ -42,6 +42,25 @@ if [[ -f "$ROOT/pentest.json" ]] && command -v jq >/dev/null 2>&1; then
   EGRESS_PROFILE="$(jq -r '.egress.profile // "wireguard"' "$ROOT/pentest.json")"
 fi
 
+# Runtime profile: docker (default) or termux (wrapper-only; NetHunter chroot / proot Kali).
+RUNTIME="${KRATOS_RUNTIME:-$(conf_scalar runtime 2>/dev/null || true)}"
+RUNTIME="${RUNTIME:-docker}"
+case "$RUNTIME" in
+  docker) ENFORCEMENT="sandbox" ;;
+  termux) ENFORCEMENT="wrapper-only" ;;
+  *) echo "REFUSED: unknown runtime '$RUNTIME' (use docker|termux)" >&2; exit 1 ;;
+esac
+if [[ "$RUNTIME" == "termux" ]]; then
+  if [[ ! -f "$ROOT/scripts/termux/runtime.sh" ]]; then
+    echo "REFUSED: Termux runtime helper missing (scripts/termux/runtime.sh)." >&2
+    exit 1
+  fi
+  . "$ROOT/scripts/termux/runtime.sh"
+  if [[ "${KRATOS_TERMUX_QUIET:-0}" != "1" ]]; then
+    echo "WARNING: Termux runtime is wrapper-only - no Docker isolation, no nftables scope allowlist, no verified fail-closed egress (Android VPN is unmanaged)." >&2
+  fi
+fi
+
 # ------ engagement ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------
 SLUG="${KRATOS_ENGAGEMENT:-}"
 if [[ -z "$SLUG" ]]; then
@@ -511,7 +530,7 @@ if [[ "$SCOPE_ENFORCEMENT" == "strict" && "$TARGET_GATE_ON" == "1" ]]; then
     if is_excluded "$host"; then echo "BLOCKED (excluded by scope.txt): $host" >&2; blocked=1; continue; fi
     in_scope "$host" && continue
     is_service "$host" && continue
-    [[ "$host" == "localhost" || "$host" == "127.0.0.1" ]] && continue
+    [[ "$RUNTIME" != "termux" && ( "$host" == "localhost" || "$host" == "127.0.0.1" ) ]] && continue
     echo "BLOCKED (out of scope): $host" >&2
     blocked=1
   done < <(grep -oE 'https?://[^/[:space:]"'"'"'<>]+' <<< "$CMD_TARGETS" | sed -E 's#https?://##; s#:[0-9]+$##' | sort -u)
@@ -519,7 +538,7 @@ if [[ "$SCOPE_ENFORCEMENT" == "strict" && "$TARGET_GATE_ON" == "1" ]]; then
   while read -r ip; do
     [[ -z "$ip" ]] && continue
     if is_excluded "$ip"; then echo "BLOCKED (excluded by scope.txt): $ip" >&2; blocked=1; continue; fi
-    is_private "$ip" && continue
+    is_private "$ip" && [[ "$RUNTIME" != "termux" ]] && continue
     in_scope "$ip" && continue
     echo "BLOCKED (out-of-scope IP): $ip" >&2
     blocked=1
@@ -539,6 +558,26 @@ if [[ "$SCOPE_ENFORCEMENT" == "strict" && "$TARGET_GATE_ON" == "1" ]]; then
             | grep -oE '\b[A-Za-z0-9][A-Za-z0-9.-]*\.[A-Za-z]{2,}\b' \
             | grep -viE '\.(txt|conf|json|log|js|php|html?|xml|yml|yaml|md|py|sh|ps1|go|exe|dll|so|bin|zip|tar|gz|jpg|png|svg|css|sql|bak|out|raw|body|har|hdr|header|cookies?)$' \
             | sort -u)
+
+  # Termux wrapper-only adb guard: `adb -s <serial>` can name a device without a host:port
+  # target token. Allow only serials that carry an in-scope host:port, or an explicit local
+  # emulator override; remote lab devices should be connected with adb-lab.sh connect.
+  if [[ "$RUNTIME" == "termux" && "$CMD" =~ (^|[[:space:]])adb([[:space:]]|$) ]]; then
+    if [[ "$CMD" =~ [[:space:]]-s[[:space:]]+([^[:space:]]+) ]]; then
+      adb_serial="${BASH_REMATCH[1]}"
+      if [[ "$adb_serial" == *:* ]]; then
+        adb_host="${adb_serial%:*}"
+        if ! in_scope "$adb_host" && ! is_service "$adb_host" && [[ "$adb_host" != "localhost" && "$adb_host" != "127.0.0.1" ]]; then
+          echo "BLOCKED (adb serial host not in scope): $adb_serial" >&2; blocked=1
+        elif { [[ "$adb_host" == "localhost" || "$adb_host" == "127.0.0.1" ]] && ! in_scope "$adb_host"; }; then
+          echo "BLOCKED (adb serial host not in approved scope): $adb_serial" >&2; blocked=1
+        fi
+      elif [[ "${KRATOS_ADB_ALLOW_UNSCOPED_SERIAL:-0}" != "1" ]]; then
+        echo "BLOCKED (unscoped adb serial '$adb_serial'): connect a scoped host:port via adb-lab.sh, or set KRATOS_ADB_ALLOW_UNSCOPED_SERIAL=1 for a local emulator" >&2
+        blocked=1
+      fi
+    fi
+  fi
 
   scan_file_targets || exit 2
 
@@ -741,10 +780,15 @@ if [[ -n "$AUTH_PROFILE" ]]; then
 fi
 
 if [[ "${KRATOS_DRY_RUN:-0}" == "1" ]]; then
-  echo "DRY RUN - would run inside kratos-tools: cd /workspace && $CMD"
+  if [[ "$RUNTIME" == "termux" ]]; then
+    echo "DRY RUN - would run inside termux backend (wrapper-only): cd /workspace && $CMD"
+  else
+    echo "DRY RUN - would run inside kratos-tools: cd /workspace && $CMD"
+  fi
   exit 0
 fi
 
+if [[ "$RUNTIME" == "docker" ]]; then
 # egress health gate (fail closed): a dead tunnel must never fall back to the bare IP
 EGRESS_ENFORCE="true"
 if [[ -f "$ROOT/pentest.json" ]] && command -v jq >/dev/null 2>&1; then
@@ -780,6 +824,11 @@ fi
 # MSYS (Git Bash) rewrites a bare /path argument into a Windows path before docker sees it,
 # which left /workspace unset and made every 'cd /workspace' fail. Opt that one call out.
 MSYS2_ARG_CONV_EXCL='*' MSYS2_NO_PATHCONV=1 docker exec kratos-tools ln -sfn "/engagements/$SLUG" /workspace >/dev/null 2>&1 || true
+else
+  # Termux runtime: no Docker gateway, no nftables scope-sync, no persistent /workspace
+  # symlink. Scope is wrapper-only; egress is unmanaged (Android VPN / NetHunter is external).
+  : "${EGRESS_BYPASS:=0}"
+fi
 
 # ------ per-host governor + identical-GET cache (state in the guard store) ----------------------
 PACE_HOST=""
@@ -840,18 +889,29 @@ if [[ "$CACHE_HIT" == "1" ]]; then
   RC=0
 else
   if [[ -n "$AUTH_ENV_REL" ]]; then
-    DOCKER_CMD=". /engagements/$SLUG/$AUTH_ENV_REL && cd /workspace && $CMD"
+    RUN_CMD=". /engagements/$SLUG/$AUTH_ENV_REL && cd /workspace && $CMD"
   else
-    DOCKER_CMD="cd /workspace && $CMD"
+    RUN_CMD="cd /workspace && $CMD"
   fi
-  if [[ "$PACE_CACHABLE" == "1" && -n "$CACHE_FILE" ]]; then
+  if [[ "$RUNTIME" == "termux" ]]; then
+    if [[ "$PACE_CACHABLE" == "1" && -n "$CACHE_FILE" ]]; then
+      mkdir -p "$(dirname "$CACHE_FILE")" 2>/dev/null || true
+      termux_run_exec "$SLUG" "$RUN_CMD" | tee "$CACHE_FILE.tmp"
+      RC=${PIPESTATUS[0]}
+      if [[ "$RC" -eq 0 ]]; then mv "$CACHE_FILE.tmp" "$CACHE_FILE" 2>/dev/null || true
+      else rm -f "$CACHE_FILE.tmp" 2>/dev/null || true; fi
+    else
+      termux_run_exec "$SLUG" "$RUN_CMD"
+      RC=$?
+    fi
+  elif [[ "$PACE_CACHABLE" == "1" && -n "$CACHE_FILE" ]]; then
     mkdir -p "$(dirname "$CACHE_FILE")" 2>/dev/null || true
-    docker exec kratos-tools bash -lc "$DOCKER_CMD" | tee "$CACHE_FILE.tmp"
+    docker exec kratos-tools bash -lc "$RUN_CMD" | tee "$CACHE_FILE.tmp"
     RC=${PIPESTATUS[0]}
     if [[ "$RC" -eq 0 ]]; then mv "$CACHE_FILE.tmp" "$CACHE_FILE" 2>/dev/null || true
     else rm -f "$CACHE_FILE.tmp" 2>/dev/null || true; fi
   else
-    docker exec kratos-tools bash -lc "$DOCKER_CMD"
+    docker exec kratos-tools bash -lc "$RUN_CMD"
     RC=$?
   fi
 fi
@@ -881,6 +941,6 @@ if [[ -f "$META_FILE" ]]; then
 fi
 
 CMD_INTENT="$(intent_of "$CMD")"
-ledger "{\"ts\":\"$(now_iso)\",\"event\":\"exec\",\"cmd\":\"$(json_escape "$CMD")\",\"class\":\"$CMD_CLASS\",\"intent\":\"$CMD_INTENT\",\"targets\":\"$(json_escape "$TARGETS")\",\"scope_check\":\"$([[ $SCOPE_BYPASS -eq 1 ]] && echo skipped || echo enforced)\",\"egress_bypass\":$([[ $EGRESS_BYPASS -eq 1 ]] && echo true || echo false),\"egress_ip\":\"$(json_escape "$EGRESS_IP")\",\"auth\":\"$(json_escape "$AUTH_PROFILE")\",\"blast_radius\":\"$(json_escape "$BLAST_RADIUS")\",\"rollback\":\"$(json_escape "$ROLLBACK")\",\"auth_ref\":\"$(json_escape "$AUTH_REF")\",\"impact\":\"$IMPACT_PROFILE\",\"impact_ref\":\"$(json_escape "$IMPACT_REF")\",\"task\":\"$(json_escape "${KRATOS_TASK:-}")\",\"decided_by\":\"$DECIDED_BY\",\"policy_rule\":\"$(json_escape "$POLICY_RULE")\",\"policy_expires\":\"$(json_escape "${POLICY_EXPIRES:-}")\",\"framed\":$([[ "$FRAMED" == "true" ]] && echo true || echo false),\"exit\":$RC,\"duration_s\":$((END_EPOCH - START_EPOCH))}"
+ledger "{\"ts\":\"$(now_iso)\",\"event\":\"exec\",\"cmd\":\"$(json_escape "$CMD")\",\"class\":\"$CMD_CLASS\",\"intent\":\"$CMD_INTENT\",\"targets\":\"$(json_escape "$TARGETS")\",\"scope_check\":\"$([[ $SCOPE_BYPASS -eq 1 ]] && echo skipped || echo enforced)\",\"egress_bypass\":$([[ $EGRESS_BYPASS -eq 1 ]] && echo true || echo false),\"egress_ip\":\"$(json_escape "$EGRESS_IP")\",\"runtime\":\"$RUNTIME\",\"enforcement\":\"$ENFORCEMENT\",\"auth\":\"$(json_escape "$AUTH_PROFILE")\",\"blast_radius\":\"$(json_escape "$BLAST_RADIUS")\",\"rollback\":\"$(json_escape "$ROLLBACK")\",\"auth_ref\":\"$(json_escape "$AUTH_REF")\",\"impact\":\"$IMPACT_PROFILE\",\"impact_ref\":\"$(json_escape "$IMPACT_REF")\",\"task\":\"$(json_escape "${KRATOS_TASK:-}")\",\"decided_by\":\"$DECIDED_BY\",\"policy_rule\":\"$(json_escape "$POLICY_RULE")\",\"policy_expires\":\"$(json_escape "${POLICY_EXPIRES:-}")\",\"framed\":$([[ "$FRAMED" == "true" ]] && echo true || echo false),\"exit\":$RC,\"duration_s\":$((END_EPOCH - START_EPOCH))}"
 
 exit $RC

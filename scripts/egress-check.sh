@@ -14,6 +14,19 @@ bad()  { echo "FAIL  $1"; fail=$((fail+1)); }
 echo "Kratos egress check"
 echo
 
+if [[ -f "$ROOT/scripts/termux/runtime.sh" ]]; then
+  # shellcheck disable=SC1091
+  . "$ROOT/scripts/termux/runtime.sh"
+  if termux_runtime_selected; then
+    warn "runtime=termux: Docker WireGuard gateway is not used; egress is unmanaged (Android VPN / NetHunter)"
+    ip="$(curl -s --max-time 12 https://ifconfig.me 2>/dev/null | tr -d '[:space:]' || true)"
+    if [[ -n "$ip" ]]; then echo "INFO  public IP via host curl: $ip (informational only; no tunnel attestation)"; fi
+    echo
+    echo "EGRESS UNMANAGED (wrapper-only runtime; cannot verify tunnel/DNS leak protection)"
+    exit 2
+  fi
+fi
+
 EXPECTED_IP=""
 [[ -f "$ROOT/pentest.json" ]] && command -v jq >/dev/null 2>&1 && \
   EXPECTED_IP="$(jq -r '.egress.expected_ip // empty' "$ROOT/pentest.json")"

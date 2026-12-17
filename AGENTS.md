@@ -318,6 +318,27 @@ Everything under `engagement/` is writable from inside the sandbox, which is why
 inputs live under `guard/` instead. The testing window is read from `approval.json` first for the same
 reason: rewriting `metadata.json` cannot widen it.
 
+## Termux (Android) runtime
+
+On Android/Termux (OpenCode or Freebuff in Termux) Kratos uses `runtime: "termux"`
+(`pentest.json` or `KRATOS_RUNTIME=termux`), set up with `bash scripts/termux/setup.sh`.
+The backend is a rooted NetHunter chroot when available, otherwise a non-root
+`proot-distro` Kali rootfs. `scripts/termux/runtime.sh`, the `$PREFIX/bin/kx` / `kratos`
+wrappers, and the `$PREFIX/bin/docker` shim (only when no real Docker exists) keep the
+playbook command lines working: `docker exec kratos-tools bash -lc '<cmd>'` from a
+playbook is routed through `kx`, never straight to the backend. Interactive shells are
+refused.
+
+Termux is **wrapper-only** and degraded by design: no Docker isolation, no nftables
+scope allowlist, no verified fail-closed WireGuard gateway (Android VPN is unmanaged),
+and `.pentest/guard` is writable by the same Termux user. `kx` still enforces approved
+scope (including private/localhost IPs and adb serials), guard policy, pacing, budgets
+and ledger (`runtime: termux`, `enforcement: wrapper-only`). Use it only for labs or
+authorized engagements that accept this; Docker remains the strict default. Android
+dynamic work uses network `adb` via `scripts/termux/adb-lab.sh` (device host:port in
+`scope.txt`, lab-owned only). Setup/options/limits: `docs/termux.md`; on-device check:
+`bash scripts/termux-selftest.sh`.
+
 ## Domains
 
 `_meta` (always read) · `recon` · `web` · `network` · `ad` · `cloud` · `wireless` ·

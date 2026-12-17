@@ -24,6 +24,7 @@ from pathlib import Path
 import yaml
 
 BIN = Path("/usr/local/bin")
+BEST_EFFORT = False
 ENV = dict(os.environ, DEBIAN_FRONTEND="noninteractive")
 ENV.setdefault("GOBIN", "/usr/local/bin")
 ENV.setdefault("GOFLAGS", "-buildvcs=false")
@@ -38,7 +39,11 @@ def run(cmd, **kw):
 def must(cmd):
     r = run(cmd)
     if r.returncode != 0:
+        if BEST_EFFORT:
+            print(f"[install] WARN command failed ({r.returncode}): {cmd}", flush=True)
+            return False
         raise RuntimeError(f"command failed ({r.returncode}): {cmd}")
+    return True
 
 
 def gh_latest_asset(repo, asset_re, dest_dir):
@@ -87,7 +92,11 @@ def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--tools", required=True)
     ap.add_argument("--profile", choices=["core", "full"], default="core")
+    ap.add_argument("--best-effort", action="store_true",
+                    help="warn and continue when a required tool fails (Termux/proot installs)")
     args = ap.parse_args()
+    global BEST_EFFORT
+    BEST_EFFORT = bool(args.best_effort)
 
     data = yaml.safe_load(Path(args.tools).read_text())
     allowed = {"base"}
@@ -148,8 +157,8 @@ def main():
             continue
         r = run("go install " + t["module"])
         if r.returncode != 0:
-            if t.get("optional"):
-                print(f"[install] WARN optional go tool failed: {t['name']}", flush=True)
+            if t.get("optional") or BEST_EFFORT:
+                print(f"[install] WARN go tool failed: {t['name']}", flush=True)
             else:
                 raise RuntimeError(f"go install failed: {t['module']}")
 
@@ -161,8 +170,8 @@ def main():
             archive = gh_latest_asset(t["repo"], t["asset"], "/tmp")
             unpack_and_install(archive, t.get("binary", t["name"]))
         except Exception as exc:  # noqa: BLE001
-            if t.get("optional"):
-                print(f"[install] WARN optional github tool failed: {t['name']}: {exc}", flush=True)
+            if t.get("optional") or BEST_EFFORT:
+                print(f"[install] WARN github tool failed: {t['name']}: {exc}", flush=True)
             else:
                 raise
 
@@ -172,8 +181,8 @@ def main():
             continue
         r = run(t["command"])
         if r.returncode != 0:
-            if t.get("optional"):
-                print(f"[install] WARN optional custom step failed: {t['name']}", flush=True)
+            if t.get("optional") or BEST_EFFORT:
+                print(f"[install] WARN custom step failed: {t['name']}", flush=True)
             else:
                 raise RuntimeError(f"custom step failed: {t['name']}")
 

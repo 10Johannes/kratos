@@ -102,18 +102,20 @@ if [[ "$HARNESS" == "all" || "$HARNESS" == "freebuff" ]]; then
   MCP_FILE="$TARGET/.agents/mcp.json"
   MCP_PATH="$ROOT/adapters/mcp/kratos_mcp.py"
   command -v cygpath >/dev/null 2>&1 && MCP_PATH="$(cygpath -m "$MCP_PATH")"
+  MCP_PY="python"
+  if ! command -v python >/dev/null 2>&1 && command -v python3 >/dev/null 2>&1; then MCP_PY="python3"; fi
   # No engagement pin by default (1.4): an env pin baked into a long-lived config keeps writing
   # evidence into that engagement after the operator has moved on. Explicit only:
   # KRATOS_MCP_PIN=1 KRATOS_ENGAGEMENT=<slug> ./scripts/sync-playbooks.sh
   MCP_SLUG=""
   if [[ "${KRATOS_MCP_PIN:-0}" == "1" ]]; then MCP_SLUG="${KRATOS_ENGAGEMENT:-}"; fi
   if [[ -n "$MCP_SLUG" ]]; then
-    printf '{\n  "mcpServers": {\n    "kratos": {\n      "command": "python",\n      "args": ["%s"],\n      "env": { "KRATOS_ENGAGEMENT": "%s" }\n    }\n  }\n}\n' \
-      "$MCP_PATH" "$MCP_SLUG" > "$MCP_FILE"
+    printf '{\n  "mcpServers": {\n    "kratos": {\n      "command": "%s",\n      "args": ["%s"],\n      "env": { "KRATOS_ENGAGEMENT": "%s" }\n    }\n  }\n}\n' \
+      "$MCP_PY" "$MCP_PATH" "$MCP_SLUG" > "$MCP_FILE"
     echo "PASS  MCP config -> $MCP_FILE (pinned to engagement: $MCP_SLUG)"
   else
-    printf '{\n  "mcpServers": {\n    "kratos": {\n      "command": "python",\n      "args": ["%s"]\n    }\n  }\n}\n' \
-      "$MCP_PATH" > "$MCP_FILE"
+    printf '{\n  "mcpServers": {\n    "kratos": {\n      "command": "%s",\n      "args": ["%s"]\n    }\n  }\n}\n' \
+      "$MCP_PY" "$MCP_PATH" > "$MCP_FILE"
     echo "PASS  MCP config -> $MCP_FILE (no engagement pin)"
   fi
 fi

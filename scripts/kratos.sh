@@ -15,6 +15,21 @@ fi
 PROFILE="${PROFILE:-core}"
 export KRATOS_TOOLS_IMAGE="kratos-tools:${PROFILE}-v1"
 
+# Runtime: docker (default) or termux (wrapper-only; NetHunter chroot / proot Kali).
+RUNTIME="${KRATOS_RUNTIME:-}"
+if [[ -z "$RUNTIME" && -f "$ROOT/pentest.json" ]]; then
+  if command -v jq >/dev/null 2>&1; then
+    RUNTIME="$(jq -r '.runtime // empty' "$ROOT/pentest.json" 2>/dev/null || true)"
+  else
+    RUNTIME="$(sed -n 's/.*"runtime"[[:space:]]*:[[:space:]]*"\([^"]*\)".*/\1/p' "$ROOT/pentest.json" 2>/dev/null | head -1)"
+  fi
+fi
+RUNTIME="${RUNTIME:-docker}"
+if [[ "$RUNTIME" == "termux" ]]; then
+  # shellcheck disable=SC1091
+  . "$ROOT/scripts/termux/runtime.sh"
+fi
+
 ok()   { echo "  ok    $1"; }
 info() { echo "  ..    $1"; }
 warn() { echo "  warn  $1"; }
@@ -93,7 +108,38 @@ do_profile() {
   info "switch back anytime: ./kratos.sh core"
 }
 
+do_status_termux() {
+  echo; echo "Kratos status (runtime=termux, wrapper-only)"
+  termux_status
+  count=$(find "$ROOT/playbooks" -name SKILL.md 2>/dev/null | wc -l)
+  ok "playbooks: $count"
+  if [[ -n "$PYBIN" && -f "$ROOT/scripts/check-freshness.py" ]]; then
+    fresh_out="$("$PYBIN" "$ROOT/scripts/check-freshness.py" 2>&1)"; fresh_rc=$?
+    while IFS= read -r line; do
+      case "$line" in
+        STALE*) warn "$line" ;;
+        OK*)    ok "${line#OK }" ;;
+      esac
+    done <<< "$fresh_out"
+    [[ $fresh_rc -ne 0 ]] && warn "freshness: stale generated artifacts - see STALE line(s) above"
+  else
+    info "freshness: python missing"
+  fi
+  reg=0
+  for p in "$HOME/.config/opencode/opencode.json" "$ROOT/opencode.json" "$ROOT/.opencode/opencode.json" "$ROOT/.opencode/opencode.jsonc"; do
+    [[ -f "$p" ]] && grep -q "adapters/opencode" "$p" && reg=1
+  done
+  [[ $reg -eq 1 ]] && ok "OpenCode plugin registered (project/global)" || warn "OpenCode plugin not registered - run: bash scripts/install.sh --project"
+  if [[ -d "$ROOT/.agents/skills" ]]; then ok "Freebuff skills synced: $(find "$ROOT/.agents/skills" -name SKILL.md 2>/dev/null | wc -l | tr -d ' ')"; else warn "Freebuff skills missing - run: bash scripts/sync-playbooks.sh . freebuff"; fi
+  if [[ -d "$ROOT/.pentest/engagement" ]]; then
+    slugs=$(find "$ROOT/.pentest/engagement" -mindepth 1 -maxdepth 1 -type d -exec basename {} \; 2>/dev/null | tr '\n' ' ')
+    [[ -n "${slugs:-}" ]] && ok "engagements: $slugs" || info "no engagements yet"
+  else info "no engagements yet"; fi
+  info "terminal/NetHunter execution uses the configured backend; run: bash scripts/termux-selftest.sh"
+}
+
 do_status() {
+  if [[ "$RUNTIME" == "termux" ]]; then do_status_termux; return 0; fi
   echo; echo "Kratos status"
   test_docker && ok "docker daemon running" || bad "docker daemon not running"
   info "profile: $PROFILE (expected image: kratos-tools:${PROFILE}-v1)"
@@ -242,18 +288,24 @@ do_hooks() {
   [ -d "$ROOT/.git" ] || { bad "not a git repository"; return 1; }
   [ -f "$src" ] || { bad "missing $src"; return 1; }
   mkdir -p "$ROOT/.git/hooks"
-  sed 's/\r$//' "$src" > "$dst" && chmod +x "$dst" && ok "pre-commit secret guard installed"
+  if [[ "$RUNTIME" == "termux" && -n "${PREFIX:-}" && -x "${PREFIX}/bin/bash" ]]; then
+    { printf '#!%s/bin/bash\n' "$PREFIX"; tail -n +2 "$src" | sed 's/\r$//'; } > "$dst" \
+      && chmod +x "$dst" && ok "pre-commit secret guard installed (Termux bash shebang)"
+  else
+    sed 's/\r$//' "$src" > "$dst" && chmod +x "$dst" && ok "pre-commit secret guard installed"
+  fi
 }
 
 case "$(echo "$CMD" | tr '[:upper:]' '[:lower:]')" in
-  up)         do_up ;;
-  full)       do_profile full ;;
-  core)       do_profile core ;;
-  down)       echo; echo "Kratos down"; docker compose -f "$COMPOSE" down && ok "stack stopped" ;;
+  up)         if [[ "$RUNTIME" == "termux" ]]; then bad "runtime=termux: no Docker stack; run: bash scripts/termux/setup.sh"; exit 1; fi; do_up ;;
+  full)       if [[ "$RUNTIME" == "termux" ]]; then bad "runtime=termux: no Docker image profile; setup uses --full"; exit 1; fi; do_profile full ;;
+  core)       if [[ "$RUNTIME" == "termux" ]]; then bad "runtime=termux: no Docker image profile"; exit 1; fi; do_profile core ;;
+  down)       if [[ "$RUNTIME" == "termux" ]]; then bad "runtime=termux: no Docker stack to stop"; exit 1; fi; echo; echo "Kratos down"; docker compose -f "$COMPOSE" down && ok "stack stopped" ;;
   status)     do_status ;;
-  doctor)     "$ROOT/scripts/doctor.sh" ;;
-  build)      "$ROOT/scripts/build-image.sh" "$PROFILE" ;;
-  install)    "$ROOT/scripts/install.sh" ;;
+  doctor)     if [[ "$RUNTIME" == "termux" ]]; then bash "$ROOT/scripts/termux/runtime.sh" doctor; else "$ROOT/scripts/doctor.sh"; fi ;;
+  build)      if [[ "$RUNTIME" == "termux" ]]; then bad "runtime=termux: no Docker build; tools are installed inside the backend by setup"; exit 1; fi; "$ROOT/scripts/build-image.sh" "$PROFILE" ;;
+  install)    if [[ "$RUNTIME" == "termux" ]]; then bash "$ROOT/scripts/install.sh" --project; else bash "$ROOT/scripts/install.sh"; fi ;;
+  termux)     bash "$ROOT/scripts/termux/setup.sh" "${@:2}" ;;
   engagement) do_engagement "$ARG" ;;
   state)      run_state build ;;
   coverage)   run_state coverage ;;
@@ -277,8 +329,8 @@ case "$(echo "$CMD" | tr '[:upper:]' '[:lower:]')" in
   archive)    run_py kratos-archive.py archive "$ARG" "${@:3}" ;;
   handover)   run_py kratos-archive.py handover "$ARG" "${@:3}" ;;
   hooks)      do_hooks ;;
-  shell)      docker exec -it kratos-tools bash ;;
-  logs)       which="${ARG:-gateway}"; [[ "$which" == "tools" ]] && docker logs --tail 80 kratos-tools || docker logs --tail 80 kratos-vpn-gateway ;;
+  shell)      if [[ "$RUNTIME" == "termux" ]]; then bad "runtime=termux: interactive shell bypasses wrapper-only scope validation; run commands via kx '<cmd>'"; exit 1; fi; docker exec -it kratos-tools bash ;;
+  logs)       if [[ "$RUNTIME" == "termux" ]]; then bad "runtime=termux: no container logs; backend logs are in .pentest/termux/ and the tool matrix"; exit 1; fi; which="${ARG:-gateway}"; [[ "$which" == "tools" ]] && docker logs --tail 80 kratos-tools || docker logs --tail 80 kratos-vpn-gateway ;;
   help)
     cat <<'EOF'
 Kratos CLI
@@ -311,8 +363,9 @@ Kratos CLI
   ./kratos.sh duplicates [eng]    findings that look like the same bug on several hosts
   ./kratos.sh intel               intel freshness
   ./kratos.sh hooks               install the pre-commit secret guard
-  ./kratos.sh shell               shell inside kratos-tools
-  ./kratos.sh logs [gateway|tools]
+  ./kratos.sh shell               shell inside kratos-tools (Docker runtime only)
+  ./kratos.sh logs [gateway|tools] (Docker runtime only)
+  ./kratos.sh termux [--full]     run Termux/NetHunter setup (wrapper-only runtime)
 
   C2 sessions:  python scripts/c2-session.py open --label ... | close <id> --killed --removed --verified | list
   Retest:       python scripts/kratos-retest.py list | replay --finding F-01 | record --finding F-01 --verdict reproduced|fixed|inconclusive
