@@ -113,8 +113,21 @@ def cmd_set(eng: Path, profile: str, args) -> int:
     for raw in args.header or []:
         name, value = parse_header(raw)
         headers[name] = value
-    if args.cookie:
-        headers["Cookie"] = args.cookie.strip()
+    cookie = args.cookie
+    if not cookie and getattr(args, "cookie_file", ""):
+        # Read the value from a file (or '-' for stdin) so a session id never transits argv or shell
+        # history. A Netscape jar line is tolerated: the value is its last tab-separated field.
+        if args.cookie_file == "-":
+            raw = sys.stdin.read()
+        else:
+            with open(args.cookie_file, encoding="utf-8", errors="replace") as fh:
+                raw = fh.read()
+        line = next((l for l in raw.splitlines() if l.strip() and not l.lstrip().startswith("#")), "")
+        cookie = (line.split("\t")[-1] if "\t" in line else line).strip()
+        if cookie.lower().startswith("cookie:"):
+            cookie = cookie.split(":", 1)[1].strip()
+    if cookie:
+        headers["Cookie"] = cookie.strip()
     if args.bearer:
         headers["Authorization"] = "Bearer " + args.bearer.strip()
     if not headers:
@@ -199,6 +212,8 @@ def main() -> int:
     ap.add_argument("command", choices=["set", "list", "show", "env", "rm", "path"])
     ap.add_argument("profile", nargs="?", default="")
     ap.add_argument("--cookie", default="")
+    ap.add_argument("--cookie-file", default="",
+                    help="read the cookie value from a file, or '-' for stdin (keeps it out of argv)")
     ap.add_argument("--bearer", default="")
     ap.add_argument("--header", action="append", default=[])
     ap.add_argument("--engagement", default=None)
